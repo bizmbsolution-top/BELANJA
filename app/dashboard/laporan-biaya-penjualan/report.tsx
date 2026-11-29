@@ -37,7 +37,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
  for(const line of apLines){const list=apLinesByDoc.get(line.expense_id)??[];list.push(line);apLinesByDoc.set(line.expense_id,list);}
  const apPaymentsByDoc=new Map<string,ReportApPayment[]>();
  for(const payment of apPayments){if(payment.status!=="Posted")continue;const list=apPaymentsByDoc.get(payment.expense_id)??[];list.push(payment);apPaymentsByDoc.set(payment.expense_id,list);}
- const apPaid=(docId:string)=>(apPaymentsByDoc.get(docId)??[]).reduce((sum,payment)=>sum+Number(payment.amount),0);
+ const apPaid=(doc:ReportApDocument)=>{const posted=(apPaymentsByDoc.get(doc.id)??[]).reduce((sum,payment)=>sum+Number(payment.amount),0);const headerPaid=doc.status==="Dibayar"?Number(doc.paid_amount??doc.amount):0;return Math.min(Number(doc.amount),Math.max(posted,headerPaid));};
  const projectById=new Map(projects.map(project=>[project.id,project]));
  const closingByKey=new Map(closings.map(closing=>[closing.project_id+"|"+closing.period_month.slice(0,7),closing]));
  const filteredOrders=orders.filter(order=>(!fromMonth||monthOf(order.ba_date)>=fromMonth)&&(!toMonth||monthOf(order.ba_date)<=toMonth)&&(projectFilter==="all"||order.project_id===projectFilter));
@@ -55,7 +55,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
   return acc;
  },{total:0,paid:0,outstanding:0});
  const apTotals=activeApDocuments.reduce((acc,doc)=>{
-  const amount=Number(doc.amount),paid=Math.min(amount,apPaid(doc.id));
+  const amount=Number(doc.amount),paid=Math.min(amount,apPaid(doc));
   acc.total+=amount;acc.paid+=paid;acc.outstanding+=Math.max(0,amount-paid);return acc;
  },{total:0,paid:0,outstanding:0});
  const totals={total:baTotals.total+apTotals.total,paid:baTotals.paid+apTotals.paid,outstanding:baTotals.outstanding+apTotals.outstanding};
