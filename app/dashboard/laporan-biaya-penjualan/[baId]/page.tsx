@@ -49,7 +49,7 @@ export default async function SalesExpenseBADetailPage({ params }: { params: Pro
     const voucher = voucherByItem.get(item.id);
     const amount = Number(voucher?.amount ?? item.final_amount);
     const paid = voucher?.status === "Dibayar" ? Number(voucher.paid_amount ?? voucher.amount) : Number(voucher?.paid_amount ?? 0);
-    return { key: item.id, source: "Komponen BA", name: item.master_name_snapshot, reference: voucher?.code ?? "Belum ada voucher", recipient: item.recipient_name_snapshot ?? "—", amount, paid: Math.min(amount, paid), status: voucher?.status ?? "Belum ada voucher", paidAt: voucher?.paid_at ?? null };
+    return { key: item.id, source: "Komponen BA", category: item.master_code_snapshot, name: item.master_name_snapshot, reference: voucher?.code ?? "Belum ada voucher", recipient: item.recipient_name_snapshot ?? "—", amount, paid: Math.min(amount, paid), status: voucher?.status ?? "Belum ada voucher", paidAt: voucher?.paid_at ?? null };
   });
   const apRows = (apDocs ?? []).filter(doc => doc.status !== "Dibatalkan").map(doc => {
     const payments = paymentByAp.get(doc.id) ?? [];
@@ -57,9 +57,9 @@ export default async function SalesExpenseBADetailPage({ params }: { params: Pro
     const paid = Math.min(Number(doc.amount), Math.max(posted, doc.status === "Dibayar" ? Number(doc.paid_amount ?? doc.amount) : 0));
     const lines = (apLines ?? []).filter(line => line.expense_id === doc.id);
     const categoryNames = [...new Set(lines.map(line => categoryById.get(line.expense_category_id) ?? "Kategori lain"))];
-    return { key: doc.id, source: "AP Manual", name: lines.map(line => line.description).filter(Boolean).join(", ") || doc.description || categoryNames.join(", ") || "Pengeluaran", reference: doc.code, recipient: doc.recipient_name ?? "—", amount: Number(doc.amount), paid, status: paid >= Number(doc.amount) ? "Dibayar" : paid > 0 ? "Partial" : doc.status, paidAt: doc.paid_at ?? payments[0]?.payment_date ?? null };
+    return { key: doc.id, source: "AP Manual", category: categoryNames.join(", ") || "Kategori lain", name: lines.map(line => line.description).filter(Boolean).join(", ") || doc.description || "Pengeluaran", reference: doc.code, recipient: doc.recipient_name ?? "—", amount: Number(doc.amount), paid, status: paid >= Number(doc.amount) ? "Dibayar" : paid > 0 ? "Partial" : doc.status, paidAt: doc.paid_at ?? payments[0]?.payment_date ?? null };
   });
-  const rows = [...legacyRows, ...apRows];
+  const rows = [...legacyRows, ...apRows].sort((a, b) => a.category.localeCompare(b.category, "id"));
   const total = rows.reduce((sum, row) => sum + row.amount, 0);
   const paid = rows.reduce((sum, row) => sum + row.paid, 0);
   const settlementsTotal = (settlements ?? []).reduce((sum, row) => sum + Number(row.amount), 0);
@@ -99,7 +99,7 @@ export default async function SalesExpenseBADetailPage({ params }: { params: Pro
     <section className={styles.panel}>
       <h2>Perincian Biaya Terkait BA</h2>
       <p className={styles.muted}>Hanya transaksi yang memilih BA {order.code} yang ditampilkan. AP tanpa referensi BA tidak dibebankan ke margin ini.</p>
-      {!rows.length ? <div className={styles.empty}>Belum ada biaya yang terhubung dengan BA ini.</div> : <div className={styles.tableWrap}><table><thead><tr><th>Sumber</th><th>Rincian / Kategori</th><th>Penerima</th><th>Referensi</th><th>Nominal</th><th>Paid</th><th>Status</th><th>Tanggal bayar</th></tr></thead><tbody>{rows.map(row => <tr key={row.key}><td>{row.source}</td><td>{row.name}</td><td>{row.recipient}</td><td>{row.reference}</td><td>{money(row.amount)}</td><td>{money(row.paid)}</td><td>{row.status}</td><td>{dateLabel(row.paidAt)}</td></tr>)}</tbody><tfoot><tr><th colSpan={4}>Total biaya BA</th><th>{money(total)}</th><th>{money(paid)}</th><th colSpan={2}>Outstanding {money(Math.max(0, total - paid))}</th></tr></tfoot></table></div>}
+      {!rows.length ? <div className={styles.empty}>Belum ada biaya yang terhubung dengan BA ini.</div> : <div className={styles.tableWrap}><table><thead><tr><th>Sumber</th><th>Kategori</th><th>Rincian</th><th>Penerima</th><th>Referensi</th><th>Nominal</th><th>Paid</th><th>Status</th><th>Tanggal bayar</th></tr></thead><tbody>{rows.map(row => <tr key={row.key}><td>{row.source}</td><td>{row.category}</td><td>{row.name}</td><td>{row.recipient}</td><td>{row.reference}</td><td>{money(row.amount)}</td><td>{money(row.paid)}</td><td>{row.status}</td><td>{dateLabel(row.paidAt)}</td></tr>)}</tbody><tfoot><tr><th colSpan={5}>Total biaya BA</th><th>{money(total)}</th><th>{money(paid)}</th><th colSpan={2}>Outstanding {money(Math.max(0, total - paid))}</th></tr></tfoot></table></div>}
     </section>
   </main>;
 }
