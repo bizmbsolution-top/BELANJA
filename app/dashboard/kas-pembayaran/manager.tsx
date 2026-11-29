@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { postApCashierPayment, uploadApPaymentEvidence } from "./actions";
+import { postApCashierPayment, postApCashierBankPayment, uploadApPaymentEvidence } from "./actions";
 import styles from "./payments.module.css";
 
 export type CashierAp = {
@@ -11,9 +11,9 @@ export type CashierAp = {
 };
 export type CashierPayment = {
   id: string; expense_id: string; payment_date: string; amount: number;
-  payment_reference: string | null; notes: string | null; created_at: string;
+  payment_reference: string | null; notes: string | null; created_at: string; payment_method: string;\n  source_bank_name: string | null; source_account_name: string | null; source_account_number: string | null;\n  recipient_bank_name: string | null; recipient_account_name: string | null; recipient_account_number: string | null;
 };
-export type CashierEvidence = {
+export type SupplierBankOption = { id: string; supplier_id: string; bank_name: string; account_name: string; account_number: string; is_primary: boolean };\nexport type CashierEvidence = {
   id: string; expense_payment_id: string; original_file_name: string; mime_type: string; signed_url: string;
 };
 
@@ -25,7 +25,7 @@ const date = (value: string) => new Intl.DateTimeFormat("id-ID", {
 }).format(new Date(value.length === 10 ? value + "T00:00:00" : value));
 
 export default function CashierPaymentManager({
-  documents, payments, evidence, balances, canPost, today,
+  documents, payments, evidence, supplierBankAccounts, balances, canPost, today,
 }: {
   documents: CashierAp[];
   payments: CashierPayment[];
@@ -38,7 +38,7 @@ export default function CashierPaymentManager({
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("Belum Lunas");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState("");\n  const [paymentMethod, setPaymentMethod] = useState<"Tunai" | "Transfer Bank">("Tunai");\n  const [supplierBankAccountId, setSupplierBankAccountId] = useState("");\n  const [sourceBankName, setSourceBankName] = useState("");\n  const [sourceAccountName, setSourceAccountName] = useState("");\n  const [sourceAccountNumber, setSourceAccountNumber] = useState("");
   const [paymentDate, setPaymentDate] = useState(today);
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
@@ -66,7 +66,7 @@ export default function CashierPaymentManager({
 
   function openPayment(doc: CashierAp) {
     setSelectedId(doc.id);
-    setAmount(String(Math.max(0, Number(doc.amount) - (paymentTotals[doc.id] ?? 0))));
+    setAmount(String(Math.max(0, Number(doc.amount) - (paymentTotals[doc.id] ?? 0))));\n    setPaymentMethod("Tunai");\n    const options = supplierBankAccounts.filter((account) => account.supplier_id === doc.recipient_supplier_id);\n    setSupplierBankAccountId(options.find((account) => account.is_primary)?.id ?? options[0]?.id ?? "");
     setPaymentDate(today);
     setReference("");
     setNotes("");
@@ -90,10 +90,16 @@ export default function CashierPaymentManager({
     if (!selected) return;
     const numericAmount = Number(amount.replace(/\D/g, ""));
     setSaving(true); setError(""); setSuccess("");
-    const result = await postApCashierPayment({
-      expenseId: selected.id, paymentDate, amount: numericAmount,
-      reference: reference.trim(), notes: notes.trim(),
-    });
+    const result = paymentMethod === "Transfer Bank"
+      ? await postApCashierBankPayment({
+          expenseId: selected.id, paymentDate, amount: numericAmount,
+          supplierBankAccountId, sourceBankName, sourceAccountName, sourceAccountNumber,
+          reference: reference.trim(), notes: notes.trim(),
+        })
+      : await postApCashierPayment({
+          expenseId: selected.id, paymentDate, amount: numericAmount,
+          reference: reference.trim(), notes: notes.trim(),
+        });
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
     setAmount(""); setReference(""); setNotes("");
@@ -107,7 +113,7 @@ export default function CashierPaymentManager({
         setSuccess("Pembayaran dan bukti berhasil dicatat.");
       }
     } else {
-      setSuccess("Pembayaran berhasil dicatat dan saldo Kasir diperbarui.");
+      setSuccess(paymentMethod === "Tunai" ? "Pembayaran tunai berhasil dicatat dan saldo Kasir diperbarui." : "Transfer Bank berhasil dicatat. Saldo Kasir tidak berubah.");
     }
     router.refresh();
   }
@@ -116,7 +122,7 @@ export default function CashierPaymentManager({
     <main className={styles.page}>
       <header className={styles.header}>
         <div><p className={styles.eyebrow}>KEUANGAN · KASIR</p><h1>Kas & Pembayaran</h1>
-          <p>Catat pembayaran tunai untuk kewajiban Pengeluaran (AP) dan pantau riwayatnya.</p>
+          <p>Catat pembayaran tunai atau transfer Bank untuk kewajiban Pengeluaran (AP).</p>
         </div>
       </header>
 
@@ -186,7 +192,7 @@ export default function CashierPaymentManager({
               return <article className={styles.historyItem} key={payment.id}>
                 <div className={styles.historyMain}>
                   <div><strong>{money(Number(payment.amount))}</strong><span>{date(payment.payment_date)}</span></div>
-                  <small className={styles.paymentMeta}>Kasir · Tunai{payment.payment_reference ? ` · Ref: ${payment.payment_reference}` : ""}</small>
+                  <small className={styles.paymentMeta}>Kasir · {payment.payment_method}{payment.payment_reference ? ` · Ref: ${payment.payment_reference}` : ""}</small>\n                  {payment.payment_method === "Transfer Bank" && <div className={styles.paymentMeta}>Asal: {payment.source_bank_name} · {payment.source_account_name} · {payment.source_account_number}<br />Tujuan: {payment.recipient_bank_name} · {payment.recipient_account_name} · {payment.recipient_account_number}</div>}
                   {payment.notes && <p>{payment.notes}</p>}
                 </div>
                 <div className={styles.evidencePanel}>
