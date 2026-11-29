@@ -130,3 +130,94 @@ export async function updateSupplier(
     return { ok: false, error: "Akses atau perubahan supplier gagal. Silakan muat ulang halaman." };
   }
 }
+
+
+type SupplierBankInput = {
+  supplierId: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  isPrimary: boolean;
+};
+
+export async function createSupplierBankAccount(input: SupplierBankInput): Promise<ActionResult> {
+  try {
+    const actor = await requireAnyRole(SUPPLIER_ROLES);
+    if (!actor.tenantId || !/^[0-9a-f-]{36}$/i.test(input?.supplierId ?? "")) {
+      return { ok: false, error: "Supplier atau perusahaan aktif tidak valid." };
+    }
+    const bankName = String(input.bankName ?? "").trim();
+    const accountName = String(input.accountName ?? "").trim();
+    const accountNumber = String(input.accountNumber ?? "").trim();
+    if (bankName.length < 2 || bankName.length > 100) return { ok: false, error: "Nama bank wajib diisi (2–100 karakter)." };
+    if (accountName.length < 2 || accountName.length > 160) return { ok: false, error: "Nama pemilik rekening wajib diisi (2–160 karakter)." };
+    if (accountNumber.length < 3 || accountNumber.length > 60) return { ok: false, error: "Nomor rekening wajib diisi (3–60 karakter)." };
+
+    const admin = createAdminClient();
+    const { data: supplier, error: supplierError } = await admin.from("suppliers")
+      .select("id,name").eq("tenant_id", actor.tenantId).eq("id", input.supplierId).maybeSingle();
+    if (supplierError || !supplier) return { ok: false, error: "Supplier tidak ditemukan pada perusahaan aktif." };
+
+    const { data: created, error } = await admin.from("supplier_bank_accounts").insert({
+      tenant_id: actor.tenantId, supplier_id: supplier.id,
+      bank_name: bankName, account_name: accountName, account_number: accountNumber,
+      is_primary: false, is_active: true, created_by: actor.userId, updated_by: actor.userId,
+    }).select("id").single();
+    if (error || !created) return { ok: false, error: "Rekening supplier gagal disimpan." };
+
+    if (input.isPrimary) {
+      await admin.from("supplier_bank_accounts").update({ is_primary: false, updated_at: new Date().toISOString(), updated_by: actor.userId })
+        .eq("tenant_id", actor.tenantId).eq("supplier_id", supplier.id).neq("id", created.id);
+      const { error: primaryError } = await admin.from("supplier_bank_accounts")
+        .update({ is_primary: true, updated_at: new Date().toISOString(), updated_by: actor.userId })
+        .eq("tenant_id", actor.tenantId).eq("id", created.id);
+      if (primaryError) return { ok: false, error: "Rekening tersimpan, tetapi penetapan rekening utama gagal. Silakan muat ulang." };
+    } else {
+      const { count } = await admin.from("supplier_bank_accounts").select("id", { count: "exact", head: true })
+        .eq("tenant_id", actor.tenantId).eq("supplier_id", supplier.id).eq("is_active", true).eq("is_primary", true);
+      if (!count) await admin.from("supplier_bank_accounts").update({ is_primary: true }).eq("tenant_id", actor.tenantId).eq("id", created.id);
+    }
+
+    await admin.from("audit_logs").insert({
+      tenant_id: actor.tenantId, actor_user_id: actor.userId, action: "supplier.updated",
+      entity_type: "supplier", entity_id: supplier.id,
+      after_data: { bank_account_added: true, bank_name: bankName, account_name: accountName, account_number: accountNumber },
+    });
+    return { ok: true, id: created.id };
+  } catch {
+    return { ok: false, error: "Akses atau penyimpanan rekening supplier gagal." };
+  }
+}
+
+export async function setSupplierBankAccountStatus(
+  supplierId: string, bankAccountId: string, isActive: boolean, isPrimary: boolean,
+): Promise<ActionResult> {
+  try {
+    const actor = await requireAnyRole(SUPPLIER_ROLES);
+    if (!actor.tenantId || !/^[0-9a-f-]{36}$/i.test(supplierId) || !/^[0-9a-f-]{36}$/i.test(bankAccountId)) {
+      return { ok: false, error: "Data rekening tidak valid." };
+    }
+    const admin = createAdminClient();
+    const { data: existing, error: lookupError } = await admin.from("supplier_bank_accounts")
+      .select("id,supplier_id").eq("tenant_id", actor.tenantId).eq("supplier_id", supplierId).eq("id", bankAccountId).maybeSingle();
+    if (lookupError || !existing) return { ok: false, error: "Rekening supplier tidak ditemukan." };
+    if (isPrimary && !isActive) return { ok: false, error: "Rekening nonaktif tidak dapat dijadikan utama." };
+
+    if (isPrimary) {
+      await admin.from("supplier_bank_accounts").update({ is_primary: false, updated_at: new Date().toISOString(), updated_by: actor.userId })
+        .eq("tenant_id", actor.tenantId).eq("supplier_id", supplierId).neq("id", bankAccountId);
+    }
+    const { error } = await admin.from("supplier_bank_accounts").update({
+      is_active: isActive, is_primary: isPrimary, updated_at: new Date().toISOString(), updated_by: actor.userId,
+    }).eq("tenant_id", actor.tenantId).eq("supplier_id", supplierId).eq("id", bankAccountId);
+    if (error) return { ok: false, error: "Status rekening gagal diperbarui." };
+    await admin.from("audit_logs").insert({
+      tenant_id: actor.tenantId, actor_user_id: actor.userId, action: "supplier.updated",
+      entity_type: "supplier", entity_id: supplierId,
+      after_data: { bank_account_id: bankAccountId, bank_account_active: isActive, bank_account_primary: isPrimary },
+    });
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Akses atau perubahan rekening supplier gagal." };
+  }
+}
