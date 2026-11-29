@@ -245,6 +245,14 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
 
       {receiptFor && <section className={styles.formCard}>
         <div className={styles.formTitle}><div><h2>Catat Penerimaan · {receiptFor.code}</h2><p>{lookup(data.categories, receiptFor.category_id)?.name} · {lookup(data.warehouses, receiptFor.warehouse_id)?.name}</p></div><button type="button" className={styles.close} onClick={() => setReceiptFor(null)}>×</button></div>
+        <div className={styles.wide} style={{ padding: "14px 16px", border: "1px solid var(--border, #dbe3ef)", borderRadius: 10, background: "var(--muted, #f8fafc)", display: "grid", gap: 8 }}>
+          <strong>Parameter Draft Pembelian · Acuan Penerimaan</strong>
+          <div className={styles.cardQuickFacts}>
+            <span><small>Berat Rencana</small><b>{Number(receiptFor.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span>
+            <span><small>Kadar Rencana</small><b>{receiptFor.estimated_value == null ? "—" : Number(receiptFor.estimated_value).toLocaleString("id-ID") + " %"}</b></span>
+          </div>
+          <small style={{ color: "var(--muted-foreground, #64748b)" }}>Gunakan berat dan kadar ini sebagai pembanding. Masukkan hasil timbang dan pengukuran aktual pada kolom di bawah.</small>
+        </div>
         <form className={styles.form} onSubmit={handleReceiptSubmit}>
           <label>Tanggal Penerimaan<input name="receiptDate" type="date" defaultValue={new Date().toISOString().slice(0,10)} required /></label>
           <label>Value<input name="value" type="number" min="0" step="0.0001" required placeholder="Contoh: 72.5" /></label>
