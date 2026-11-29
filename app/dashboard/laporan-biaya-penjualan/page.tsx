@@ -9,13 +9,14 @@ export default async function SalesExpenseReportPage() {
   const actor = await guardPage(() => requireAnyRole(["Cashier", "Finance", "Management"]));
   const admin = createAdminClient();
   const broadAccess = actor.tenantRole === "superadmin" || actor.roles.some(role => role === "Finance" || role === "Management");
-  const [{ data: allProjects, error: projectError }, { data: overrides, error: permissionError }, scopeResult] = await Promise.all([
+  const [{ data: allProjects, error: projectError }, { data: overrides, error: permissionError }, scopeResult, { data: settlements, error: settlementError }] = await Promise.all([
     admin.from("projects").select("id,code,name,is_active").eq("tenant_id", actor.tenantId).order("name"),
     admin.from("tenant_user_permission_overrides").select("permission_key,effect").eq("tenant_id", actor.tenantId).eq("user_id", actor.userId),
     broadAccess ? Promise.resolve({ data: null, error: null }) :
       admin.from("tenant_user_work_scopes").select("scope_mode,resource_ids").eq("tenant_id", actor.tenantId).eq("user_id", actor.userId).eq("dimension", "project").maybeSingle(),
+    admin.from("sales_order_settlements").select("id,sales_order_id,amount,payment_method,received_at").eq("tenant_id", actor.tenantId).order("received_at", { ascending: false }),
   ]);
-  if (projectError || permissionError || scopeResult.error) throw new Error("Area kerja laporan biaya penjualan gagal dimuat.");
+  if (projectError || permissionError || scopeResult.error || settlementError) throw new Error("Area kerja laporan biaya penjualan gagal dimuat.");
   const scope = scopeResult.data as { scope_mode?: string; resource_ids?: string[] } | null;
   const projects = broadAccess ? (allProjects ?? []) : scope?.scope_mode === "all" ? (allProjects ?? []) :
     (allProjects ?? []).filter(project => scope?.scope_mode === "selected" && scope.resource_ids?.includes(project.id));
@@ -64,6 +65,7 @@ export default async function SalesExpenseReportPage() {
     apDocuments={visibleApDocuments}
     apLines={visibleApLines}
     apPayments={visibleApPayments}
+    settlements={(settlements ?? []).filter(row => projectIds.includes((orders ?? []).find(order => order.id === row.sales_order_id)?.project_id ?? "")) as ReportSettlement[]}
     projects={projects as ReportProject[]}
     closings={visibleClosings as ReportClosing[]}
     canClose={canClose}
