@@ -249,10 +249,10 @@ begin
       'supplier_bank_account_id', v_supplier_bank.id,
       'source_bank_name', btrim(p_source_bank_name),
       'source_account_name', btrim(p_source_account_name),
-      'source_account_number', btrim(p_source_account_number),
+      'source_account_number_last4', right(btrim(p_source_account_number), 4),
       'recipient_bank_name', v_supplier_bank.bank_name,
       'recipient_account_name', v_supplier_bank.account_name,
-      'recipient_account_number', v_supplier_bank.account_number
+      'recipient_account_number_last4', right(v_supplier_bank.account_number, 4)
     )
   );
 
