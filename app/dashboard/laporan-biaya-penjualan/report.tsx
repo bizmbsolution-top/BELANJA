@@ -44,7 +44,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
  const projectById=new Map(projects.map(project=>[project.id,project]));
  const closingByKey=new Map(closings.map(closing=>[closing.project_id+"|"+closing.period_month.slice(0,7),closing]));
  const filteredOrders=orders.filter(order=>(!fromMonth||monthOf(order.ba_date)>=fromMonth)&&(!toMonth||monthOf(order.ba_date)<=toMonth)&&(projectFilter==="all"||order.project_id===projectFilter));
- const filteredApDocuments=apDocuments.filter(doc=>(!fromMonth||monthOf(doc.expense_date)>=fromMonth)&&(!toMonth||monthOf(doc.expense_date)<=toMonth)&&(projectFilter==="all"||doc.project_id===projectFilter));
+ const filteredApDocuments=apDocuments.filter(doc=>filteredOrders.some(order=>order.id===doc.sales_order_id)&&(projectFilter==="all"||doc.project_id===projectFilter));
  const activeApDocuments=filteredApDocuments.filter(doc=>doc.status!=="Dibatalkan");
  const baTotals=filteredOrders.reduce((acc,order)=>{
   for(const item of itemsByOrder.get(order.id)??[]){
