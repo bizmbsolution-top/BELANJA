@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupplier, updateSupplier } from "./actions";
+import SupplierBankAccounts, { type SupplierBankAccount } from "./supplier-bank-accounts";
 import styles from "./supplier.module.css";
 
 export type Supplier = {
@@ -49,7 +50,7 @@ function toForm(supplier: Supplier): FormState {
   };
 }
 
-export default function SupplierManager({ initialSuppliers }: { initialSuppliers: Supplier[] }) {
+export default function SupplierManager({ initialSuppliers, bankAccounts }: { initialSuppliers: Supplier[]; bankAccounts: SupplierBankAccount[] }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -212,6 +213,7 @@ export default function SupplierManager({ initialSuppliers }: { initialSuppliers
                   {supplier.address && <small>{supplier.address}</small>}
                 </div>
                 <button className={styles.editButton} type="button" onClick={() => startEdit(supplier)}>Ubah</button>
+                <SupplierBankAccounts supplierId={supplier.id} accounts={bankAccounts.filter((account) => account.supplier_id === supplier.id)} />
               </article>
             ))}
           </div>
