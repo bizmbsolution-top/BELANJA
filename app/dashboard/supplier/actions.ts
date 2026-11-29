@@ -181,7 +181,7 @@ export async function createSupplierBankAccount(input: SupplierBankInput): Promi
     await admin.from("audit_logs").insert({
       tenant_id: actor.tenantId, actor_user_id: actor.userId, action: "supplier.updated",
       entity_type: "supplier", entity_id: supplier.id,
-      after_data: { bank_account_added: true, bank_name: bankName, account_name: accountName, account_number: accountNumber },
+      after_data: { bank_account_added: true, bank_name: bankName, account_name: accountName, account_number_last4: accountNumber.slice(-4) },
     });
     return { ok: true, id: created.id };
   } catch {
