@@ -245,13 +245,12 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
 
       {receiptFor && <section className={styles.formCard}>
         <div className={styles.formTitle}><div><h2>Catat Penerimaan · {receiptFor.code}</h2><p>{lookup(data.categories, receiptFor.category_id)?.name} · {lookup(data.warehouses, receiptFor.warehouse_id)?.name}</p></div><button type="button" className={styles.close} onClick={() => setReceiptFor(null)}>×</button></div>
-        <div className={styles.wide} style={{ padding: "14px 16px", border: "1px solid var(--border, #dbe3ef)", borderRadius: 10, background: "var(--muted, #f8fafc)", display: "grid", gap: 8 }}>
-          <strong>Parameter Draft Pembelian · Acuan Penerimaan</strong>
-          <div className={styles.cardQuickFacts}>
-            <span><small>Berat Rencana</small><b>{Number(receiptFor.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span>
-            <span><small>Kadar Rencana</small><b>{receiptFor.estimated_value == null ? "—" : Number(receiptFor.estimated_value).toLocaleString("id-ID") + " %"}</b></span>
+        <div className={styles.wide} style={{ padding: "14px 16px", border: "1px solid #dbe3ef", borderRadius: 10, background: "#ffffff", color: "#172b4d", display: "grid", gap: 8 }}>
+          <strong style={{ color: "#172b4d" }}>Draft Pembelian</strong>
+          <div className={styles.cardQuickFacts} style={{ background: "#f8fafc", border: "1px solid #e5eaf1", marginTop: 0, color: "#172b4d" }}>
+            <span><small style={{ color: "#64748b" }}>Berat Rencana</small><b style={{ color: "#172b4d" }}>{Number(receiptFor.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span>
+            <span><small style={{ color: "#64748b" }}>Kadar Rencana</small><b style={{ color: "#172b4d" }}>{receiptFor.estimated_value == null ? "—" : Number(receiptFor.estimated_value).toLocaleString("id-ID") + " %"}</b></span>
           </div>
-          <small style={{ color: "var(--muted-foreground, #64748b)" }}>Gunakan berat dan kadar ini sebagai pembanding. Masukkan hasil timbang dan pengukuran aktual pada kolom di bawah.</small>
         </div>
         <form className={styles.form} onSubmit={handleReceiptSubmit}>
           <label>Tanggal Penerimaan<input name="receiptDate" type="date" defaultValue={new Date().toISOString().slice(0,10)} required /></label>
