@@ -82,6 +82,8 @@ export default function CashierPaymentManager({
     setPaymentDate(today);
     setReference("");
     setNotes("");
+    setSourceBankName(""); setSourceAccountName(""); setSourceAccountNumber("");
+    setEvidenceFile(null);
     setError("");
     setSuccess("");
   }
@@ -249,7 +251,7 @@ export default function CashierPaymentManager({
             {evidenceFile && <p className={styles.helper}>File dipilih: <strong>{evidenceFile.name}</strong></p>}
             {error && <p className={styles.error} role="alert">{error}</p>}
             {success && <p className={styles.success} role="status">{success}</p>}
-            <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !amount || Number(amount.replace(/\D/g,"")) <= 0} onClick={submitPayment}>{saving ? "Menyimpan..." : "Simpan Pembayaran"}</button></div>
+            <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !amount || Number(amount.replace(/\D/g,"")) <= 0 || (paymentMethod === "Transfer Bank" && (!supplierBankAccountId || !sourceBankName.trim() || !sourceAccountName.trim() || !sourceAccountNumber.trim()))} onClick={submitPayment}>{saving ? "Menyimpan..." : "Simpan Pembayaran"}</button></div>
           </div>}
           {(!canPost || selectedOutstanding <= 0) && <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button></div>}
         </section>
