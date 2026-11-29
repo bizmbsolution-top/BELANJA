@@ -27,7 +27,7 @@ export default async function SalesExpenseReportPage() {
     admin.from("sales_order_expense_items").select("id,sales_order_id,master_code_snapshot,master_name_snapshot,expense_type,final_amount,recipient_name_snapshot,status").eq("tenant_id", actor.tenantId).limit(5000),
     admin.from("expenses").select("id,code,status,amount,paid_amount,paid_at,paid_method,sales_order_expense_item_id").eq("tenant_id", actor.tenantId).eq("ap_version",1).not("sales_order_expense_item_id","is",null).limit(5000),
     admin.from("sales_expense_period_closings").select("id,project_id,period_month,total_paid_amount,voucher_count,component_count,closed_by,closed_at").eq("tenant_id", actor.tenantId).limit(1000),
-    admin.from("expenses").select("id,code,expense_date,project_id,sales_order_id,recipient_name,description,amount,status,paid_amount,paid_at,paid_method,created_at").eq("tenant_id", actor.tenantId).eq("ap_version",2).in("project_id", projectIds.length ? projectIds : [fallbackId]).order("expense_date",{ascending:false}).limit(2000),
+    admin.from("expenses").select("id,code,expense_date,project_id,sales_order_id,recipient_name,description,amount,status,paid_amount,paid_at,paid_method,created_at").eq("tenant_id", actor.tenantId).eq("ap_version",2).not("sales_order_id","is",null).in("project_id", projectIds.length ? projectIds : [fallbackId]).order("expense_date",{ascending:false}).limit(2000),
   ]);
   if (orderError || itemError || expenseError || closingError || apError) throw new Error("Data laporan biaya penjualan gagal dimuat.");
   const visibleOrderIds = new Set((orders ?? []).map(order => order.id));
