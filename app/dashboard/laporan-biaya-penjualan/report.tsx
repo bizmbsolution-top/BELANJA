@@ -14,6 +14,7 @@ export type ReportApLine = { id:string; expense_id:string; line_number:number; e
 export type ReportApPayment = { id:string; expense_id:string; payment_date:string; amount:number; payment_method:string; payment_reference:string|null; status:string };
 export type ReportProject = { id:string; code:string; name:string };
 export type ReportClosing = { id:string; project_id:string; period_month:string; total_paid_amount:number; voucher_count:number; component_count:number; closed_by:string; closed_at:string };
+export type ReportSettlement = { id:string; sales_order_id:string; amount:number; payment_method:string; received_at:string };
 
 const money=(value:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value);
 const monthOf=(date:string)=>date.slice(0,7);
@@ -22,7 +23,7 @@ const dateLabel=(value:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"medi
 const dateTime=(value:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"}).format(new Date(value));
 const statusClass=(status:string)=>status==="Dibayar"?styles.paid:status==="Dibatalkan"?styles.cancelled:styles.outstanding;
 
-export default function SalesExpenseReport({orders,items,expenses,apDocuments,apLines,apPayments,projects,closings,canClose,viewerIsCashier}:{orders:ReportBA[];items:ReportItem[];expenses:ReportExpense[];apDocuments:ReportApDocument[];apLines:ReportApLine[];apPayments:ReportApPayment[];projects:ReportProject[];closings:ReportClosing[];canClose:boolean;viewerIsCashier:boolean}){
+export default function SalesExpenseReport({orders,items,expenses,apDocuments,apLines,apPayments,settlements,projects,closings,canClose,viewerIsCashier}:{orders:ReportBA[];items:ReportItem[];expenses:ReportExpense[];apDocuments:ReportApDocument[];apLines:ReportApLine[];apPayments:ReportApPayment[];settlements:ReportSettlement[];projects:ReportProject[];closings:ReportClosing[];canClose:boolean;viewerIsCashier:boolean}){
  const router=useRouter();
  const months=useMemo(()=>Array.from(new Set([...orders.map(order=>monthOf(order.ba_date)),...apDocuments.map(doc=>monthOf(doc.expense_date))])).sort(),[orders,apDocuments]);
  const [fromMonth,setFromMonth]=useState(months[months.length-1]??"");
@@ -39,6 +40,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
  const apPaymentsByDoc=new Map<string,ReportApPayment[]>();
  for(const payment of apPayments){if(payment.status!=="Posted")continue;const list=apPaymentsByDoc.get(payment.expense_id)??[];list.push(payment);apPaymentsByDoc.set(payment.expense_id,list);}
  const apPaid=(doc:ReportApDocument)=>{const posted=(apPaymentsByDoc.get(doc.id)??[]).reduce((sum,payment)=>sum+Number(payment.amount),0);const headerPaid=doc.status==="Dibayar"?Number(doc.paid_amount??doc.amount):0;return Math.min(Number(doc.amount),Math.max(posted,headerPaid));};
+ const settlementsByOrder=new Map<string,ReportSettlement[]>();for(const settlement of settlements){const list=settlementsByOrder.get(settlement.sales_order_id)??[];list.push(settlement);settlementsByOrder.set(settlement.sales_order_id,list);}
  const projectById=new Map(projects.map(project=>[project.id,project]));
  const closingByKey=new Map(closings.map(closing=>[closing.project_id+"|"+closing.period_month.slice(0,7),closing]));
  const filteredOrders=orders.filter(order=>(!fromMonth||monthOf(order.ba_date)>=fromMonth)&&(!toMonth||monthOf(order.ba_date)<=toMonth)&&(projectFilter==="all"||order.project_id===projectFilter));
@@ -97,6 +99,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
     const apTotal=linkedAp.reduce((sum,doc)=>sum+Number(doc.amount),0);
     const apPaidTotal=linkedAp.reduce((sum,doc)=>sum+apPaid(doc),0);
     const total=legacyTotal+apTotal,paid=legacyPaid+apPaidTotal,outstanding=Math.max(0,total-paid);
+    const baReceipts=settlementsByOrder.get(order.id)??[];const received=baReceipts.reduce((sum,row)=>sum+Number(row.amount),0);const baPaymentStatus=received>=Number(order.final_amount)&&Number(order.final_amount)>0?"Lunas":received>0?"Sebagian":"Belum Dibayar";const latestReceipt=baReceipts[0];
     return <article className={styles.baCard} key={order.id}>
      <div className={styles.baCardTrigger}>
       <div className={styles.baIdentity}>
@@ -106,7 +109,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
       </div>
       <div className={styles.baCardRight}><div className={styles.baAmount}><small>Total biaya</small><strong>{money(total)}</strong></div><Link className={styles.detailLink} href={"/dashboard/laporan-biaya-penjualan/"+order.id}>View Details <span aria-hidden="true">→</span></Link></div>
       <div className={styles.baQuickStats}>
-       <span><small>Paid</small><b>{money(paid)}</b></span><span><small>Outstanding</small><b>{money(outstanding)}</b></span><span><small>Rincian</small><b>{activeItems.length+linkedAp.length} item</b></span>
+       <span><small>Status BA</small><b>{baPaymentStatus}</b></span><span><small>Tanggal bayar</small><b>{baPaymentStatus==="Lunas"&&latestReceipt?dateTime(latestReceipt.received_at):"—"}</b></span><span><small>Paid biaya</small><b>{money(paid)}</b></span><span><small>Outstanding biaya</small><b>{money(outstanding)}</b></span>
       </div>
      </div>
     </article>;
