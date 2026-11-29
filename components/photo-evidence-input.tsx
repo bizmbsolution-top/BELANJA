@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ChangeEvent, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 
 type Props = {
   name: string;
@@ -49,31 +49,50 @@ export default function PhotoEvidenceInput({
   capture = true,
 }: Props) {
   const [files, setFiles] = useState<File[]>([]);
+  const formInputRef = useRef<HTMLInputElement>(null);
   const previews = useMemo(
-    () =>
-      files
-        .filter((file) => file.type.startsWith("image/"))
-        .map((file) => ({ file, url: URL.createObjectURL(file) })),
+    () => files.map((file) => ({
+      file,
+      url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
+    })),
     [files],
   );
 
-  useEffect(
-    () => () => previews.forEach((item) => URL.revokeObjectURL(item.url)),
-    [previews],
-  );
+  useEffect(() => {
+    return () => previews.forEach((item) => {
+      if (item.url) URL.revokeObjectURL(item.url);
+    });
+  }, [previews]);
+
+  // One canonical input carries the complete, editable file list into FormData.
+  useEffect(() => {
+    if (!formInputRef.current) return;
+    const transfer = new DataTransfer();
+    files.forEach((file) => transfer.items.add(file));
+    formInputRef.current.files = transfer.files;
+  }, [files]);
 
   const addFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.currentTarget.files ?? []);
-    if (selected.length) setFiles((current) => [...current, ...selected]);
-    // Keep the native input value intact: the server reads these files from FormData.
+    if (selected.length) {
+      setFiles((current) => multiple ? [...current, ...selected] : selected.slice(0, 1));
+    }
+    // Reset picker so the same file can be selected again after removal.
+    event.currentTarget.value = "";
+  };
+
+  const removeFile = (index: number) => {
+    setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index));
   };
 
   return (
     <div style={{ display: "grid", gap: 9, minWidth: 0 }}>
       <strong>{label}</strong>
       <small style={{ color: "var(--muted-foreground, #64748b)" }}>
-        Pilih foto atau upload file. Maks. 10 MB per foto.
+        Pilih foto atau upload file. Maks. 10 MB per foto. {required ? "Minimal satu file wajib dilampirkan." : ""}
       </small>
+
+      <input ref={formInputRef} name={name} type="file" multiple={multiple} tabIndex={-1} aria-hidden="true" style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         {capture && (
@@ -81,11 +100,9 @@ export default function PhotoEvidenceInput({
             <span aria-hidden="true">🖼️</span>
             <span>Foto</span>
             <input
-              name={name}
               type="file"
               accept={cameraAccept}
               multiple={multiple}
-              required={required && files.length === 0}
               capture="environment"
               onChange={addFiles}
               style={overlayInputStyle}
@@ -98,11 +115,9 @@ export default function PhotoEvidenceInput({
           <span aria-hidden="true">↥</span>
           <span>Upload File</span>
           <input
-            name={name}
             type="file"
             accept={accept}
             multiple={multiple}
-            required={required && files.length === 0}
             onChange={addFiles}
             style={overlayInputStyle}
             aria-label={`Upload file untuk ${label}`}
@@ -110,26 +125,39 @@ export default function PhotoEvidenceInput({
         </label>
       </div>
 
-      {!!previews.length && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {!!files.length && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           {previews.map(({ file, url }, index) => (
             <figure
               key={file.name + file.lastModified + index}
-              style={{ margin: 0, width: 104 }}
+              style={{ position: "relative", margin: 0, width: 112, minWidth: 0 }}
             >
-              <img
-                src={url}
-                alt={file.name}
-                style={{
-                  width: 104,
-                  height: 88,
-                  objectFit: "cover",
-                  borderRadius: 8,
-                  border: "1px solid var(--border, #aaa)",
-                }}
-              />
+              {url ? (
+                <img
+                  src={url}
+                  alt={file.name}
+                  style={{
+                    display: "block",
+                    width: 112,
+                    height: 88,
+                    objectFit: "cover",
+                    borderRadius: 8,
+                    border: "1px solid var(--border, #aaa)",
+                  }}
+                />
+              ) : (
+                <div style={{ width: 112, height: 88, display: "grid", placeItems: "center", border: "1px solid var(--border, #aaa)", borderRadius: 8, background: "var(--card, #fff)" }}>📄 File</div>
+              )}
+              <button
+                type="button"
+                onClick={() => removeFile(index)}
+                aria-label={`Hapus file ${file.name}`}
+                title="Hapus file"
+                style={{ position: "absolute", top: 5, right: 5, width: 25, height: 25, border: 0, borderRadius: 99, background: "#b42318", color: "#fff", fontSize: 17, lineHeight: 1, fontWeight: 800, cursor: "pointer", boxShadow: "0 1px 4px #0004" }}
+              >×</button>
               <figcaption
                 style={{
+                  marginTop: 3,
                   fontSize: 11,
                   overflowWrap: "anywhere",
                   color: "var(--muted-foreground, #64748b)",
