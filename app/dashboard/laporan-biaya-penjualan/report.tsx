@@ -101,7 +101,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
   </section>
   <section className={styles.panel}><h2>Pengeluaran AP Manual</h2><p className={styles.muted}>AP versi baru ditampilkan terpisah dari komponen biaya BA lama agar sumber biaya mudah ditelusuri. Pembayaran dihitung dari transaksi AP berstatus Posted.</p>
    {!filteredApDocuments.length?<div className={styles.empty}>Tidak ada AP manual pada periode dan Project ini.</div>:<div className={styles.tableWrap}><table><thead><tr><th>No. Pengeluaran / Tanggal</th><th>Penerima</th><th>Project / BA</th><th>Rincian</th><th>Nominal</th><th>Paid</th><th>Outstanding</th><th>Status</th></tr></thead><tbody>{filteredApDocuments.map(doc=>{
-    const amount=Number(doc.amount),paid=doc.status==="Dibatalkan"?0:Math.min(amount,apPaid(doc.id)),outstanding=doc.status==="Dibatalkan"?0:Math.max(0,amount-paid);
+    const amount=Number(doc.amount),paid=doc.status==="Dibatalkan"?0:Math.min(amount,apPaid(doc)),outstanding=doc.status==="Dibatalkan"?0:Math.max(0,amount-paid);
     const lines=apLinesByDoc.get(doc.id)??[],payments=apPaymentsByDoc.get(doc.id)??[];
     const status=doc.status==="Dibatalkan"?"Dibatalkan":outstanding<=0?"Dibayar":paid>0?"Partial":doc.status;
     const methods=payments.map(p=>p.payment_method).filter((v,i,a)=>a.indexOf(v)===i).join(", ");
@@ -115,8 +115,8 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
     const allSettled=group.items.length>0&&group.items.every(item=>item.status==="Dibatalkan"||["Dibayar","Dibatalkan"].includes(expenseByItem.get(item.id)?.status??""));
     const paidLegacy=activeItems.reduce((sum,item)=>{const expense=expenseByItem.get(item.id);return sum+(expense?.status==="Dibayar"?Number(expense.paid_amount??expense.amount):Math.min(Number(expense?.paid_amount??0),Number(expense?.amount??item.final_amount)));},0);
     const outstandingLegacy=activeItems.reduce((sum,item)=>{const expense=expenseByItem.get(item.id),amount=Number(expense?.amount??item.final_amount);return sum+Math.max(0,amount-(expense?.status==="Dibayar"?Number(expense.paid_amount??expense.amount):Number(expense?.paid_amount??0)));},0);
-    const paidAp=group.apDocs.reduce((sum,doc)=>sum+Math.min(Number(doc.amount),apPaid(doc.id)),0);
-    const outstandingAp=group.apDocs.reduce((sum,doc)=>sum+Math.max(0,Number(doc.amount)-Math.min(Number(doc.amount),apPaid(doc.id))),0);
+    const paidAp=group.apDocs.reduce((sum,doc)=>sum+Math.min(Number(doc.amount),apPaid(doc)),0);
+    const outstandingAp=group.apDocs.reduce((sum,doc)=>sum+Math.max(0,Number(doc.amount)-Math.min(Number(doc.amount),apPaid(doc))),0);
     const paidTotal=paidLegacy+paidAp,outstanding=outstandingLegacy+outstandingAp,apBlocksClosing=group.apDocs.length>0;
     return <article className={styles.closing} key={key}><div><span className={styles.code}>{group.project.code} · {monthLabel(group.month)}</span><h3>{group.project.name}</h3><p>{group.orders.length} BA · {group.items.length} komponen BA · {group.apDocs.length} AP manual · Paid {money(paidTotal)} · Outstanding {money(outstanding)}</p>
      {closing?<span className={styles.closed}>CLOSED · {dateTime(closing.closed_at)} · {closing.voucher_count} voucher</span>:apBlocksClosing?<span className={styles.outstanding}>Closing menunggu integrasi AP manual</span>:<span className={outstanding===0&&allSettled?styles.paid:styles.outstanding}>{allSettled?"Siap Closing":"Belum dapat Closing"}</span>}
