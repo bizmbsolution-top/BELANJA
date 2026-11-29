@@ -41,7 +41,7 @@ export default function SupplierBankAccounts({ supplierId, accounts }: { supplie
   }
 
   return (
-    <section style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border, #d9e0e8)" }}>
+    <section style={{ flexBasis: "100%", width: "100%", marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border, #d9e0e8)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <strong style={{ fontSize: 13 }}>Rekening Pembayaran ({accounts.length})</strong>
         <button type="button" className={styles.secondaryButton} onClick={() => { setOpen(!open); setError(""); }}>
