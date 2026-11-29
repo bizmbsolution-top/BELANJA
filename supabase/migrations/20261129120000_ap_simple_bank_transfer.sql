@@ -59,6 +59,23 @@ alter table public.expense_payments
   foreign key (supplier_bank_account_id)
   references public.supplier_bank_accounts(id) on delete restrict;
 
+alter table public.expense_payments
+  add constraint expense_payments_bank_snapshot_check check (
+    (payment_method = 'Tunai'
+      and supplier_bank_account_id is null
+      and source_bank_name is null and source_account_name is null and source_account_number is null
+      and recipient_bank_name is null and recipient_account_name is null and recipient_account_number is null)
+    or
+    (payment_method = 'Transfer Bank'
+      and supplier_bank_account_id is not null
+      and length(btrim(coalesce(source_bank_name, ''))) > 0
+      and length(btrim(coalesce(source_account_name, ''))) > 0
+      and length(btrim(coalesce(source_account_number, ''))) > 0
+      and length(btrim(coalesce(recipient_bank_name, ''))) > 0
+      and length(btrim(coalesce(recipient_account_name, ''))) > 0
+      and length(btrim(coalesce(recipient_account_number, ''))) > 0)
+  );
+
 create or replace function public.ap_post_cashier_bank_payment_with_audit(
   p_expense_id uuid,
   p_actor_user_id uuid,
