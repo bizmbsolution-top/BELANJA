@@ -141,8 +141,8 @@ export default function CashierPaymentManager({
       </header>
 
       <section className={styles.notice}>
-        <strong>Pembayaran tunai melalui Kasir</strong>
-        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Pembayaran bertahap diperbolehkan selama tidak melebihi sisa kewajiban. Transfer langsung dari Bank akan diaktifkan pada tahap rekening Bank.</p>
+        <strong>Pembayaran AP melalui Kasir</strong>
+        <p>Pembayaran Tunai mengurangi saldo Kasir Project. Transfer Bank hanya mencatat rekening asal, rekening tujuan, nominal, dan bukti transfer; saldo Kasir tidak berubah.</p>
       </section>
 
       <section className={styles.summary}>
