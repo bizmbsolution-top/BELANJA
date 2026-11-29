@@ -1,6 +1,6 @@
 import { guardPage, requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-import SalesExpenseReport, { type ReportBA, type ReportItem, type ReportExpense, type ReportProject, type ReportClosing, type ReportApDocument, type ReportApLine, type ReportApPayment } from "./report";
+import SalesExpenseReport, { type ReportBA, type ReportItem, type ReportExpense, type ReportProject, type ReportClosing, type ReportApDocument, type ReportApLine, type ReportApPayment, type ReportSettlement } from "./report";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
