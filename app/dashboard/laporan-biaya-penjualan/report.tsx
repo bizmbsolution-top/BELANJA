@@ -28,6 +28,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
  const [toMonth,setToMonth]=useState(months[months.length-1]??"");
  const [projectFilter,setProjectFilter]=useState("all");
  const [busy,setBusy]=useState("");
+ const [expandedBaIds,setExpandedBaIds]=useState<string[]>([]);
  const [message,setMessage]=useState("");
  const [error,setError]=useState("");
  const expenseByItem=new Map(expenses.map(expense=>[expense.sales_order_expense_item_id,expense]));
@@ -82,32 +83,56 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
    <article><span>Paid</span><b>{money(totals.paid)}</b></article>
    <article><span>Outstanding</span><b>{money(totals.outstanding)}</b></article>
   </section>
-  <section className={styles.panel}><h2>Rincian Biaya per Berita Acara</h2><p className={styles.muted}>{filteredOrders.length} BA ditampilkan · biaya BA lama ditampilkan terpisah dari AP manual.</p>
-   {!filteredOrders.length?<div className={styles.empty}>Tidak ada BA pada periode ini.</div>:filteredOrders.map(order=>{
+  <section className={styles.panel}>
+   <div className={styles.sectionHeading}><div><h2>Biaya per Berita Acara</h2><p className={styles.muted}>{filteredOrders.length} BA · Pilih card untuk melihat rincian biaya dan pembayaran.</p></div><span className={styles.sectionCount}>{filteredOrders.length} BA</span></div>
+   {!filteredOrders.length?<div className={styles.empty}>Tidak ada BA pada periode ini.</div>:<div className={styles.baList}>{filteredOrders.map(order=>{
     const project=projectById.get(order.project_id);
     const baItems=(itemsByOrder.get(order.id)??[]).filter(item=>item.expense_type==="company_payable");
-    const active=baItems.filter(item=>item.status!=="Dibatalkan"&&expenseByItem.get(item.id)?.status!=="Dibatalkan");
+    const activeItems=baItems.filter(item=>item.status!=="Dibatalkan"&&expenseByItem.get(item.id)?.status!=="Dibatalkan");
+    const linkedAp=activeApDocuments.filter(doc=>doc.sales_order_id===order.id);
     const amountOf=(item:ReportItem)=>Number(expenseByItem.get(item.id)?.amount??item.final_amount);
     const paidOf=(item:ReportItem)=>{const expense=expenseByItem.get(item.id);return expense?.status==="Dibayar"?Number(expense.paid_amount??expense.amount):Math.min(amountOf(item),Number(expense?.paid_amount??0));};
-    const total=active.reduce((sum,item)=>sum+amountOf(item),0);
-    const paid=active.reduce((sum,item)=>sum+paidOf(item),0);
-    const outstanding=Math.max(0,total-paid);
-    return <article className={styles.ba} key={order.id}>
-     <div className={styles.baHead}><div><span className={styles.code}>{order.code} · BA {order.ba_number||"—"} · {dateLabel(order.ba_date)}</span><h3>{order.customer_name}</h3><p>{project?project.code+" · "+project.name:"Project"} · {Number(order.received_weight_kg).toLocaleString("id-ID")} kg · Nilai BA {money(Number(order.final_amount))}</p></div><div className={styles.baTotal}><b>{money(total)}</b><small>Total biaya BA aktif</small></div></div>
-     {!baItems.length?<p className={styles.muted}>Tidak ada komponen biaya perusahaan untuk BA ini.</p>:<div className={styles.tableWrap}><table><thead><tr><th>Komponen</th><th>Penerima</th><th>Voucher</th><th>Nominal</th><th>Status</th><th>Pembayaran</th></tr></thead><tbody>{baItems.map(item=>{const expense=expenseByItem.get(item.id);const status=item.status==="Dibatalkan"?"Dibatalkan":expense?.status??"Belum ada voucher";return <tr key={item.id}><td><b>{item.master_name_snapshot}</b><small>{item.master_code_snapshot}</small></td><td>{item.recipient_name_snapshot||"Belum ditentukan"}</td><td>{expense?.code??"—"}</td><td>{money(Number(expense?.amount??item.final_amount))}</td><td><span className={statusClass(status)}>{status==="Menunggu Pembayaran"?"Outstanding":status==="Dibayar"?"Paid":status}</span></td><td>{expense?.status==="Dibayar"?<>{expense.paid_method??"—"}<small>{expense.paid_at?dateTime(expense.paid_at):"Tanggal tidak tersedia"}</small></>: "—"}</td></tr>;})}</tbody></table></div>}
-     <div className={styles.baSummary}><span>Total: <b>{money(total)}</b></span><span>Paid: <b>{money(paid)}</b></span><span>Outstanding: <b>{money(outstanding)}</b></span></div>
+    const legacyTotal=activeItems.reduce((sum,item)=>sum+amountOf(item),0);
+    const legacyPaid=activeItems.reduce((sum,item)=>sum+paidOf(item),0);
+    const apTotal=linkedAp.reduce((sum,doc)=>sum+Number(doc.amount),0);
+    const apPaidTotal=linkedAp.reduce((sum,doc)=>sum+apPaid(doc),0);
+    const total=legacyTotal+apTotal,paid=legacyPaid+apPaidTotal,outstanding=Math.max(0,total-paid);
+    const expanded=expandedBaIds.includes(order.id);
+    const toggle=()=>setExpandedBaIds(current=>current.includes(order.id)?current.filter(id=>id!==order.id):[...current,order.id]);
+    return <article className={styles.baCard} key={order.id}>
+     <button type="button" className={styles.baCardTrigger} aria-expanded={expanded} onClick={toggle}>
+      <div className={styles.baIdentity}>
+       <div className={styles.baCodeRow}><span className={styles.baCode}>{order.code}</span><span className={styles.baNumber}>BA {order.ba_number||"—"}</span><span className={styles.baDate}>{dateLabel(order.ba_date)}</span></div>
+       <h3>{order.customer_name}</h3>
+       <p>{project?project.code+" · "+project.name:"Project"} <span>·</span> {Number(order.received_weight_kg).toLocaleString("id-ID")} kg <span>·</span> Nilai BA {money(Number(order.final_amount))}</p>
+      </div>
+      <div className={styles.baCardRight}><div className={styles.baAmount}><small>Total biaya</small><strong>{money(total)}</strong></div><span className={styles.expandIcon}>{expanded?"−":"+"}</span></div>
+      <div className={styles.baQuickStats}>
+       <span><small>Paid</small><b>{money(paid)}</b></span><span><small>Outstanding</small><b>{money(outstanding)}</b></span><span><small>Rincian</small><b>{activeItems.length+linkedAp.length} item</b></span>
+      </div>
+     </button>
+     {expanded&&<div className={styles.baDetails}>
+      <div className={styles.detailHeading}><div><h4>Rincian Biaya BA</h4><p>Komponen biaya BA lama</p></div><b>{money(legacyTotal)}</b></div>
+      {!baItems.length?<div className={styles.empty}>Tidak ada komponen biaya perusahaan untuk BA ini.</div>:<div className={styles.tableWrap}><table><thead><tr><th>Komponen</th><th>Penerima</th><th>Voucher</th><th>Nominal</th><th>Status</th><th>Pembayaran</th></tr></thead><tbody>{baItems.map(item=>{const expense=expenseByItem.get(item.id);const status=item.status==="Dibatalkan"?"Dibatalkan":expense?.status??"Belum ada voucher";return <tr key={item.id}><td><b>{item.master_name_snapshot}</b><small>{item.master_code_snapshot}</small></td><td>{item.recipient_name_snapshot||"Belum ditentukan"}</td><td>{expense?.code??"—"}</td><td>{money(Number(expense?.amount??item.final_amount))}</td><td><span className={statusClass(status)}>{status==="Menunggu Pembayaran"?"Outstanding":status==="Dibayar"?"Paid":status}</span></td><td>{expense?.status==="Dibayar"?<>{expense.paid_method??"—"}<small>{expense.paid_at?dateTime(expense.paid_at):"Tanggal tidak tersedia"}</small></>:"—"}</td></tr>;})}</tbody></table></div>}
+      <div className={styles.detailHeading}><div><h4>AP Manual Terkait BA</h4><p>Pengeluaran manual yang ditautkan ke BA ini</p></div><b>{money(apTotal)}</b></div>
+      {!linkedAp.length?<div className={styles.emptyCompact}>Belum ada AP manual yang ditautkan ke BA ini.</div>:<div className={styles.apList}>{linkedAp.map(doc=>{
+       const amount=Number(doc.amount),docPaid=apPaid(doc),docOutstanding=Math.max(0,amount-docPaid),lines=apLinesByDoc.get(doc.id)??[],payments=apPaymentsByDoc.get(doc.id)??[];
+       const status=docOutstanding<=0?"Dibayar":docPaid>0?"Partial":doc.status;
+       return <div className={styles.apCard} key={doc.id}><div className={styles.apTop}><div><b>{doc.code}</b><small>{dateLabel(doc.expense_date)} · {doc.recipient_name||"Penerima belum ditentukan"}</small></div><span className={statusClass(status)}>{status==="Menunggu Pembayaran"?"Outstanding":status==="Dibayar"?"Paid":status}</span></div><p>{lines.map(line=>line.description+" · "+line.category_name).join(" / ")||doc.description||"Tanpa rincian"}</p><div className={styles.apNumbers}><span>Nominal <b>{money(amount)}</b></span><span>Paid <b>{money(docPaid)}</b></span><span>Outstanding <b>{money(docOutstanding)}</b></span></div>{payments.length>0&&<small className={styles.paymentMeta}>Pembayaran: {payments.map(payment=>payment.payment_method+" · "+dateLabel(payment.payment_date)+(payment.payment_reference?" · "+payment.payment_reference:"")).join(" | ")}</small>}</div>;
+      })}</div>}
+      <div className={styles.baFooter}><span>Total biaya BA + AP</span><strong>{money(total)}</strong><span>Paid {money(paid)}</span><span>Outstanding {money(outstanding)}</span></div>
+     </div>}
     </article>;
-   })}
+   })}</div>}
   </section>
-  <section className={styles.panel}><h2>Pengeluaran AP Manual</h2><p className={styles.muted}>AP versi baru ditampilkan terpisah dari komponen biaya BA lama agar sumber biaya mudah ditelusuri. Pembayaran dihitung dari transaksi AP berstatus Posted.</p>
-   {!filteredApDocuments.length?<div className={styles.empty}>Tidak ada AP manual pada periode dan Project ini.</div>:<div className={styles.tableWrap}><table><thead><tr><th>No. Pengeluaran / Tanggal</th><th>Penerima</th><th>Project / BA</th><th>Rincian</th><th>Nominal</th><th>Paid</th><th>Outstanding</th><th>Status</th></tr></thead><tbody>{filteredApDocuments.map(doc=>{
-    const amount=Number(doc.amount),paid=doc.status==="Dibatalkan"?0:Math.min(amount,apPaid(doc)),outstanding=doc.status==="Dibatalkan"?0:Math.max(0,amount-paid);
-    const lines=apLinesByDoc.get(doc.id)??[],payments=apPaymentsByDoc.get(doc.id)??[];
+  {filteredApDocuments.some(doc=>!doc.sales_order_id)&&<section className={styles.panel}>
+   <div className={styles.sectionHeading}><div><h2>AP Manual Tanpa Referensi BA</h2><p className={styles.muted}>Pengeluaran yang tidak ditautkan ke Berita Acara.</p></div></div>
+   <div className={styles.apList}>{filteredApDocuments.filter(doc=>!doc.sales_order_id).map(doc=>{
+    const amount=Number(doc.amount),paid=doc.status==="Dibatalkan"?0:apPaid(doc),outstanding=doc.status==="Dibatalkan"?0:Math.max(0,amount-paid),lines=apLinesByDoc.get(doc.id)??[];
     const status=doc.status==="Dibatalkan"?"Dibatalkan":outstanding<=0?"Dibayar":paid>0?"Partial":doc.status;
-    const methods=payments.map(p=>p.payment_method).filter((v,i,a)=>a.indexOf(v)===i).join(", ");
-    return <tr key={doc.id}><td><b>{doc.code}</b><small>{dateLabel(doc.expense_date)}</small></td><td>{doc.recipient_name||"—"}</td><td>{doc.project}{doc.ba_code?<small>{doc.ba_code}{doc.ba_number?" · BA "+doc.ba_number:""}</small>:<small>AP tanpa referensi BA</small>}</td><td>{lines.map(line=>line.description+" ("+line.category_name+")").join(" · ")||doc.description||"—"}<small>{lines.length} rincian</small></td><td>{money(amount)}</td><td>{money(paid)}{payments.length>0&&<small>{payments.map(p=>p.payment_method+" · "+dateLabel(p.payment_date)).join("; ")}</small>}{methods&&!payments.length&&<small>{methods}</small>}</td><td>{money(outstanding)}</td><td><span className={statusClass(status)}>{status==="Menunggu Pembayaran"?"Outstanding":status==="Dibayar"?"Paid":status}</span></td></tr>;
-   })}</tbody></table></div>}
-  </section>
+    return <article className={styles.apCard} key={doc.id}><div className={styles.apTop}><div><b>{doc.code}</b><small>{dateLabel(doc.expense_date)} · {doc.project} · {doc.recipient_name||"Penerima belum ditentukan"}</small></div><span className={statusClass(status)}>{status==="Menunggu Pembayaran"?"Outstanding":status==="Dibayar"?"Paid":status}</span></div><p>{lines.map(line=>line.description+" · "+line.category_name).join(" / ")||doc.description||"Tanpa rincian"}</p><div className={styles.apNumbers}><span>Nominal <b>{money(amount)}</b></span><span>Paid <b>{money(paid)}</b></span><span>Outstanding <b>{money(outstanding)}</b></span></div></article>;
+   })}</div>
+  </section>}
   <section className={styles.panel}><h2>Closing Kasir per Project</h2><p className={styles.muted}>Closing lama saat ini hanya menghitung komponen biaya BA. Jika periode memiliki AP manual, closing ditahan sampai rumus closing AP disertakan agar nilai closing tidak kurang saji.</p>
    {[...monthGroups.values()].sort((a,b)=>b.month.localeCompare(a.month)||a.project.code.localeCompare(b.project.code)).map(group=>{
     const key=group.project.id+"|"+group.month,closing=closingByKey.get(key);
