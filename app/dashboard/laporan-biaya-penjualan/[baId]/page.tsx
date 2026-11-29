@@ -64,6 +64,7 @@ export default async function SalesExpenseBADetailPage({ params }: { params: Pro
   const paid = rows.reduce((sum, row) => sum + row.paid, 0);
   const settlementsTotal = (settlements ?? []).reduce((sum, row) => sum + Number(row.amount), 0);
   const latestSettlement = (settlements ?? [])[0];
+  const baPaymentStatus = settlementsTotal >= Number(order.final_amount ?? 0) && Number(order.final_amount ?? 0) > 0 ? "Lunas" : settlementsTotal > 0 ? "Dibayar Sebagian" : "Belum Dibayar";
 
   return <main className={styles.page}>
     <header className={styles.header}>
@@ -91,6 +92,7 @@ export default async function SalesExpenseBADetailPage({ params }: { params: Pro
     <section className={styles.panel}>
       <h2>Status Pembayaran BA</h2>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 24, marginTop: 12 }}>
+        <div><p className={styles.muted}>Status pembayaran</p><b>{baPaymentStatus}</b></div>
         <div><p className={styles.muted}>Total penerimaan tercatat</p><b>{money(settlementsTotal)}</b></div>
         <div><p className={styles.muted}>Pembayaran terakhir</p><b>{latestSettlement ? dateLabel(latestSettlement.received_at) : "Belum ada pembayaran"}</b></div>
         <div><p className={styles.muted}>Metode terakhir</p><b>{latestSettlement?.payment_method ?? "—"}</b></div>
