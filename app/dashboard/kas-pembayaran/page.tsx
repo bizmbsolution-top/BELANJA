@@ -1,6 +1,6 @@
 import { guardPage, requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-import CashierPaymentManager, { type CashierAp, type CashierPayment, type CashierEvidence } from "./manager";
+import CashierPaymentManager, { type CashierAp, type CashierPayment, type CashierEvidence, type SupplierBankOption } from "./manager";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -35,7 +35,7 @@ export default async function KasPembayaranPage() {
   const canPost = isSuperadmin || (isCashier && permissionResult.data?.effect === "allow");
   const { data: rows, error } = projectIds.length
     ? await admin.from("expenses")
-        .select("id,code,expense_date,recipient_name,project_id,amount,status")
+        .select("id,code,expense_date,recipient_name,recipient_supplier_id,project_id,amount,status")
         .eq("tenant_id", actor.tenantId).eq("ap_version", 2)
         .in("status", ["Menunggu Pembayaran", "Partial", "Dibayar"])
         .in("project_id", projectIds).order("expense_date", { ascending: false }).limit(500)
@@ -43,10 +43,11 @@ export default async function KasPembayaranPage() {
   if (error) throw new Error("Daftar AP untuk pembayaran gagal dimuat.");
 
   const expenseIds = (rows ?? []).map((row) => row.id);
-  const [paymentResult, ledgerResult] = await Promise.all([
+  const supplierIds = [...new Set((rows ?? []).map((row) => row.recipient_supplier_id).filter((id): id is string => Boolean(id)))];
+  const [paymentResult, ledgerResult, bankAccountResult] = await Promise.all([
     expenseIds.length
       ? admin.from("expense_payments")
-          .select("id,expense_id,payment_date,amount,payment_reference,notes,created_at")
+          .select("id,expense_id,payment_date,amount,payment_reference,notes,created_at,payment_method,source_bank_name,source_account_name,source_account_number,recipient_bank_name,recipient_account_name,recipient_account_number")
           .eq("tenant_id", actor.tenantId).in("expense_id", expenseIds).eq("status", "Posted")
           .order("payment_date", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
@@ -55,7 +56,7 @@ export default async function KasPembayaranPage() {
           .eq("tenant_id", actor.tenantId).in("project_id", projectIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
-  if (paymentResult.error || ledgerResult.error) throw new Error("Riwayat pembayaran atau saldo Kasir gagal dimuat.");
+  if (paymentResult.error || ledgerResult.error || bankAccountResult.error) throw new Error("Riwayat pembayaran, rekening supplier, atau saldo Kasir gagal dimuat.");
 
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
   const documents: CashierAp[] = (rows ?? []).map((row) => ({
