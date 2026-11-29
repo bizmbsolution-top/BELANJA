@@ -34,3 +34,9 @@
 :global([data-theme="dark"]) .error{background:#482b32;color:#ffaaa2}
 @media(max-width:760px){.page{padding:19px 12px 44px}.filters{grid-template-columns:1fr;padding:12px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metrics article{padding:12px}.metrics article:last-child{grid-column:1/-1}.panel{padding:13px}.baCardTrigger{padding:13px;gap:9px}.baCardRight{gap:8px}.baAmount strong{font-size:14px}.baQuickStats{gap:9px 18px}.baDetails{padding:0 11px 12px}.apNumbers{gap:8px 14px}.closing{align-items:flex-start;flex-direction:column}.closeButton{width:100%}.sectionHeading{align-items:flex-start}.baFooter{gap:8px 13px}}
 @media(max-width:420px){.baCardTrigger{grid-template-columns:minmax(0,1fr) auto}.baIdentity p{max-width:260px}.baCodeRow{gap:5px}.baAmount strong{font-size:12px}.expandIcon{width:24px;height:24px}.baQuickStats{gap:8px 13px}.baQuickStats b{font-size:10px}}
+
+.detailLink{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border:1px solid #cbd8eb;border-radius:9px;background:#f4f8ff;color:#245fc2;text-decoration:none;font-size:11px;font-weight:800;white-space:nowrap}
+.detailLink:hover{background:#eaf2ff;border-color:#9db8e5}
+:global([data-theme="dark"]) .detailLink{background:#1c3150;border-color:#385578;color:#a9c9ff}
+:global([data-theme="dark"]) .detailLink:hover{background:#263e60}
+@media(max-width:560px){.baCardRight{align-items:flex-end;flex-direction:column;gap:8px}.detailLink{padding:7px 9px;font-size:10px}}
