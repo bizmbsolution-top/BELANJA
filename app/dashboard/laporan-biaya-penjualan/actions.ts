@@ -32,6 +32,17 @@ export async function closeSalesExpensePeriod(input: { projectId: string; period
         return { ok: false, error: "Project di luar area kerja akun Anda." };
       }
     }
+    const [year, month] = input.periodMonth.split("-").map(Number);
+    const nextMonth = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+    const { count: activeApCount, error: apCheckError } = await createAdminClient()
+      .from("expenses").select("id", { count: "exact", head: true })
+      .eq("tenant_id", actor.tenantId).eq("project_id", input.projectId)
+      .eq("ap_version", 2).neq("status", "Dibatalkan")
+      .gte("expense_date", input.periodMonth).lt("expense_date", nextMonth);
+    if (apCheckError) return { ok: false, error: "Data AP manual untuk validasi closing gagal diperiksa." };
+    if ((activeApCount ?? 0) > 0) {
+      return { ok: false, error: "Closing ditahan: periode ini memiliki AP manual yang belum masuk perhitungan closing. Jangan lakukan closing sampai integrasi AP selesai." };
+    }
     const { data, error } = await createAdminClient().rpc("close_sales_expense_period", {
       p_project_id: input.projectId,
       p_period_month: input.periodMonth,
