@@ -166,8 +166,9 @@ export async function createSupplierBankAccount(input: SupplierBankInput): Promi
     if (error || !created) return { ok: false, error: "Rekening supplier gagal disimpan." };
 
     if (input.isPrimary) {
-      await admin.from("supplier_bank_accounts").update({ is_primary: false, updated_at: new Date().toISOString(), updated_by: actor.userId })
+      const { error: demoteError } = await admin.from("supplier_bank_accounts").update({ is_primary: false, updated_at: new Date().toISOString(), updated_by: actor.userId })
         .eq("tenant_id", actor.tenantId).eq("supplier_id", supplier.id).neq("id", created.id);
+      if (demoteError) return { ok: false, error: "Rekening tersimpan, tetapi rekening utama lama gagal diperbarui. Silakan muat ulang." };
       const { error: primaryError } = await admin.from("supplier_bank_accounts")
         .update({ is_primary: true, updated_at: new Date().toISOString(), updated_by: actor.userId })
         .eq("tenant_id", actor.tenantId).eq("id", created.id);
@@ -204,8 +205,9 @@ export async function setSupplierBankAccountStatus(
     if (isPrimary && !isActive) return { ok: false, error: "Rekening nonaktif tidak dapat dijadikan utama." };
 
     if (isPrimary) {
-      await admin.from("supplier_bank_accounts").update({ is_primary: false, updated_at: new Date().toISOString(), updated_by: actor.userId })
+      const { error: demoteError } = await admin.from("supplier_bank_accounts").update({ is_primary: false, updated_at: new Date().toISOString(), updated_by: actor.userId })
         .eq("tenant_id", actor.tenantId).eq("supplier_id", supplierId).neq("id", bankAccountId);
+      if (demoteError) return { ok: false, error: "Rekening utama lama gagal diperbarui." };
     }
     const { error } = await admin.from("supplier_bank_accounts").update({
       is_active: isActive, is_primary: isPrimary, updated_at: new Date().toISOString(), updated_by: actor.userId,
