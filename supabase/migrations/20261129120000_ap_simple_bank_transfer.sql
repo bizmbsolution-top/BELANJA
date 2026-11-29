@@ -224,7 +224,7 @@ begin
   if v_new_status = 'Dibayar' then
     update public.expenses
     set status = 'Dibayar', paid_amount = amount, paid_at = now(),
-        paid_by = p_actor_user_id, paid_method = 'Transfer Bank',
+        paid_by = p_actor_user_id, paid_method = 'Transfer',
         updated_at = now(), updated_by = p_actor_user_id
     where id = p_expense_id and tenant_id = p_tenant_id and ap_version = 2;
   else
