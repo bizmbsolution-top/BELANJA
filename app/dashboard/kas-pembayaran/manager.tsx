@@ -6,7 +6,7 @@ import { postApCashierPayment, postApCashierBankPayment, uploadApPaymentEvidence
 import styles from "./payments.module.css";
 
 export type CashierAp = {
-  id: string; code: string; expense_date: string; recipient_name: string;
+  id: string; code: string; expense_date: string; recipient_name: string; recipient_supplier_id: string | null;
   project_id: string; project_name: string; amount: number; status: string;
 };
 export type CashierPayment = {
@@ -33,6 +33,7 @@ export default function CashierPaymentManager({
   documents: CashierAp[];
   payments: CashierPayment[];
   evidence: CashierEvidence[];
+  supplierBankAccounts: SupplierBankOption[];
   balances: Record<string, number>;
   canPost: boolean;
   today: string;
@@ -229,7 +230,16 @@ export default function CashierPaymentManager({
             })}
           </div>
           {canPost && selectedOutstanding > 0 && <div className={styles.paymentForm}>
-            <h3>Catat Pembayaran</h3>\n            <label>Metode Pembayaran<select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as "Tunai" | "Transfer Bank")}><option value="Tunai">Tunai (Saldo Kasir)</option><option value="Transfer Bank">Transfer Bank</option></select></label>\n            {paymentMethod === "Transfer Bank" && <div className={styles.paymentMeta}>\n              <strong>Rekening Asal (Perusahaan)</strong>\n              <label>Nama Bank<input value={sourceBankName} onChange={(e) => setSourceBankName(e.target.value)} maxLength={100} placeholder="Nama bank perusahaan" /></label>\n              <label>Nama Pemilik Rekening<input value={sourceAccountName} onChange={(e) => setSourceAccountName(e.target.value)} maxLength={160} placeholder="Nama pemilik rekening" /></label>\n              <label>Nomor Rekening<input value={sourceAccountNumber} onChange={(e) => setSourceAccountNumber(e.target.value)} maxLength={60} placeholder="Nomor rekening asal" /></label>\n              <label>Rekening Tujuan Supplier<select value={supplierBankAccountId} onChange={(e) => setSupplierBankAccountId(e.target.value)}><option value="">Pilih rekening supplier</option>{supplierBankAccounts.filter((account) => account.supplier_id === selected.recipient_supplier_id).map((account) => <option key={account.id} value={account.id}>{account.bank_name} · {account.account_name} · {account.account_number}{account.is_primary ? " (Utama)" : ""}</option>)}</select></label>\n              {!supplierBankAccounts.some((account) => account.supplier_id === selected.recipient_supplier_id) && <p className={styles.warning}>Supplier belum memiliki rekening aktif. Tambahkan rekening pada Master Supplier terlebih dahulu.</p>}\n            </div>}
+            <h3>Catat Pembayaran</h3>
+            <label>Metode Pembayaran<select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as "Tunai" | "Transfer Bank")}><option value="Tunai">Tunai (Saldo Kasir)</option><option value="Transfer Bank">Transfer Bank</option></select></label>
+            {paymentMethod === "Transfer Bank" && <div className={styles.paymentMeta}>
+              <strong>Rekening Asal (Perusahaan)</strong>
+              <label>Nama Bank<input value={sourceBankName} onChange={(e) => setSourceBankName(e.target.value)} maxLength={100} placeholder="Nama bank perusahaan" /></label>
+              <label>Nama Pemilik Rekening<input value={sourceAccountName} onChange={(e) => setSourceAccountName(e.target.value)} maxLength={160} placeholder="Nama pemilik rekening" /></label>
+              <label>Nomor Rekening<input value={sourceAccountNumber} onChange={(e) => setSourceAccountNumber(e.target.value)} maxLength={60} placeholder="Nomor rekening asal" /></label>
+              <label>Rekening Tujuan Supplier<select value={supplierBankAccountId} onChange={(e) => setSupplierBankAccountId(e.target.value)}><option value="">Pilih rekening supplier</option>{supplierBankAccounts.filter((account) => account.supplier_id === selected.recipient_supplier_id).map((account) => <option key={account.id} value={account.id}>{account.bank_name} · {account.account_name} · {account.account_number}{account.is_primary ? " (Utama)" : ""}</option>)}</select></label>
+              {!supplierBankAccounts.some((account) => account.supplier_id === selected.recipient_supplier_id) && <p className={styles.warning}>Supplier belum memiliki rekening aktif. Tambahkan rekening pada Master Supplier terlebih dahulu.</p>}
+            </div>}
             <label>Tanggal Pembayaran<input type="date" value={paymentDate} max={today} onChange={(e) => setPaymentDate(e.target.value)} /></label>
             <label>Nominal Pembayaran (Rp)<input inputMode="numeric" value={amount ? new Intl.NumberFormat("id-ID").format(Number(amount.replace(/\D/g,""))) : ""} onChange={(e) => setAmount(e.target.value.replace(/\D/g,""))} placeholder="Masukkan nominal" /></label>
             <p className={styles.helper}>Maksimal pembayaran saat ini: <strong>{money(selectedOutstanding)}</strong></p>
