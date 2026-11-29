@@ -55,6 +55,10 @@ export default async function KasPembayaranPage() {
       ? admin.from("project_cash_ledger").select("project_id,amount")
           .eq("tenant_id", actor.tenantId).in("project_id", projectIds)
       : Promise.resolve({ data: [], error: null }),
+    supplierIds.length
+      ? admin.from("supplier_bank_accounts").select("id,supplier_id,bank_name,account_name,account_number,is_primary")
+          .eq("tenant_id", actor.tenantId).eq("is_active", true).in("supplier_id", supplierIds).order("is_primary", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
   ]);
   if (paymentResult.error || ledgerResult.error || bankAccountResult.error) throw new Error("Riwayat pembayaran, rekening supplier, atau saldo Kasir gagal dimuat.");
 
@@ -83,6 +87,7 @@ export default async function KasPembayaranPage() {
     documents={documents}
     payments={payments}
     evidence={evidence}
+    supplierBankAccounts={(bankAccountResult.data ?? []) as SupplierBankOption[]}
     balances={balances}
     canPost={canPost}
     today={new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" })}
