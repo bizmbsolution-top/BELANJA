@@ -41,7 +41,8 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
  const projectById=new Map(projects.map(project=>[project.id,project]));
  const closingByKey=new Map(closings.map(closing=>[closing.project_id+"|"+closing.period_month.slice(0,7),closing]));
  const filteredOrders=orders.filter(order=>(!fromMonth||monthOf(order.ba_date)>=fromMonth)&&(!toMonth||monthOf(order.ba_date)<=toMonth)&&(projectFilter==="all"||order.project_id===projectFilter));
- const filteredApDocuments=apDocuments.filter(doc=>doc.status!=="Dibatalkan"&&(!fromMonth||monthOf(doc.expense_date)>=fromMonth)&&(!toMonth||monthOf(doc.expense_date)<=toMonth)&&(projectFilter==="all"||doc.project_id===projectFilter));
+ const filteredApDocuments=apDocuments.filter(doc=>(!fromMonth||monthOf(doc.expense_date)>=fromMonth)&&(!toMonth||monthOf(doc.expense_date)<=toMonth)&&(projectFilter==="all"||doc.project_id===projectFilter));
+ const activeApDocuments=filteredApDocuments.filter(doc=>doc.status!=="Dibatalkan");
  const baTotals=filteredOrders.reduce((acc,order)=>{
   for(const item of itemsByOrder.get(order.id)??[]){
    if(item.expense_type!=="company_payable"||item.status==="Dibatalkan")continue;
@@ -53,14 +54,14 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
   }
   return acc;
  },{total:0,paid:0,outstanding:0});
- const apTotals=filteredApDocuments.reduce((acc,doc)=>{
+ const apTotals=activeApDocuments.reduce((acc,doc)=>{
   const amount=Number(doc.amount),paid=Math.min(amount,apPaid(doc.id));
   acc.total+=amount;acc.paid+=paid;acc.outstanding+=Math.max(0,amount-paid);return acc;
  },{total:0,paid:0,outstanding:0});
  const totals={total:baTotals.total+apTotals.total,paid:baTotals.paid+apTotals.paid,outstanding:baTotals.outstanding+apTotals.outstanding};
  const monthGroups=new Map<string,{project:ReportProject;month:string;orders:ReportBA[];items:ReportItem[];apDocs:ReportApDocument[]}>();
  for(const order of filteredOrders){const month=monthOf(order.ba_date),key=order.project_id+"|"+month,group=monthGroups.get(key)??{project:projectById.get(order.project_id)!,month,orders:[],items:[],apDocs:[]};group.orders.push(order);group.items.push(...(itemsByOrder.get(order.id)??[]).filter(item=>item.expense_type==="company_payable"));monthGroups.set(key,group);}
- for(const doc of filteredApDocuments){const month=monthOf(doc.expense_date),key=doc.project_id+"|"+month,group=monthGroups.get(key)??{project:projectById.get(doc.project_id)!,month,orders:[],items:[],apDocs:[]};group.apDocs.push(doc);monthGroups.set(key,group);}
+ for(const doc of activeApDocuments){const month=monthOf(doc.expense_date),key=doc.project_id+"|"+month,group=monthGroups.get(key)??{project:projectById.get(doc.project_id)!,month,orders:[],items:[],apDocs:[]};group.apDocs.push(doc);monthGroups.set(key,group);}
  async function close(projectId:string,month:string){
   if(!window.confirm("Konfirmasi closing biaya penjualan untuk "+(projectById.get(projectId)?.code??"Project")+" · "+monthLabel(month)+"? Closing hanya dapat dilakukan sekali."))return;
   setBusy(projectId+"|"+month);setError("");setMessage("");
@@ -100,11 +101,11 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
   </section>
   <section className={styles.panel}><h2>Pengeluaran AP Manual</h2><p className={styles.muted}>AP versi baru ditampilkan terpisah dari komponen biaya BA lama agar sumber biaya mudah ditelusuri. Pembayaran dihitung dari transaksi AP berstatus Posted.</p>
    {!filteredApDocuments.length?<div className={styles.empty}>Tidak ada AP manual pada periode dan Project ini.</div>:<div className={styles.tableWrap}><table><thead><tr><th>No. Pengeluaran / Tanggal</th><th>Penerima</th><th>Project / BA</th><th>Rincian</th><th>Nominal</th><th>Paid</th><th>Outstanding</th><th>Status</th></tr></thead><tbody>{filteredApDocuments.map(doc=>{
-    const amount=Number(doc.amount),paid=Math.min(amount,apPaid(doc.id)),outstanding=Math.max(0,amount-paid);
+    const amount=Number(doc.amount),paid=doc.status==="Dibatalkan"?0:Math.min(amount,apPaid(doc.id)),outstanding=doc.status==="Dibatalkan"?0:Math.max(0,amount-paid);
     const lines=apLinesByDoc.get(doc.id)??[],payments=apPaymentsByDoc.get(doc.id)??[];
-    const status=outstanding<=0?"Dibayar":paid>0?"Partial":doc.status;
+    const status=doc.status==="Dibatalkan"?"Dibatalkan":outstanding<=0?"Dibayar":paid>0?"Partial":doc.status;
     const methods=payments.map(p=>p.payment_method).filter((v,i,a)=>a.indexOf(v)===i).join(", ");
-    return <tr key={doc.id}><td><b>{doc.code}</b><small>{dateLabel(doc.expense_date)}</small></td><td>{doc.recipient_name||"—"}</td><td>{doc.project}{doc.ba_code?<small>{doc.ba_code}{doc.ba_number?" · BA "+doc.ba_number:""}</small>:<small>AP tanpa referensi BA</small>}</td><td>{lines.map(line=>line.description).join(" · ")||doc.description||"—"}<small>{lines.length} rincian</small></td><td>{money(amount)}</td><td>{money(paid)}{methods&&<small>{methods}</small>}</td><td>{money(outstanding)}</td><td><span className={statusClass(status)}>{status==="Menunggu Pembayaran"?"Outstanding":status==="Dibayar"?"Paid":status}</span></td></tr>;
+    return <tr key={doc.id}><td><b>{doc.code}</b><small>{dateLabel(doc.expense_date)}</small></td><td>{doc.recipient_name||"—"}</td><td>{doc.project}{doc.ba_code?<small>{doc.ba_code}{doc.ba_number?" · BA "+doc.ba_number:""}</small>:<small>AP tanpa referensi BA</small>}</td><td>{lines.map(line=>line.description+" ("+line.category_name+")").join(" · ")||doc.description||"—"}<small>{lines.length} rincian</small></td><td>{money(amount)}</td><td>{money(paid)}{payments.length>0&&<small>{payments.map(p=>p.payment_method+" · "+dateLabel(p.payment_date)).join("; ")}</small>}{methods&&!payments.length&&<small>{methods}</small>}</td><td>{money(outstanding)}</td><td><span className={statusClass(status)}>{status==="Menunggu Pembayaran"?"Outstanding":status==="Dibayar"?"Paid":status}</span></td></tr>;
    })}</tbody></table></div>}
   </section>
   <section className={styles.panel}><h2>Closing Kasir per Project</h2><p className={styles.muted}>Closing lama saat ini hanya menghitung komponen biaya BA. Jika periode memiliki AP manual, closing ditahan sampai rumus closing AP disertakan agar nilai closing tidak kurang saji.</p>
