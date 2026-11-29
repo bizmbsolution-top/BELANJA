@@ -348,15 +348,18 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               <span><small>Berat Aktual Datang</small><b>{receipt ? (Number(receipt.weight) * (receipt.weight_unit === "ton" ? 1000 : 1)).toLocaleString("id-ID") + " kg" : "—"}</b></span>
               <span><small>Berat Ditolak</small><b>{receipt?.rejected_weight_kg == null ? "0 kg" : Number(receipt.rejected_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
               <span><small>Berat Diterima (Net)</small><b>{receipt?.accepted_weight_kg == null ? "—" : Number(receipt.accepted_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
+              <span><small>Harga Pembelian / kg</small><b>{request?.price_per_kg == null ? "—" : rupiah(Number(request.price_per_kg))}</b></span>
               <span><small>Kadar Aktual</small><b>{receipt ? Number(receipt.value).toLocaleString("id-ID") + " " + receipt.value_unit : "—"}</b></span>
               <span><small>Estimasi Kadar</small><b>{request?.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span>
             </div>
             <button type="button" className={styles.detailToggle} aria-expanded={expandedPaymentId === payment.id} onClick={() => { const next = selectedPaymentId === payment.id ? null : payment.id; setSelectedPaymentId(next); setExpandedPaymentId(next); }}>{selectedPaymentId === payment.id ? "Kembali ke Daftar" : "Lihat Detail Pembayaran"} <span>{expandedPaymentId === payment.id ? "−" : "+"}</span></button>
             {expandedPaymentId === payment.id && <>
             <div className={styles.facts}>
-              <span><small>Nilai Barang</small><b>{receipt?.gross_purchase_amount == null ? "—" : rupiah(Number(receipt.gross_purchase_amount))}</b></span>
+              <span><small>Harga Pembelian / kg</small><b>{request?.price_per_kg == null ? "—" : rupiah(Number(request.price_per_kg))}</b></span>
+              <span><small>Nilai Barang (Net kg × Harga/kg)</small><b>{receipt?.gross_purchase_amount == null ? "—" : rupiah(Number(receipt.gross_purchase_amount))}</b></span>
               <span><small>Kredit Return</small><b>{receipt?.supplier_credit_amount ? rupiah(Number(receipt.supplier_credit_amount)) : rupiah(0)}</b></span>
               <span><small>Tagihan Bersih</small><b>{receipt?.net_purchase_amount == null ? rupiah(Number(payment.amount)) : rupiah(Number(receipt.net_purchase_amount))}</b></span>
+              <span style={{ gridColumn: "1 / -1" }}><small>Dasar Perhitungan Pembayaran</small><b>{receipt?.accepted_weight_kg == null || request?.price_per_kg == null ? "Data berat atau harga belum tersedia" : `${Number(receipt.accepted_weight_kg).toLocaleString("id-ID")} kg × ${rupiah(Number(request.price_per_kg))}/kg = ${rupiah(Number(receipt.gross_purchase_amount ?? Number(receipt.accepted_weight_kg) * Number(request.price_per_kg)))}${Number(receipt.supplier_credit_amount ?? 0) > 0 ? ` − Kredit Return ${rupiah(Number(receipt.supplier_credit_amount))}` : ""} = ${rupiah(Number(receipt.net_purchase_amount ?? payment.amount))}`}</b></span>
               <span><small>Estimasi Kadar</small><b>{request?.estimated_value == null ? "Belum tersedia" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span>
               <span><small>Kadar Aktual Diterima</small><b>{receipt ? Number(receipt.value).toLocaleString("id-ID") + " " + receipt.value_unit : "Belum tersedia"}</b></span>
               <span><small>Estimasi Berat</small><b>{request ? Number(request.estimated_weight_kg).toLocaleString("id-ID") + " kg" : "—"}</b></span>
