@@ -36,11 +36,12 @@ export default async function SalesExpenseReportPage() {
   const visibleExpenses = (expenses ?? []).filter(expense => visibleItemIds.has(expense.sales_order_expense_item_id));
   const visibleClosings = (closings ?? []).filter(closing => projectIds.includes(closing.project_id));
   const apIds = (apRows ?? []).map(row => row.id);
+  const apOrderIds = (apRows ?? []).map(row => row.sales_order_id).filter((id): id is string => Boolean(id));
   const [{ data: apLines, error: apLineError }, { data: apPayments, error: apPaymentError }, { data: apCategories, error: apCategoryError }, { data: apOrders, error: apOrderError }] = await Promise.all([
     apIds.length ? admin.from("expense_items").select("id,expense_id,line_number,expense_category_id,description,amount").eq("tenant_id", actor.tenantId).in("expense_id", apIds).order("line_number") : Promise.resolve({data:[],error:null}),
     apIds.length ? admin.from("expense_payments").select("id,expense_id,payment_date,amount,payment_method,payment_reference,status").eq("tenant_id", actor.tenantId).in("expense_id", apIds).order("payment_date",{ascending:false}) : Promise.resolve({data:[],error:null}),
     admin.from("expense_categories").select("id,name").eq("tenant_id", actor.tenantId),
-    (apRows ?? []).some(row => row.sales_order_id) ? admin.from("sales_orders").select("id,code,ba_number,ba_date").eq("tenant_id", actor.tenantId).in("id", (apRows ?? []).map(row => row.sales_order_id).filter(Boolean)) : Promise.resolve({data:[],error:null}),
+    apOrderIds.length ? admin.from("sales_orders").select("id,code,ba_number,ba_date").eq("tenant_id", actor.tenantId).in("id", apOrderIds) : Promise.resolve({data:[],error:null}),
   ]);
   if (apLineError || apPaymentError || apCategoryError || apOrderError) throw new Error("Rincian atau pembayaran AP gagal dimuat.");
   const apOrderById = new Map((apOrders ?? []).map(order => [order.id, order]));
