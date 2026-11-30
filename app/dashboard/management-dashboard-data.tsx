@@ -92,6 +92,13 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const financeTotal=financeBalance===null?null:financeBalance+projectCash;
 
   const orderIds=new Set((orders??[]).map(o=>o.id));
+  // Fetch BA-selected Expenses by the selected BA IDs, not by expense date:
+  // the dashboard period is based on BA date, so a linked expense must remain
+  // attached to that BA even if its expense date falls outside the period.
+  const {data:expensesLinkedToSelectedBas,error:linkedExpensesError} = orderIds.size
+    ? await admin.from("expenses").select("id,sales_order_id,amount,status,ap_version,sales_order_expense_item_id").eq("tenant_id",access.tenantId).in("sales_order_id",[...orderIds]).limit(10000)
+    : {data:[],error:null};
+  if(linkedExpensesError) throw new Error("Expenses yang tertaut ke BA gagal dimuat.");
   const itemById=new Map((expenseItems??[]).map(i=>[i.id,i]));
   const voucherByItem=new Map((baVouchers??[]).map(v=>[v.sales_order_expense_item_id,v]));
   const allApDocs=[...(apDocs??[]),...(apDocsNoProject??[])];
@@ -111,7 +118,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
     // Direct Expenses explicitly assigned to this BA are margin deductions.
     // Exclude AP v2 (already counted in linkedAp) and voucher-backed rows
     // (already counted through sales_order_expense_items) to prevent duplication.
-    for(const expense of allOrdinaryExpenses){
+    for(const expense of expensesLinkedToSelectedBas??[]){
       if(expense.sales_order_id===order.id&&expense.ap_version!==2&&!expense.sales_order_expense_item_id&&expense.status!=="Dibatalkan"){
         orderCost+=n(expense.amount);
       }
