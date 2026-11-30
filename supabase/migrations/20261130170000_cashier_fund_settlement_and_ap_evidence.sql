@@ -76,10 +76,12 @@ begin
   if p_evidence_path is null
      or p_evidence_path not like p_tenant_id::text || '/' || p_expense_id::text || '/%'
      or length(coalesce(p_evidence_file_name, '')) not between 1 and 255
-     or p_evidence_mime_type is null\n     or p_evidence_mime_type not in ('application/pdf', 'image/jpeg', 'image/png')
+     or p_evidence_mime_type is null
+     or p_evidence_mime_type not in ('application/pdf', 'image/jpeg', 'image/png')
      or p_evidence_byte_size is null or p_evidence_byte_size <= 0
      or p_evidence_byte_size > 10485760
-     or p_evidence_sha256 is null\n     or p_evidence_sha256 !~ '^[0-9a-f]{64}
+     or p_evidence_sha256 is null
+     or p_evidence_sha256 !~ '^[0-9a-f]{64}$' then
     raise exception 'Payment evidence metadata is invalid';
   end if;
   if not exists (
