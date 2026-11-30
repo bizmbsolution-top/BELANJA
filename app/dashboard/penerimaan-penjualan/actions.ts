@@ -44,3 +44,48 @@ export async function recordSalesSettlement(input:{salesOrderId:string;paymentMe
   return{ok:true};
  }catch(e){if(uploaded&&!settlementCreated){const db=createAdminClient();await db.storage.from(BUCKET).remove([uploaded]);}return{ok:false,error:e instanceof Error?e.message:"Pencatatan settlement gagal."};}
 }
+
+export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:string;paymentMethod:string;receivedAt:string;paymentReference:string;notes:string},file:File):Promise<Result>{
+ let uploaded:string|null=null;let receiptId:string|null=null;
+ try{
+  const actor=await requireAnyRole(["Finance"]);
+  if(!uuid(input.salesOrderId))return{ok:false,error:"BA piutang tidak valid."};
+  const amount=Number(input.amount);
+  if(!Number.isFinite(amount)||amount<=0)return{ok:false,error:"Nominal penerimaan harus lebih besar dari nol."};
+  if(!["Transfer","Tunai"].includes(input.paymentMethod))return{ok:false,error:"Metode penerimaan tidak valid."};
+  if(!input.receivedAt||Number.isNaN(Date.parse(input.receivedAt)))return{ok:false,error:"Tanggal penerimaan wajib diisi."};
+  if(input.paymentReference.length>120||input.notes.length>500)return{ok:false,error:"Referensi atau catatan terlalu panjang."};
+  if(!(file instanceof File)||file.size<=0||file.size>10*1024*1024||!["application/pdf","image/jpeg","image/png"].includes(file.type))return{ok:false,error:"Bukti penerimaan wajib PDF/JPG/PNG, maksimal 10 MB."};
+  const db=createAdminClient();
+  if(actor.tenantRole!=="superadmin"){
+   const {data:permission,error:permissionError}=await db.from("tenant_user_permission_overrides").select("effect").eq("tenant_id",actor.tenantId).eq("user_id",actor.userId).eq("permission_key","payment.post").maybeSingle();
+   if(permissionError||permission?.effect!=="allow")return{ok:false,error:"Permission payment.post belum diberikan oleh Superadmin perusahaan."};
+  }
+  const {data:order,error:orderError}=await db.from("sales_orders").select("id,project_id,status").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  if(orderError||!order||order.status!=="Selesai")return{ok:false,error:"BA final tidak ditemukan."};
+  if(actor.tenantRole!=="superadmin"){
+   const {data:project,error:projectError}=await db.from("projects").select("id,is_active").eq("tenant_id",actor.tenantId).eq("id",order.project_id).maybeSingle();
+   if(projectError||!project?.is_active)return{ok:false,error:"Project tidak aktif atau tidak ditemukan."};
+   const {data:scope,error:scopeError}=await db.from("tenant_user_work_scopes").select("scope_mode,resource_ids").eq("tenant_id",actor.tenantId).eq("user_id",actor.userId).eq("dimension","project").maybeSingle();
+   if(scopeError||!scope)return{ok:false,error:"Area kerja Project belum diatur oleh Superadmin perusahaan."};
+   if(scope.scope_mode!=="all"&&!(scope.scope_mode==="selected"&&scope.resource_ids?.includes(order.project_id)))return{ok:false,error:"Project di luar area kerja akun Anda."};
+  }
+  const path=actor.tenantId+"/"+order.id+"/"+crypto.randomUUID()+"_"+file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_").slice(-100);
+  const {error:uploadError}=await db.storage.from(BUCKET).upload(path,file,{contentType:file.type,upsert:false});
+  if(uploadError)return{ok:false,error:"Bukti penerimaan gagal diunggah."};uploaded=path;
+  const {data,error}=await db.rpc("record_sales_order_receipt",{
+   p_sales_order_id:order.id,p_actor_user_id:actor.userId,p_amount:amount,
+   p_received_at:new Date(input.receivedAt+"+07:00").toISOString(),p_payment_method:input.paymentMethod,
+   p_payment_reference:input.paymentReference.trim()||null,p_notes:input.notes.trim()||null
+  });
+  if(error||!data)throw new Error(error?.message??"Penerimaan piutang gagal dicatat.");
+  receiptId=data as string;
+  const {error:updateError}=await db.from("sales_order_receipts").update({evidence_storage_path:path,evidence_file_name:file.name.slice(0,255)}).eq("tenant_id",actor.tenantId).eq("id",receiptId);
+  if(updateError)throw new Error("Penerimaan tersimpan, tetapi metadata bukti gagal dicatat. Hubungi Owner.");
+  revalidatePath("/dashboard/penerimaan-penjualan");revalidatePath("/dashboard/laporan-penjualan");revalidatePath("/dashboard/finance");
+  return{ok:true};
+ }catch(e){
+  if(uploaded&&!receiptId){const db=createAdminClient();await db.storage.from(BUCKET).remove([uploaded]);}
+  return{ok:false,error:e instanceof Error?e.message:"Pencatatan penerimaan piutang gagal."};
+ }
+}
