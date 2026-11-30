@@ -11,12 +11,24 @@ alter table public.sales_orders
 
 alter table public.sales_orders
   add constraint sales_orders_payment_terms_days_check
-  check (payment_terms_days is null or payment_terms_days >= 0),
+  check (payment_terms_days is null or payment_terms_days between 0 and 3650),
   add constraint sales_orders_ar_amounts_check
   check (
-    (initial_ar_amount is null and pph_amount is null and due_date is null)
+    (
+      initial_ar_amount is null and pph_component_id is null and pph_rate is null
+      and pph_amount is null and due_date is null
+    )
     or
-    (initial_ar_amount >= 0 and pph_amount >= 0 and due_date is not null and payment_terms_days is not null)
+    (
+      initial_ar_amount >= 0 and pph_component_id is not null
+      and pph_rate between 0 and 100 and pph_amount >= 0
+      and final_amount is not null and pph_amount <= final_amount
+      and initial_ar_amount = round(final_amount - pph_amount, 2)
+      and pph_amount = round(final_amount * pph_rate / 100, 2)
+      and due_date is not null and ba_date is not null
+      and payment_terms_days is not null
+      and due_date = ba_date + payment_terms_days
+    )
   );
 
 create table if not exists public.sales_order_receipts (
