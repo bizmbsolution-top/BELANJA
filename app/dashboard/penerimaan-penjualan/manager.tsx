@@ -6,7 +6,7 @@ type Order={id:string;code:string;customer_id:string;project_id:string;final_amo
 type Receipt={id:string;sales_order_id:string;amount:number;received_at:string;payment_method:string;payment_reference:string|null;notes:string|null;evidence_file_name:string|null;evidence_url:string|null};
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
 const date=(v:string)=>new Date(v+"T00:00:00").toLocaleDateString("id-ID");
-const formatThousands=(v:string)=>{const digits=v.replace(/\\D/g,"");return digits?new Intl.NumberFormat("id-ID").format(Number(digits)):"";};
+const formatThousands=(v:string)=>{const digits=v.replace(/\D/g,"");return digits?new Intl.NumberFormat("id-ID").format(Number(digits)):"";};
 export default function ReceiptManager({orders,receipts}:{orders:Order[];receipts:Receipt[]}){
  const router=useRouter();const [selected,setSelected]=useState("");const [expandedOrders,setExpandedOrders]=useState<string[]>([]);const [amount,setAmount]=useState("");const [method,setMethod]=useState("Transfer");const [receivedAt,setReceivedAt]=useState(new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16));const [reference,setReference]=useState("");const [notes,setNotes]=useState("");const [file,setFile]=useState<File|null>(null);const [requestId,setRequestId]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");
  const rows=useMemo(()=>orders.map(o=>{const history=receipts.filter(r=>r.sales_order_id===o.id);const received=history.reduce((s,r)=>s+Number(r.amount),0);const outstanding=Math.max(0,Number(o.initial_ar_amount)-received);return {...o,history,received,outstanding};}),[orders,receipts]);
@@ -23,7 +23,7 @@ export default function ReceiptManager({orders,receipts}:{orders:Order[];receipt
    <div style={summary}><span>Nilai bruto BA</span><b>{money(Number(order.final_amount))}</b><span>PPh wajib ({Number(order.pph_amount)>0?((Number(order.pph_amount)/Number(order.final_amount))*100).toFixed(2):"0"}%)</span><b>{money(Number(order.pph_amount))}</b><span>Piutang awal</span><b>{money(Number(order.initial_ar_amount))}</b><span>Sudah diterima</span><b>{money(order.received)}</b><span>Sisa piutang</span><b style={{fontSize:20,color:"#155eef"}}>{money(order.outstanding)}</b></div>
    <form onSubmit={submit} style={{display:"grid",gap:12,marginTop:15}}>
     <div style={formGrid}>
-     <label style={field}>Nominal Penerimaan (Rp)<input required type="text" inputMode="numeric" value={formatThousands(amount)} onChange={e=>setAmount(e.target.value.replace(/\\D/g,""))} style={control}/></label>
+     <label style={field}>Nominal Penerimaan (Rp)<input required type="text" inputMode="numeric" value={formatThousands(amount)} onChange={e=>setAmount(e.target.value.replace(/\D/g,""))} style={control}/></label>
      <label style={field}>Tanggal & Waktu<input required type="datetime-local" value={receivedAt} onChange={e=>setReceivedAt(e.target.value)} style={control}/></label>
      <label style={field}>Metode<select style={control} value={method} onChange={e=>setMethod(e.target.value)}><option>Transfer</option><option>Tunai</option></select></label>
      <label style={field}>Referensi Transfer<input maxLength={120} value={reference} onChange={e=>setReference(e.target.value)} style={control}/></label>
