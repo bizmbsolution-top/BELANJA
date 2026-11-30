@@ -12,3 +12,10 @@
 .settlementInfo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:9px 11px;border-radius:8px;background:var(--surface-muted,#f5f8fc)}
 .settlementInfo small{font-size:10px;font-weight:800;color:var(--muted,#62718a);letter-spacing:.05em}
 .settlementInfo strong{font-size:13px}
+
+.selectionPrompt{display:grid;justify-items:center;gap:7px;text-align:center;padding:34px 18px;margin:0 0 15px;border:1px dashed var(--line,#cbd5e1);border-radius:12px;background:var(--surface,#fff)}
+.selectionPrompt strong{font-size:14px}
+.selectionPrompt p{margin:0;color:var(--muted,#62718a);font-size:12px;line-height:1.5}
+.selectionPrompt .primary{margin-top:6px}
+.summaryCardActive{border-color:#155eef;box-shadow:0 0 0 2px rgba(21,94,239,.12)}
+:global([data-theme="dark"]) .selectionPrompt{background:#142238;border-color:#43536c}
