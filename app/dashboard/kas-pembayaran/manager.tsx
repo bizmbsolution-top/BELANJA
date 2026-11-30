@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { postApCashierPayment, uploadApPaymentEvidence } from "./actions";
+import { postApCashierPayment } from "./actions";
 import styles from "./payments.module.css";
 
 export type CashierAp = {
@@ -13,7 +13,7 @@ export type CashierPayment = {
   id: string; expense_id: string; payment_date: string; amount: number;
   payment_reference: string | null; notes: string | null; created_at: string;
 };
-export type CashierEvidence = {
+export type CashierFundRequest = {\n  id: string; code: string; project_id: string; project_name: string; executed_amount: number; allocated_amount: number; remaining_amount: number; requested_at: string; purpose: string;\n};\nexport type CashierEvidence = {
   id: string; expense_payment_id: string; original_file_name: string; mime_type: string; signed_url: string;
 };
 
@@ -42,7 +42,7 @@ export default function CashierPaymentManager({
   const [paymentDate, setPaymentDate] = useState(today);
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
-  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);\n  const [fundRequestId, setFundRequestId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
@@ -90,25 +90,16 @@ export default function CashierPaymentManager({
     if (!selected) return;
     const numericAmount = Number(amount.replace(/\D/g, ""));
     setSaving(true); setError(""); setSuccess("");
+    if (!fundRequestId) { setSaving(false); setError("Pilih pengajuan dana yang akan diselesaikan."); return; }
+    if (!evidenceFile) { setSaving(false); setError("Bukti pembayaran wajib diunggah sebelum pembayaran dicatat."); return; }
     const result = await postApCashierPayment({
-      expenseId: selected.id, paymentDate, amount: numericAmount,
-      reference: reference.trim(), notes: notes.trim(),
+      expenseId: selected.id, fundRequestId, paymentDate, amount: numericAmount,
+      reference: reference.trim(), notes: notes.trim(), evidenceFile,
     });
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
-    setAmount(""); setReference(""); setNotes("");
-    if (evidenceFile) {
-      const uploadResult = await uploadApPaymentEvidence(result.paymentId, evidenceFile);
-      setEvidenceFile(null);
-      if (!uploadResult.ok) {
-        setSuccess("Pembayaran sudah tercatat, tetapi bukti belum terunggah. Tambahkan bukti dari riwayat pembayaran.");
-        setError(uploadResult.error);
-      } else {
-        setSuccess("Pembayaran dan bukti berhasil dicatat.");
-      }
-    } else {
-      setSuccess("Pembayaran berhasil dicatat dan saldo Kasir diperbarui.");
-    }
+    setAmount(""); setReference(""); setNotes(""); setEvidenceFile(null); setFundRequestId("");
+    setSuccess("Pembayaran dan bukti berhasil dicatat. Saldo Kasir serta settlement pengajuan dana diperbarui.");
     router.refresh();
   }
 
@@ -211,13 +202,15 @@ export default function CashierPaymentManager({
             })}
           </div>
           {canPost && selectedOutstanding > 0 && <div className={styles.paymentForm}>
-            <h3>Catat Pembayaran Tunai</h3>
+            <h3>Pengajuan AP · Persetujuan dan Pembayaran Kasir</h3>
+            <label>Pengajuan Dana yang Diselesaikan *<select required value={fundRequestId} onChange={(e) => setFundRequestId(e.target.value)}><option value="">Pilih pengajuan dana</option>{fundRequests.filter((item) => item.project_id === selected.project_id && item.remaining_amount > 0).map((item) => <option key={item.id} value={item.id}>{item.code} · Sisa {money(item.remaining_amount)}</option>)}</select></label>
+            <p className={styles.helper}>Pilih manual pengajuan dana untuk settlement. Sistem tidak menggunakan FIFO.</p>
             <label>Tanggal Pembayaran<input type="date" value={paymentDate} max={today} onChange={(e) => setPaymentDate(e.target.value)} /></label>
             <label>Nominal Pembayaran (Rp)<input inputMode="numeric" value={amount ? new Intl.NumberFormat("id-ID").format(Number(amount.replace(/\D/g,""))) : ""} onChange={(e) => setAmount(e.target.value.replace(/\D/g,""))} placeholder="Masukkan nominal" /></label>
             <p className={styles.helper}>Maksimal pembayaran saat ini: <strong>{money(selectedOutstanding)}</strong></p>
             <label>Referensi / No. Bukti (opsional)<input maxLength={160} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Nomor kuitansi atau referensi kas" /></label>
             <label>Catatan (opsional)<textarea rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan pembayaran" /></label>
-            <label>Bukti Pembayaran (opsional, PDF/JPG/PNG · maks. 10 MB)<input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setEvidenceFile(e.target.files?.[0] ?? null)} /></label>
+            <label>Bukti Pembayaran * (wajib, PDF/JPG/PNG · maks. 10 MB)<input required type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setEvidenceFile(e.target.files?.[0] ?? null)} /></label>
             {evidenceFile && <p className={styles.helper}>File dipilih: <strong>{evidenceFile.name}</strong></p>}
             {error && <p className={styles.error} role="alert">{error}</p>}
             {success && <p className={styles.success} role="status">{success}</p>}
