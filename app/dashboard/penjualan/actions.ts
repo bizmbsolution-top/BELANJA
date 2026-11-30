@@ -74,7 +74,7 @@ export async function confirmSalesDispatch(salesOrderId:string):Promise<Result>{
 
 const BA_BUCKET="sales-buyer-ba-evidence";
 const MAX_BA_FILE=10*1024*1024;
-export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string},file:File):Promise<Result>{
+export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string;paymentTermsDays:string},file:File):Promise<Result>{
  let uploadedPath:string|null=null;
  let cleanupTenantId:string|null=null;
  try{
@@ -85,6 +85,7 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
   if(!(await canWrite(actor.userId,actor.tenantRole === "superadmin",actor.tenantId)))return{ok:false,error:"Permission transaksi belum diberikan oleh Superadmin perusahaan."};
   const weight=Number(input.receivedWeightKg),grade=Number(input.finalGradeValue),price=Number(input.finalPricePerKg);
   if(!Number.isFinite(weight)||weight<=0||!Number.isFinite(grade)||grade<0||!Number.isFinite(price)||price<=0)return{ok:false,error:"Berat, kadar, dan harga final harus valid."};
+  const paymentTermsDays=Number(input.paymentTermsDays);if(!Number.isInteger(paymentTermsDays)||paymentTermsDays<0||paymentTermsDays>3650)return{ok:false,error:"TOP harus berupa bilangan bulat 0 sampai 3650 hari."};
   if(!input.baNumber.trim()||input.baNumber.trim().length>100||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(input.baDate)||!input.finalGradeUnit.trim()||input.finalGradeUnit.length>20||input.discrepancyNotes.length>1000)return{ok:false,error:"Lengkapi nomor/tanggal BA dan satuan kadar."};
   if(!(file instanceof File)||file.size<=0||file.size>MAX_BA_FILE||!["application/pdf","image/jpeg","image/png"].includes(file.type))return{ok:false,error:"Lampiran BA wajib PDF, JPG, atau PNG, maksimal 10 MB."};
   const admin=createAdminClient();
