@@ -112,6 +112,9 @@ export async function executeFundRequest(input: { requestId: string; amount: str
     const { data: request } = await admin.from("fund_requests").select("project_id,request_amount,status").eq("tenant_id",actor.tenantId).eq("id", requestId).maybeSingle();
     if (!request || request.status !== "Menunggu Eksekusi") return { ok: false, error: "Permintaan tidak ditemukan atau sudah dieksekusi." };
     await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin" || actor.roles.includes("Finance"), actor.tenantId);
+    const { count: evidenceCount, error: evidenceError } = await admin.from("fund_request_documents")
+      .select("id", { count: "exact", head: true }).eq("tenant_id", actor.tenantId).eq("fund_request_id", requestId);
+    if (evidenceError || !evidenceCount) return { ok: false, error: "Bukti transfer atau penyerahan wajib tercatat sebelum dana dieksekusi." };
     if (amount < Number(request.request_amount)) return { ok: false, error: "Nominal aktual tidak boleh kurang dari nominal yang diminta." };
     const { error } = await admin.rpc("execute_fund_request_with_audit", {
       p_fund_request_id: requestId, p_actor_user_id: actor.userId, p_executed_amount: amount,
