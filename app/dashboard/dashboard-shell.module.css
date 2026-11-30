@@ -1,0 +1,164 @@
+.app{min-height:100vh;background:#f4f7fb;color:#172b4d}
+.sidebar{position:fixed;inset:0 auto 0 0;z-index:30;display:flex;width:264px;flex-direction:column;background:#101d33;color:#e8eef8;box-shadow:8px 0 28px rgba(16,29,51,.08)}
+.brandWrap{padding:25px 22px 22px;border-bottom:1px solid rgba(255,255,255,.1)}
+.brand{display:flex;align-items:center;gap:11px}
+.brandMark{display:block;width:38px;height:38px;flex:0 0 38px;padding:5px;border-radius:11px;background:linear-gradient(135deg,#4f8cff,#7548e8);box-shadow:0 6px 16px rgba(75,118,255,.3);overflow:hidden}
+.brandLogo{display:block;width:100%;height:100%;object-fit:contain}
+.brandName{color:#fff;font-size:20px;font-weight:900;letter-spacing:.07em}
+.brandCaption{display:block;margin:12px 0 0 49px;color:#9eacc2;font-size:9px;font-weight:800;letter-spacing:.12em}
+.navScroll{flex:1;overflow-y:auto;padding:14px 12px}
+.navGroup{margin:5px 0 15px}
+.groupHeading{display:flex;width:100%;align-items:center;justify-content:space-between;padding:8px 10px;border:0;background:transparent;color:#93a4bd;text-align:left;font-size:10px;font-weight:800;letter-spacing:.13em;cursor:pointer}
+.chevron{font-size:15px;color:#8092ac}
+.navItems{display:grid;gap:4px;margin-top:4px}
+.navLink,.navActive,.navDisabled{display:flex;min-height:40px;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:#d5deeb;text-decoration:none;font-size:12px;font-weight:600}
+.navLink:hover{background:rgba(255,255,255,.07);color:#fff}
+.navActive{background:#254b83;color:#fff;box-shadow:inset 3px 0 #73a2ff}
+.navDot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#7186a5}
+.navActive .navDot{background:#8eb6ff}
+.navDisabled{color:#8594aa;cursor:default}
+.navDisabled small{margin-left:auto;padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.07);color:#a9b5c7;font-size:9px}
+.sidebarFooter{padding:14px 15px 12px;border-top:1px solid rgba(255,255,255,.1)}
+.userBadge{display:flex;align-items:center;gap:9px;min-width:0}
+.userAvatar{display:grid;width:32px;height:32px;flex:0 0 32px;place-items:center;border-radius:50%;background:#29466f;color:#fff;font-size:12px;font-weight:800}
+.userDetails{display:grid;min-width:0;gap:3px}
+.userDetails strong{color:#f2f5fa;font-size:11px}
+.userDetails small{overflow:hidden;color:#9eacc2;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.logout{width:100%;margin-top:12px;padding:9px;border:1px solid #43536c;border-radius:8px;background:transparent;color:#f4f7fb;font-size:11px;font-weight:700;cursor:pointer}
+.logout:hover{background:rgba(255,255,255,.08)}
+.sidebarFooter p{margin:10px 0 0;color:#71829b;text-align:center;font-size:9px}
+.mainColumn{min-height:100vh;margin-left:264px}
+.content{min-height:100vh}
+.mobileTopbar{display:none}
+.mobileOverlay{display:none}
+@media(max-width:800px){
+ .sidebar{display:none}
+ .mainColumn{margin-left:0}
+ .mobileTopbar{position:sticky;top:0;z-index:25;display:flex;height:60px;align-items:center;gap:13px;padding:0 15px;border-bottom:1px solid #e3e9f2;background:#fff}
+ .mobileTopbar .brandMark{width:32px;height:32px;flex:0 0 32px;padding:4px;border-radius:9px}
+ .mobileTopbar .brandName{color:#172b4d;font-size:16px}
+ .menuButton{width:34px;height:34px;border:1px solid #dce4ef;border-radius:8px;background:#fff;color:#263b5c;font-size:19px;cursor:pointer}
+ .mobileRole{overflow:hidden;margin-left:auto;color:#62718a;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+ .mobileOverlay{position:fixed;inset:0;z-index:50;display:block;background:rgba(8,16,30,.62)}
+ .mobileSidebar{position:absolute;inset:0 auto 0 0;display:flex;width:min(86vw,300px);flex-direction:column;background:#101d33;box-shadow:18px 0 45px rgba(0,0,0,.24)}
+ .mobileClose{position:absolute;top:12px;right:12px;z-index:2;width:30px;height:30px;border:1px solid #52627a;border-radius:8px;background:#22334c;color:#fff;font-size:21px;cursor:pointer}
+ .mobileSidebar .brandWrap{padding-top:54px}
+}
+
+.themeToggle{display:flex;width:100%;align-items:center;gap:9px;margin:12px 0 0;padding:9px 10px;border:1px solid #d6deea;border-radius:8px;background:#f7f9fc;color:#344563;font-size:11px;font-weight:700;text-align:left;cursor:pointer}
+.themeToggle span{font-size:16px}
+.mobileThemeToggle{display:none}
+.app[data-theme="dark"]{background:#0b1220;color:#e5edf8}
+.app[data-theme="dark"] .mainColumn{background:#0b1220}
+.app[data-theme="dark"] .sidebar,.app[data-theme="dark"] .mobileSidebar{background:#111c2e;color:#e8eef8}
+.app[data-theme="dark"] .themeToggle{border-color:#43536c;background:#1c2b42;color:#f4f7fb}
+.app[data-theme="dark"] .mobileTopbar{border-color:#29374d;background:#111c2e}
+.app[data-theme="dark"] .mobileTopbar .brandName{color:#f4f7fb}
+.app[data-theme="dark"] .menuButton,.app[data-theme="dark"] .mobileThemeToggle{border-color:#43536c;background:#1c2b42;color:#f4f7fb}
+.app[data-theme="dark"] .content{background:#0b1220}
+.app[data-theme="light"] .sidebar,.app[data-theme="light"] .mobileSidebar{background:#fff;color:#172b4d;box-shadow:8px 0 28px rgba(16,29,51,.08)}
+.app[data-theme="light"] .brandMark{background:linear-gradient(135deg,#4f8cff,#7548e8)}
+.app[data-theme="light"] .brandName{color:#172b4d}
+.app[data-theme="light"] .brandCaption{color:#73819a}
+.app[data-theme="light"] .brandWrap,.app[data-theme="light"] .sidebarFooter{border-color:#e5eaf2}
+.app[data-theme="light"] .groupHeading{color:#78869b}
+.app[data-theme="light"] .chevron{color:#8794a8}
+.app[data-theme="light"] .navLink{color:#344563}
+.app[data-theme="light"] .navLink:hover{background:#f1f5fb;color:#172b4d}
+.app[data-theme="light"] .navActive{background:#eaf1ff;color:#174ea6;box-shadow:inset 3px 0 #3977e8}
+.app[data-theme="light"] .navActive .navDot{background:#3977e8}
+.app[data-theme="light"] .navDisabled{color:#9aa5b5}
+.app[data-theme="light"] .navDisabled small{background:#f0f3f8;color:#7b8798}
+.app[data-theme="light"] .userAvatar{background:#e9efff;color:#155eef}
+.app[data-theme="light"] .userDetails strong{color:#172b4d}
+.app[data-theme="light"] .userDetails small{color:#73819a}
+.app[data-theme="light"] .logout{border-color:#d5deeb;color:#344563}
+.app[data-theme="light"] .logout:hover{background:#f4f7fb}
+.app[data-theme="light"] .sidebarFooter p{color:#8591a5}
+@media(max-width:800px){
+ .mobileThemeToggle{display:block;width:32px;height:32px;flex:0 0 32px;border:1px solid #dce4ef;border-radius:8px;background:#fff;color:#263b5c;font-size:17px;cursor:pointer}
+ .app[data-theme="dark"] .mobileRole{color:#aab8cc}
+}
+
+.tenantSwitchForm{display:grid;gap:7px;margin:15px 0 0 49px;padding:10px;border:1px solid rgba(125,145,175,.25);border-radius:9px;background:rgba(125,145,175,.08)}
+.tenantSwitchForm label{color:#8fa1ba;font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.tenantSwitchForm select{width:100%;min-width:0;padding:8px 7px;border:1px solid #43536c;border-radius:6px;background:#1b2b43;color:#f4f7fb;font-size:11px}
+.tenantSwitchForm button{padding:8px;border:0;border-radius:6px;background:#3977e8;color:#fff;font-size:10px;font-weight:800;cursor:pointer}
+.currentTenant{margin:13px 0 0 49px;color:#73819a;font-size:11px;font-weight:700}
+.app[data-theme="light"] .tenantSwitchForm{border-color:#e3e9f2;background:#f7f9fc}
+.app[data-theme="light"] .tenantSwitchForm label{color:#78869b}
+.app[data-theme="light"] .tenantSwitchForm select{border-color:#d6deea;background:#fff;color:#263b5c}
+
+/* Tenant-first identity: company logo/name lead, BELANJA is a quiet product signature. */
+.brandWrap{padding:20px 16px 17px}
+.companyBrand{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;column-gap:11px;row-gap:9px;min-width:0}
+.companyLogo{display:grid;width:48px;height:48px;grid-row:span 2;place-items:center;overflow:hidden;border:1px solid #e3eaf4;border-radius:13px;background:#fff;color:#155eef;font-size:20px;font-weight:800}
+.companyLogo img{width:100%;height:100%;object-fit:contain}
+.companyIdentity{display:grid;gap:4px;min-width:0}
+.companyIdentity strong{overflow:hidden;color:#172b4d;font-size:14px;font-weight:800;line-height:1.3;text-overflow:ellipsis}
+.companyIdentity small{color:#8794a8;font-size:9px;font-weight:800;letter-spacing:.12em}
+.poweredBrand{display:flex;grid-column:2;align-items:center;gap:5px;color:#9aa5b5;font-size:9px;font-weight:700}
+.poweredBrand img{width:17px;height:17px;object-fit:contain;opacity:.82}
+.tenantSwitchForm{margin:12px 0 0;padding:10px}
+.currentTenant{margin:10px 0 0}
+.mobileTopbar .companyBrand{grid-template-columns:34px minmax(0,1fr);column-gap:8px;row-gap:3px;max-width:min(58vw,260px)}
+.mobileTopbar .companyLogo{width:34px;height:34px;grid-row:span 2;border-radius:9px;font-size:15px}
+.mobileTopbar .companyIdentity strong{font-size:12px}
+.mobileTopbar .companyIdentity small{font-size:8px}
+.mobileTopbar .poweredBrand{font-size:8px}
+.mobileTopbar .poweredBrand img{width:13px;height:13px}
+@media(max-width:800px){.mobileSidebar .brandWrap{padding:52px 16px 17px}.mobileSidebar .companyBrand{max-width:none}}
+
+.profileShortcut{display:flex;align-items:center;gap:9px;margin:13px 0 0;padding:10px 12px;border:1px solid #cbdcff;border-radius:9px;background:#eff5ff;color:#155eef;text-decoration:none;font-size:11px;font-weight:800;transition:background .15s ease,border-color .15s ease}
+.profileShortcut:hover{border-color:#9bbaff;background:#e5efff}
+.profileShortcut span{display:grid;width:19px;height:19px;place-items:center;border-radius:6px;background:#dce9ff;font-size:14px}
+.app[data-theme="dark"] .profileShortcut{border-color:#365a91;background:#1a3152;color:#a9c8ff}
+.app[data-theme="dark"] .profileShortcut:hover{background:#223d65}
+
+
+/* Sidebar refinement: clearer hierarchy, consistent rhythm, and accessible states. */
+.sidebar{width:272px}
+.mainColumn{margin-left:272px}
+.navScroll{padding:17px 13px 20px;scrollbar-width:thin;scrollbar-color:rgba(125,145,175,.38) transparent}
+.navScroll::-webkit-scrollbar{width:6px}
+.navScroll::-webkit-scrollbar-thumb{border-radius:8px;background:rgba(125,145,175,.38)}
+.navGroup{margin:4px 0 17px}
+.groupHeading{min-height:30px;padding:7px 10px;font-size:9px;letter-spacing:.16em}
+.groupHeading span:first-child{display:flex;align-items:center;gap:8px}
+.groupHeading span:first-child:before{width:5px;height:5px;border-radius:2px;background:#8ea1bd;content:""}
+.navItems{gap:3px;margin-top:5px}
+.navLink,.navActive,.navDisabled{min-height:39px;padding:9px 12px;border-radius:9px;font-size:12px;line-height:1.35}
+.navDot{width:7px;height:7px;flex-basis:7px;border-radius:2px;transition:transform .15s ease,background .15s ease}
+.navLink:hover .navDot{transform:scale(1.2)}
+.navActive{font-weight:750}
+.navActive .navDot{transform:rotate(45deg)}
+.navLink:focus-visible,.groupHeading:focus-visible,.themeToggle:focus-visible,.logout:focus-visible,.profileShortcut:focus-visible{outline:2px solid #70a2ff;outline-offset:2px}
+.navDisabled{opacity:.72}
+.sidebarFooter{padding:13px 16px 12px}
+.userBadge{padding:2px 2px 4px}
+.themeToggle{margin-top:10px;min-height:36px}
+.logout{min-height:36px}
+.app[data-theme="light"] .groupHeading span:first-child:before{background:#9aa9bd}
+.app[data-theme="light"] .navActive{background:linear-gradient(90deg,#e8f0ff,#f2f6ff);color:#174ea6;box-shadow:inset 3px 0 #3977e8}
+.app[data-theme="light"] .navActive .navDot{background:#3977e8}
+.app[data-theme="dark"] .groupHeading span:first-child:before{background:#7186a5}
+.app[data-theme="dark"] .navActive{background:linear-gradient(90deg,#203f6c,#254b83);box-shadow:inset 3px 0 #73a2ff}
+@media(max-width:800px){
+ .sidebar{width:272px}
+ .mainColumn{margin-left:0}
+ .mobileSidebar .navScroll{padding:14px 13px 18px}
+ .mobileSidebar .navGroup{margin-bottom:14px}
+ .mobileSidebar .navLink,.mobileSidebar .navActive,.mobileSidebar .navDisabled{min-height:41px}
+}
+
+
+/* Use a real two-column shell so the sidebar can never cover page content. */
+.app{display:grid;grid-template-columns:272px minmax(0,1fr);align-items:start}
+.sidebar{position:sticky;top:0;inset:auto;left:auto;width:272px;height:100vh;min-width:0}
+.mainColumn{grid-column:2;width:100%;min-width:0;margin:0}
+.content{width:100%;min-width:0;overflow-x:clip}
+@media(max-width:800px){
+ .app{display:block}
+ .sidebar{display:none}
+ .mainColumn{display:block;width:100%;min-width:0;margin:0}
+}
