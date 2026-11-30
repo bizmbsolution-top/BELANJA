@@ -77,6 +77,8 @@ const MAX_BA_FILE=10*1024*1024;
 export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string;paymentTermsDays:string},file:File):Promise<Result>{
  let uploadedPath:string|null=null;
  let cleanupTenantId:string|null=null;
+ let rpcAttempted=false;
+ let rpcConfirmedFailure=false;
  try{
   const actor=await requireAnyRole(["Sales"]);
   if(actor.tenantRole !== "superadmin" && actor.activeRole !== "Sales")return{ok:false,error:"Pilih Mode Kerja Sales untuk finalisasi penjualan."};
@@ -100,17 +102,20 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
   uploadedPath=path;
   const {error:docError}=await admin.from("sales_order_documents").insert({tenant_id:actor.tenantId,sales_order_id:order.id,document_type:"buyer_ba",storage_path:path,file_name:file.name.slice(0,255),mime_type:file.type,file_size:file.size,created_by:actor.userId});
   if(docError)throw new Error("Pencatatan dokumen BA gagal.");
+  rpcAttempted=true;
   const {data,error}=await admin.rpc("finalize_sales_order_with_audit",{
    p_sales_order_id:order.id,p_actor_user_id:actor.userId,p_received_weight_kg:weight,
    p_final_grade_value:grade,p_final_grade_unit:input.finalGradeUnit.trim(),
    p_final_price_per_kg:price,p_ba_number:input.baNumber.trim(),p_ba_date:input.baDate,
    p_discrepancy_notes:input.discrepancyNotes.trim()||null,p_payment_terms_days:paymentTermsDays
   });
-  if(error||!data)throw new Error(error?.message??"Finalisasi penjualan gagal.");
+  if(error){rpcConfirmedFailure=true;throw new Error(error.message);}
+  if(!data)throw new Error("Respons finalisasi belum dapat dipastikan. Periksa status BA sebelum mencoba kembali.");
   revalidatePath("/dashboard/penjualan");revalidatePath("/dashboard/persediaan");
   return{ok:true,id:data as string};
  }catch(error){
-  if(uploadedPath){const admin=createAdminClient();await admin.from("sales_order_documents").delete().eq("tenant_id",cleanupTenantId).eq("storage_path",uploadedPath);await admin.storage.from(BA_BUCKET).remove([uploadedPath]);}
+  // Preserve BA evidence after an ambiguous RPC/network failure: finalization may have committed.
+  if(uploadedPath&&(!rpcAttempted||rpcConfirmedFailure)){const admin=createAdminClient();await admin.from("sales_order_documents").delete().eq("tenant_id",cleanupTenantId).eq("storage_path",uploadedPath);await admin.storage.from(BA_BUCKET).remove([uploadedPath]);}
   return{ok:false,error:error instanceof Error?error.message:"Finalisasi penjualan gagal."};
  }
 }
