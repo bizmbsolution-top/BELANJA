@@ -41,6 +41,7 @@ export default async function SalesReportPage(){
   const overdueDays=outstanding!==null&&outstanding>0&&due&&today>due?Math.floor((Date.parse(today+"T00:00:00Z")-Date.parse(due+"T00:00:00Z"))/86400000):0;
   return {...o,history,received,initial,outstanding,due,status,overdueDays};
  });
+ const legacyCount=rows.filter(r=>r.initial===null).length;
  const sum=(fn:(r:typeof rows[number])=>number)=>rows.reduce((s,r)=>s+fn(r),0);
  const outstanding=sum(r=>r.outstanding??0);
  const notDue=sum(r=>r.status==="Belum Jatuh Tempo"?(r.outstanding??0):0);
@@ -54,14 +55,14 @@ export default async function SalesReportPage(){
   {label:"Lebih dari 90 hari",value:sum(r=>r.overdueDays>90?(r.outstanding??0):0)}
  ];
  return <main className={styles.page}>
-  <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN FINANCE</p><h1>Laporan Piutang (AR)</h1><p>Piutang pembeli berdasarkan BA final, jatuh tempo, dan seluruh penerimaan parsial.</p></div><span className={styles.period}>{rows.length} BA terbaru · Maks. 500 BA</span></header>
+  <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN FINANCE</p><h1>Laporan Piutang (AR)</h1><p>Piutang pembeli berdasarkan BA final, jatuh tempo, dan seluruh penerimaan parsial.</p></div><span className={styles.period}>{rows.length} BA terbaru · {legacyCount} BA lama perlu rekonsiliasi · Maks. 500 BA</span></header>
   <section className={styles.metrics}>
    <article><span>Total Outstanding</span><b>{money(outstanding)}</b><small>Sisa piutang seluruh BA</small></article>
    <article><span>Belum Jatuh Tempo</span><b>{money(notDue)}</b><small>Masih dalam TOP</small></article>
    <article><span>Jatuh Tempo Hari Ini</span><b>{money(dueToday)}</b><small>Belum lunas, jatuh tempo hari ini</small></article>
    <article className={styles.loss}><span>Terlambat</span><b>{money(overdue)}</b><small>Sudah melewati tanggal jatuh tempo</small></article>
   </section>
-  <section className={styles.note}><b>Dasar perhitungan AR</b><p>BA sebelum penerapan AR baru ditandai sebagai data lama yang perlu rekonsiliasi dan tidak otomatis dianggap lunas. Nilai awal piutang = nilai bruto BA − PPh wajib. Jatuh tempo = tanggal BA + TOP (hari). Pembayaran mengurangi piutang sesuai nominal penerimaan yang tercatat. SCF dan biaya perusahaan lainnya tidak mengurangi piutang pembeli.</p></section>
+  <section className={styles.note}><b>Dasar perhitungan AR</b><p>{legacyCount} BA lama belum memiliki snapshot PPh/TOP AR dan tidak dimasukkan ke saldo piutang sampai direkonsiliasi. Nilai awal piutang = nilai bruto BA − PPh wajib. Jatuh tempo = tanggal BA + TOP (hari). Pembayaran mengurangi piutang sesuai nominal penerimaan yang tercatat. SCF dan biaya perusahaan lainnya tidak mengurangi piutang pembeli.</p></section>
   <section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>AR Aging</h2><p>Pengelompokan sisa piutang berdasarkan umur keterlambatan dari tanggal jatuh tempo</p></div></div>
    <div className={styles.agingGrid}>{aging.map(a=><article key={a.label}><span>{a.label}</span><b>{money(a.value)}</b></article>)}</div>
   </section>
