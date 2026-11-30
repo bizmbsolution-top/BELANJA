@@ -95,36 +95,6 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
    <div className={styles.sectionHeading}><div><h2>{breakdown==="all"?"Rincian Total Biaya Penjualan":breakdown==="paid"?"Rincian Biaya Sudah Dibayar":breakdown==="outstanding"?"Rincian Outstanding Biaya":"BA Belum Dibuatkan Biaya"}</h2><p className={styles.muted}>{breakdown==="missing"?"BA sudah final tetapi belum memiliki biaya penjualan yang tercatat.": "Pilih BA untuk melihat rincian dan pembayaran."}</p></div><button type="button" className={styles.closeBreakdown} onClick={()=>setBreakdown("")}>Tutup</button></div>
    {breakdown==="missing"?<div className={styles.baList}>{missingCostOrders.length?missingCostOrders.map(order=><article className={styles.baCard} key={order.id}><div className={styles.baCardTrigger}><div className={styles.baIdentity}><div className={styles.baCodeRow}><span className={styles.baCode}>{order.code}</span><span className={styles.baNumber}>BA {order.ba_number||"—"}</span><span className={styles.baDate}>{dateLabel(order.ba_date)}</span></div><h3>{order.customer_name}</h3><p>{projectById.get(order.project_id)?.code??"Project"} · {projectById.get(order.project_id)?.name??""} · {Number(order.received_weight_kg).toLocaleString("id-ID")} kg</p><p>Nilai BA {money(Number(order.final_amount))}</p></div><Link className={styles.detailLink} href={"/dashboard/laporan-biaya-penjualan/"+order.id}>Buka BA / Buat Biaya →</Link></div></article>):<div className={styles.empty}>Semua BA pada filter ini sudah memiliki biaya penjualan tercatat.</div>}</div>:<div className={styles.baList}>{filteredOrders.filter(order=>{const linked=activeApDocuments.filter(doc=>doc.sales_order_id===order.id);const linkedItems=(itemsByOrder.get(order.id)??[]).filter(item=>item.expense_type==="company_payable"&&item.status!=="Dibatalkan"&&expenseByItem.get(item.id)?.status!=="Dibatalkan");if(breakdown==="all")return linked.length>0||linkedItems.length>0;const amount=linkedItems.reduce((sum,item)=>{const ex=expenseByItem.get(item.id);return sum+Number(ex?.amount??item.final_amount);},0)+linked.reduce((sum,doc)=>sum+Number(doc.amount),0);const paid=linkedItems.reduce((sum,item)=>{const ex=expenseByItem.get(item.id);return sum+(ex?.status==="Dibayar"?Number(ex.paid_amount??ex.amount):Math.min(Number(ex?.paid_amount??0),Number(ex?.amount??item.final_amount)));},0)+linked.reduce((sum,doc)=>sum+apPaid(doc),0);return breakdown==="paid"?paid>0:amount-paid>0;}).map(order=><article className={styles.baCard} key={order.id}><div className={styles.baCardTrigger}><div className={styles.baIdentity}><span className={styles.baCode}>{order.code} · BA {order.ba_number||"—"}</span><h3>{order.customer_name}</h3><p>{projectById.get(order.project_id)?.code??"Project"} · {dateLabel(order.ba_date)}</p></div><Link className={styles.detailLink} href={"/dashboard/laporan-biaya-penjualan/"+order.id}>View Details →</Link></div></article>)}</div>}
   </section>}
-  <section className={styles.panel}>
-   <div className={styles.sectionHeading}><div><h2>Biaya per Berita Acara</h2><p className={styles.muted}>{filteredOrders.length} BA · Pilih card untuk melihat rincian biaya dan pembayaran.</p></div><span className={styles.sectionCount}>{filteredOrders.length} BA</span></div>
-   {!filteredOrders.length?<div className={styles.empty}>Tidak ada BA pada periode ini.</div>:<div className={styles.baList}>{filteredOrders.map(order=>{
-    const project=projectById.get(order.project_id);
-    const baItems=(itemsByOrder.get(order.id)??[]).filter(item=>item.expense_type==="company_payable");
-    const activeItems=baItems.filter(item=>item.status!=="Dibatalkan"&&expenseByItem.get(item.id)?.status!=="Dibatalkan");
-    const linkedAp=activeApDocuments.filter(doc=>doc.sales_order_id===order.id);
-    const amountOf=(item:ReportItem)=>Number(expenseByItem.get(item.id)?.amount??item.final_amount);
-    const paidOf=(item:ReportItem)=>{const expense=expenseByItem.get(item.id);return expense?.status==="Dibayar"?Number(expense.paid_amount??expense.amount):Math.min(amountOf(item),Number(expense?.paid_amount??0));};
-    const legacyTotal=activeItems.reduce((sum,item)=>sum+amountOf(item),0);
-    const legacyPaid=activeItems.reduce((sum,item)=>sum+paidOf(item),0);
-    const apTotal=linkedAp.reduce((sum,doc)=>sum+Number(doc.amount),0);
-    const apPaidTotal=linkedAp.reduce((sum,doc)=>sum+apPaid(doc),0);
-    const total=legacyTotal+apTotal,paid=legacyPaid+apPaidTotal,outstanding=Math.max(0,total-paid);
-    const baReceipts=settlementsByOrder.get(order.id)??[];const received=baReceipts.reduce((sum,row)=>sum+Number(row.amount),0);const baPaymentStatus=received>=Number(order.final_amount)&&Number(order.final_amount)>0?"Lunas":received>0?"Sebagian":"Belum Dibayar";const latestReceipt=baReceipts[0];
-    return <article className={styles.baCard} key={order.id}>
-     <div className={styles.baCardTrigger}>
-      <div className={styles.baIdentity}>
-       <div className={styles.baCodeRow}><span className={styles.baCode}>{order.code}</span><span className={styles.baNumber}>BA {order.ba_number||"—"}</span><span className={styles.baDate}>{dateLabel(order.ba_date)}</span></div>
-       <h3>{order.customer_name}</h3>
-       <p>{project?project.code+" · "+project.name:"Project"} <span>·</span> {Number(order.received_weight_kg).toLocaleString("id-ID")} kg <span>·</span> Nilai BA {money(Number(order.final_amount))}</p>
-      </div>
-      <div className={styles.baCardRight}><div className={styles.baAmount}><small>Total biaya</small><strong>{money(total)}</strong></div><Link className={styles.detailLink} href={"/dashboard/laporan-biaya-penjualan/"+order.id}>View Details <span aria-hidden="true">→</span></Link></div>
-      <div className={styles.baQuickStats}>
-       <span><small>Status BA</small><b>{baPaymentStatus}</b></span><span><small>Tanggal bayar</small><b>{baPaymentStatus==="Lunas"&&latestReceipt?dateTime(latestReceipt.received_at):"—"}</b></span><span><small>Paid biaya</small><b>{money(paid)}</b></span><span><small>Outstanding biaya</small><b>{money(outstanding)}</b></span>
-      </div>
-     </div>
-    </article>;
-   })}</div>}
-  </section>
   {breakdown==="all"&&<section className={styles.panel}><h2>Closing Kasir per Project</h2><p className={styles.muted}>Closing lama saat ini hanya menghitung komponen biaya BA. Jika periode memiliki AP manual, closing ditahan sampai rumus closing AP disertakan agar nilai closing tidak kurang saji.</p>
    {[...monthGroups.values()].sort((a,b)=>b.month.localeCompare(a.month)||a.project.code.localeCompare(b.project.code)).map(group=>{
     const key=group.project.id+"|"+group.month,closing=closingByKey.get(key);
