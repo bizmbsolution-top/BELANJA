@@ -120,7 +120,7 @@ export default function CashierPaymentManager({
 
       <section className={styles.notice}>
         <strong>Pembayaran tunai melalui Kasir</strong>
-        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Pembayaran bertahap diperbolehkan selama tidak melebihi sisa kewajiban. Transfer langsung dari Bank akan diaktifkan pada tahap rekening Bank.</p>
+        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Setiap pembayaran wajib memilih pengajuan dana yang sesuai Project dan melampirkan bukti. Pembayaran bertahap tetap berstatus Dalam Proses sampai seluruh AP lunas.</p>
       </section>
 
       <section className={styles.summary}>
@@ -149,7 +149,7 @@ export default function CashierPaymentManager({
               return <article className={styles.apCard} key={doc.id}>
                 <div className={styles.cardTop}>
                   <div><strong>{doc.code}</strong><span>{date(doc.expense_date)} · {doc.project_name}</span></div>
-                  <span className={outstanding > 0 ? styles.pending : styles.paid}>{outstanding > 0 ? (paid > 0 ? "Partial" : "Menunggu") : "Dibayar"}</span>
+                  <span className={outstanding > 0 ? styles.pending : styles.paid}>{outstanding > 0 ? (paid > 0 ? "Dalam Proses" : "Pengajuan") : "Closed"}</span>
                 </div>
                 <p className={styles.recipient}>{doc.recipient_name}</p>
                 <div className={styles.amountGrid}>
