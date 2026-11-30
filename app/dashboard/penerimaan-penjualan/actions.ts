@@ -16,8 +16,9 @@ export async function recordSalesSettlement(input:{salesOrderId:string;paymentMe
   if(!Array.isArray(input.deductions)||input.deductions.length>30)return{ok:false,error:"Perincian potongan tidak valid."};
   if(!(file instanceof File)||file.size<=0||file.size>10*1024*1024||!["application/pdf","image/jpeg","image/png"].includes(file.type))return{ok:false,error:"Invoice breakdown wajib PDF/JPG/PNG, maksimal 10 MB."};
   const db=createAdminClient();
-  const {data:order,error:oe}=await db.from("sales_orders").select("id,status,customer_id,project_id,final_amount,ba_number,ba_date").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  const {data:order,error:oe}=await db.from("sales_orders").select("id,status,customer_id,project_id,final_amount,ba_number,ba_date,initial_ar_amount").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
   if(oe||!order||order.status!=="Selesai"||!order.ba_number||!order.ba_date)return{ok:false,error:"BA final tidak ditemukan atau belum selesai."};
+  if(order.initial_ar_amount!==null&&order.initial_ar_amount!==undefined)return{ok:false,error:"BA ini sudah menggunakan modul Piutang. Catat pembayaran melalui Penerimaan Piutang, bukan settlement lama."};
   if(actor.tenantRole!=="superadmin"){
    const {data:permission,error:permissionError}=await db.from("tenant_user_permission_overrides").select("effect").eq("tenant_id",actor.tenantId).eq("user_id",actor.userId).eq("permission_key","payment.post").maybeSingle();
    if(permissionError||permission?.effect!=="allow")return{ok:false,error:"Permission payment.post belum diberikan oleh Superadmin perusahaan."};
