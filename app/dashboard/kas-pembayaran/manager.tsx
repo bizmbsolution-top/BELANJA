@@ -13,7 +13,10 @@ export type CashierPayment = {
   id: string; expense_id: string; payment_date: string; amount: number;
   payment_reference: string | null; notes: string | null; created_at: string;
 };
-export type CashierFundRequest = {\n  id: string; code: string; project_id: string; project_name: string; executed_amount: number; allocated_amount: number; remaining_amount: number; requested_at: string; purpose: string;\n};\nexport type CashierEvidence = {
+export type CashierFundRequest = {
+  id: string; code: string; project_id: string; project_name: string; executed_amount: number; allocated_amount: number; remaining_amount: number; requested_at: string; purpose: string;
+};
+export type CashierEvidence = {
   id: string; expense_payment_id: string; original_file_name: string; mime_type: string; signed_url: string;
 };
 
@@ -25,11 +28,12 @@ const date = (value: string) => new Intl.DateTimeFormat("id-ID", {
 }).format(new Date(value.length === 10 ? value + "T00:00:00" : value));
 
 export default function CashierPaymentManager({
-  documents, payments, evidence, balances, canPost, today,
+  documents, payments, evidence, fundRequests, balances, canPost, today,
 }: {
   documents: CashierAp[];
   payments: CashierPayment[];
   evidence: CashierEvidence[];
+  fundRequests: CashierFundRequest[];
   balances: Record<string, number>;
   canPost: boolean;
   today: string;
@@ -42,7 +46,8 @@ export default function CashierPaymentManager({
   const [paymentDate, setPaymentDate] = useState(today);
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
-  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);\n  const [fundRequestId, setFundRequestId] = useState("");
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [fundRequestId, setFundRequestId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
@@ -70,6 +75,8 @@ export default function CashierPaymentManager({
     setPaymentDate(today);
     setReference("");
     setNotes("");
+    setEvidenceFile(null);
+    setFundRequestId("");
     setError("");
     setSuccess("");
   }
@@ -214,7 +221,7 @@ export default function CashierPaymentManager({
             {evidenceFile && <p className={styles.helper}>File dipilih: <strong>{evidenceFile.name}</strong></p>}
             {error && <p className={styles.error} role="alert">{error}</p>}
             {success && <p className={styles.success} role="status">{success}</p>}
-            <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !amount || Number(amount.replace(/\D/g,"")) <= 0} onClick={submitPayment}>{saving ? "Menyimpan..." : "Simpan Pembayaran"}</button></div>
+            <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !amount || !fundRequestId || !evidenceFile || Number(amount.replace(/\D/g,"")) <= 0} onClick={submitPayment}>{saving ? "Memproses..." : "Setujui & Catat Pembayaran"}</button></div>
           </div>}
           {(!canPost || selectedOutstanding <= 0) && <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button></div>}
         </section>
