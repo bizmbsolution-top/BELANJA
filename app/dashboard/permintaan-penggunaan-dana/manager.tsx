@@ -16,7 +16,8 @@ export type FundRequest = {
 const money = (v: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
 const amountInput = (v: string) => v.replace(/\D/g, "").slice(0, 16).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const dateTime = (v: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(v));
-type CashierSummary = { cashierBalance:number; pendingSettlementAmount:number; pendingSettlementCount:number; pendingApAmount:number; pendingApCount:number; waitingFundCount:number };\nconst size = (v: number) => v < 1048576 ? `${Math.max(1, Math.round(v / 1024))} KB` : `${(v / 1048576).toFixed(1)} MB`;
+type CashierSummary = { cashierBalance:number; pendingSettlementAmount:number; pendingSettlementCount:number; pendingApAmount:number; pendingApCount:number; waitingFundCount:number };
+const size = (v: number) => v < 1048576 ? `${Math.max(1, Math.round(v / 1024))} KB` : `${(v / 1048576).toFixed(1)} MB`;
 
 export default function FundRequestManager({ projects, requestProjects, initialRequests, balances, summary, settlementByRequest, canRequest, canExecute }: {
   projects: ProjectOption[]; requestProjects: ProjectOption[]; initialRequests: FundRequest[]; balances: Record<string, number>; summary: CashierSummary; settlementByRequest: Record<string, number>;
