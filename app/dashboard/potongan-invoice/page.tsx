@@ -6,7 +6,7 @@ export default async function DeductionMasterPage(){
  const context = await requireOwner();
  const db=createAdminClient();
  const [{data:components,error},{data:customers}]=await Promise.all([
-  db.from("sales_invoice_deduction_components").select("id,customer_id,code,name,calculation_method,default_value,is_active,sort_order,notes").eq("tenant_id", context.tenantId).order("sort_order").order("name"),
+  db.from("sales_invoice_deduction_components").select("id,customer_id,code,name,calculation_method,default_value,is_active,sort_order,notes").eq("tenant_id", context.tenantId).neq("code","SCF").order("sort_order").order("name"),
   db.from("customers").select("id,code,name").eq("tenant_id", context.tenantId).eq("is_active",true).order("name")
  ]);
  if(error)throw new Error("Master Potongan Invoice gagal dimuat.");
