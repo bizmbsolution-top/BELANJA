@@ -120,7 +120,7 @@ export default function CashierPaymentManager({
 
       <section className={styles.notice}>
         <strong>Pembayaran tunai melalui Kasir</strong>
-        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Setiap pembayaran wajib memilih pengajuan dana yang sesuai Project dan melampirkan bukti. Pembayaran bertahap tetap berstatus Dalam Proses sampai seluruh AP lunas.</p>
+        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Setiap pembayaran wajib memilih pengajuan dana yang sesuai Project dan melampirkan bukti. AP wajib dibayar lunas dalam satu kali pembayaran. Nominal harus sama dengan seluruh sisa kewajiban AP.</p>
       </section>
 
       <section className={styles.summary}>
@@ -210,18 +210,18 @@ export default function CashierPaymentManager({
           </div>
           {canPost && selectedOutstanding > 0 && <div className={styles.paymentForm}>
             <h3>Pengajuan AP · Persetujuan dan Pembayaran Kasir</h3>
-            <label>Pengajuan Dana yang Diselesaikan *<select required value={fundRequestId} onChange={(e) => setFundRequestId(e.target.value)}><option value="">Pilih pengajuan dana</option>{fundRequests.filter((item) => item.project_id === selected.project_id && item.remaining_amount > 0).map((item) => <option key={item.id} value={item.id}>{item.code} · Sisa {money(item.remaining_amount)}</option>)}</select></label>
-            <p className={styles.helper}>Pilih manual pengajuan dana untuk settlement. Sistem tidak menggunakan FIFO.</p>
+            <label>Pengajuan Dana yang Diselesaikan *<select required value={fundRequestId} onChange={(e) => setFundRequestId(e.target.value)}><option value="">Pilih pengajuan dana</option>{fundRequests.filter((item) => item.project_id === selected.project_id && item.remaining_amount >= selectedOutstanding).map((item) => <option key={item.id} value={item.id}>{item.code} · Sisa {money(item.remaining_amount)}</option>)}</select></label>
+            <p className={styles.helper}>Pilih manual pengajuan dana dengan saldo yang cukup untuk membayar AP secara lunas. Sistem tidak menggunakan FIFO.</p>
             <label>Tanggal Pembayaran<input type="date" value={paymentDate} max={today} onChange={(e) => setPaymentDate(e.target.value)} /></label>
-            <label>Nominal Pembayaran (Rp)<input inputMode="numeric" value={amount ? new Intl.NumberFormat("id-ID").format(Number(amount.replace(/\D/g,""))) : ""} onChange={(e) => setAmount(e.target.value.replace(/\D/g,""))} placeholder="Masukkan nominal" /></label>
-            <p className={styles.helper}>Maksimal pembayaran saat ini: <strong>{money(selectedOutstanding)}</strong></p>
+            <label>Nominal Pembayaran (Rp)<input inputMode="numeric" value={new Intl.NumberFormat("id-ID").format(selectedOutstanding)} readOnly aria-readonly="true" /></label>
+            <p className={styles.helper}>Nominal dikunci sebesar seluruh sisa kewajiban AP. Pembayaran sebagian tidak diperbolehkan.</p>
             <label>Referensi / No. Bukti (opsional)<input maxLength={160} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Nomor kuitansi atau referensi kas" /></label>
             <label>Catatan (opsional)<textarea rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan pembayaran" /></label>
             <label>Bukti Pembayaran * (wajib, PDF/JPG/PNG · maks. 10 MB)<input required type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setEvidenceFile(e.target.files?.[0] ?? null)} /></label>
             {evidenceFile && <p className={styles.helper}>File dipilih: <strong>{evidenceFile.name}</strong></p>}
             {error && <p className={styles.error} role="alert">{error}</p>}
             {success && <p className={styles.success} role="status">{success}</p>}
-            <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !amount || !fundRequestId || !evidenceFile || Number(amount.replace(/\D/g,"")) <= 0} onClick={submitPayment}>{saving ? "Memproses..." : "Setujui & Catat Pembayaran"}</button></div>
+            <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !fundRequestId || !evidenceFile || selectedOutstanding <= 0} onClick={submitPayment}>{saving ? "Memproses..." : "Setujui & Catat Pembayaran"}</button></div>
           </div>}
           {(!canPost || selectedOutstanding <= 0) && <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button></div>}
         </section>
