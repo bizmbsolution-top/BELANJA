@@ -55,7 +55,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
     {data:lots,error:lotsError},{data:movements,error:movementsError},
     {data:orders,error:ordersError},{data:receipts,error:receiptsError},
     {data:expenseItems,error:itemsError},{data:baVouchers,error:baVoucherError},
-    {data:apDocs,error:apError},{data:ordinaryExpenses,error:ordinaryError},
+    {data:apDocs,error:apError},{data:apDocsNoProject,error:apNoProjectError},{data:ordinaryExpenses,error:ordinaryError},{data:ordinaryExpensesNoProject,error:ordinaryNoProjectError},
     {data:purchaseRequests,error:purchaseRequestError},{data:purchaseReceipts,error:purchaseReceiptError},
     {data:purchasePayments,error:purchasePaymentError}
   ] = await Promise.all([
@@ -68,12 +68,14 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
     admin.from("sales_order_expense_items").select("id,sales_order_id,expense_type,final_amount,status").eq("tenant_id",access.tenantId).limit(10000),
     admin.from("expenses").select("sales_order_expense_item_id,amount,status,paid_amount").eq("tenant_id",access.tenantId).eq("ap_version",1).not("sales_order_expense_item_id","is",null).limit(10000),
     admin.from("expenses").select("id,sales_order_id,project_id,expense_date,amount,status,paid_amount,ap_version").eq("tenant_id",access.tenantId).eq("ap_version",2).gte("expense_date",range.from).lte("expense_date",range.to).in("project_id",projectFilterIds).limit(10000),
+    admin.from("expenses").select("id,sales_order_id,project_id,expense_date,amount,status,paid_amount,ap_version").eq("tenant_id",access.tenantId).eq("ap_version",2).gte("expense_date",range.from).lte("expense_date",range.to).is("project_id",null).limit(10000),
     admin.from("expenses").select("id,project_id,expense_date,amount,status,ap_version,sales_order_id,sales_order_expense_item_id").eq("tenant_id",access.tenantId).gte("expense_date",range.from).lte("expense_date",range.to).in("project_id",projectFilterIds).limit(10000),
+    admin.from("expenses").select("id,project_id,expense_date,amount,status,ap_version,sales_order_id,sales_order_expense_item_id").eq("tenant_id",access.tenantId).gte("expense_date",range.from).lte("expense_date",range.to).is("project_id",null).limit(10000),
     admin.from("purchase_requests").select("id,project_id,supplier_id").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds),
     admin.from("purchase_receipts").select("id,purchase_request_id,status").eq("tenant_id",access.tenantId),
     admin.from("purchase_payment_requests").select("receipt_id,amount,paid_amount,status").eq("tenant_id",access.tenantId).limit(10000),
   ]);
-  if([financeError,cashError,lotsError,movementsError,ordersError,receiptsError,itemsError,baVoucherError,apError,ordinaryError,purchaseRequestError,purchaseReceiptError,purchasePaymentError].some(Boolean)) throw new Error("Sebagian data dashboard gagal dimuat. Tidak ada angka parsial yang akan ditampilkan.");
+  if([financeError,cashError,lotsError,movementsError,ordersError,receiptsError,itemsError,baVoucherError,apError,ordinaryError,apNoProjectError,ordinaryNoProjectError,purchaseRequestError,purchaseReceiptError,purchasePaymentError].some(Boolean)) throw new Error("Sebagian data dashboard gagal dimuat. Tidak ada angka parsial yang akan ditampilkan.");
 
   const visibleLots=(lots??[]).filter(l=>warehouseFilterIds===null||warehouseFilterIds.includes(l.warehouse_id));
   const visibleLotIds=new Set(visibleLots.map(l=>l.id));
@@ -92,7 +94,9 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const orderIds=new Set((orders??[]).map(o=>o.id));
   const itemById=new Map((expenseItems??[]).map(i=>[i.id,i]));
   const voucherByItem=new Map((baVouchers??[]).map(v=>[v.sales_order_expense_item_id,v]));
-  const linkedAp=(apDocs??[]).filter(d=>d.sales_order_id&&orderIds.has(d.sales_order_id)&&d.status!=="Dibatalkan");
+  const allApDocs=[...(apDocs??[]),...(apDocsNoProject??[])];
+  const allOrdinaryExpenses=[...(ordinaryExpenses??[]),...(ordinaryExpensesNoProject??[])];
+  const linkedAp=allApDocs.filter(d=>d.sales_order_id&&orderIds.has(d.sales_order_id)&&d.status!=="Dibatalkan");
   const gradeMap=new Map<string,{grade:number;unit:string;revenue:number;cost:number;count:number}>();
   let revenue=0,baCost=0;
   for(const order of orders??[]){
@@ -116,8 +120,8 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   for(const r of receipts??[]){receiptsByOrder.set(r.sales_order_id,(receiptsByOrder.get(r.sales_order_id)??0)+n(r.amount));}
   const salesOutstanding=(orders??[]).reduce((s,o)=>s+Math.max(0,n(o.initial_ar_amount)- (receiptsByOrder.get(o.id)??0)),0);
 
-  const apGeneral=(apDocs??[]).filter(d=>!d.sales_order_id&&d.status!=="Dibatalkan").reduce((s,d)=>s+n(d.amount),0);
-  const ordinaryGeneral=(ordinaryExpenses??[]).filter(e=>e.ap_version!==2&&!e.sales_order_id&&!e.sales_order_expense_item_id&&e.status!=="Dibatalkan").reduce((s,e)=>s+n(e.amount),0);
+  const apGeneral=allApDocs.filter(d=>!d.sales_order_id&&d.status!=="Dibatalkan").reduce((s,d)=>s+n(d.amount),0);
+  const ordinaryGeneral=allOrdinaryExpenses.filter(e=>e.ap_version!==2&&!e.sales_order_id&&!e.sales_order_expense_item_id&&e.status!=="Dibatalkan").reduce((s,e)=>s+n(e.amount),0);
   const expenseTotal=baCost+apGeneral+ordinaryGeneral;
 
   const requestProject=new Map((purchaseRequests??[]).map(p=>[p.id,p.project_id]));
