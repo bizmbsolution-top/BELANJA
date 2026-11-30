@@ -16,10 +16,10 @@ export type FundRequest = {
 const money = (v: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
 const amountInput = (v: string) => v.replace(/\D/g, "").slice(0, 16).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const dateTime = (v: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(v));
-const size = (v: number) => v < 1048576 ? `${Math.max(1, Math.round(v / 1024))} KB` : `${(v / 1048576).toFixed(1)} MB`;
+type CashierSummary = { cashierBalance:number; pendingSettlementAmount:number; pendingSettlementCount:number; pendingApAmount:number; pendingApCount:number; waitingFundCount:number };\nconst size = (v: number) => v < 1048576 ? `${Math.max(1, Math.round(v / 1024))} KB` : `${(v / 1048576).toFixed(1)} MB`;
 
-export default function FundRequestManager({ projects, requestProjects, initialRequests, balances, canRequest, canExecute }: {
-  projects: ProjectOption[]; requestProjects: ProjectOption[]; initialRequests: FundRequest[]; balances: Record<string, number>;
+export default function FundRequestManager({ projects, requestProjects, initialRequests, balances, summary, settlementByRequest, canRequest, canExecute }: {
+  projects: ProjectOption[]; requestProjects: ProjectOption[]; initialRequests: FundRequest[]; balances: Record<string, number>; summary: CashierSummary; settlementByRequest: Record<string, number>;
   canRequest: boolean; canExecute: boolean;
 }) {
   const router = useRouter();
@@ -38,9 +38,9 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => initialRequests.filter(r => {
     const q = query.trim().toLowerCase();
-    return (filter === "Semua" || r.status === filter) &&
+    return (filter === "Semua" || (filter === "Belum Settlement" ? r.status === "Selesai" && (settlementByRequest[r.id] ?? 0) > 0 : r.status === filter)) &&
       (!q || [r.code, r.purpose, r.projects?.name].some(v => v?.toLowerCase().includes(q)));
-  }), [initialRequests, filter, query]);
+  }), [initialRequests, filter, query, settlementByRequest]);
   async function submitRequest(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy("new"); setError(""); setMessage("");
     const result = await createFundRequest({ projectId, amount: amount.replace(/\./g, ""), purpose });
@@ -78,6 +78,21 @@ export default function FundRequestManager({ projects, requestProjects, initialR
       {projects.length ? <div className={styles.balanceGrid}>{projects.map(p => <article key={p.id}><small>{p.code}</small><strong>{money(balances[p.id] ?? 0)}</strong><span>{p.name}</span></article>)}</div> : <p className={styles.empty}>Belum ada Project aktif yang menjadi area kerja akun ini.</p>}
     </section>
     {message && <p className={styles.success} role="status">{message}</p>}{error && <p className={styles.error} role="alert">{error}</p>}
+    <section className={styles.summaryGrid} aria-label="Ringkasan Dana Kasir">
+      <button type="button" className={styles.summaryCard} onClick={() => router.push("/dashboard/kas-pembayaran")}>
+        <span>Saldo Kasir Konsolidasi</span><strong>{money(summary.cashierBalance)}</strong><small>Gabungan seluruh Project dalam area kerja</small>
+      </button>
+      <button type="button" className={styles.summaryCard} onClick={() => setFilter("Belum Settlement")}>
+        <span>Dana Belum Settlement</span><strong>{money(summary.pendingSettlementAmount)}</strong><small>{summary.pendingSettlementCount} pengajuan masih memiliki sisa</small>
+      </button>
+      <button type="button" className={styles.summaryCard} onClick={() => router.push("/dashboard/kas-pembayaran")}>
+        <span>AP Belum Settlement</span><strong>{money(summary.pendingApAmount)}</strong><small>{summary.pendingApCount} AP menunggu pelunasan</small>
+      </button>
+      <button type="button" className={styles.summaryCard} onClick={() => setFilter("Menunggu Eksekusi")}>
+        <span>Pengajuan Dana Menunggu</span><strong>{summary.waitingFundCount}</strong><small>Menunggu penyerahan dana oleh Finance</small>
+      </button>
+    </section>
+
     {showForm && <section className={styles.panel}><h2>Ajukan Permintaan Dana</h2><p>Permintaan akan masuk ke antrean Finance. Saldo belum berubah sampai dana benar-benar diserahkan.</p>{!requestProjects.length && <p className={styles.error}>Belum ada Project yang ditetapkan sebagai area kerja Kasir. Hubungi Owner.</p>}
       <form className={styles.form} onSubmit={submitRequest}>
         <label>Project *<select required value={projectId} onChange={e => setProjectId(e.target.value)}><option value="">Pilih Project</option>{requestProjects.map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
@@ -86,7 +101,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
         <div className={styles.wide}><button className={styles.primary} disabled={busy === "new" || !requestProjects.length}>{busy === "new" ? "Mengirim..." : "Kirim Permintaan ke Finance"}</button></div>
       </form>
     </section>}
-    <section className={styles.panel}><div className={styles.listHead}><div><h2>Riwayat Permintaan Dana</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Selesai">Telah Dieksekusi</option></select></div></div>
+    <section className={styles.panel}><div className={styles.listHead}><div><h2>Riwayat Permintaan Dana</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Belum Settlement">Belum Settlement</option><option value="Selesai">Telah Dieksekusi</option></select></div></div>
       {!filtered.length ? <div className={styles.empty}><h3>Belum ada permintaan dana</h3><p>Permintaan yang diajukan Kasir akan tampil di sini.</p></div> :
       <div className={styles.list}>{filtered.map(r => <article className={styles.item} key={r.id}>
         <div className={styles.itemTop}><div><strong className={styles.code}>{r.code}</strong><span className={r.status === "Selesai" ? styles.done : styles.pending}>{r.status === "Selesai" ? "Telah Dieksekusi" : "Menunggu Eksekusi"}</span></div><time>{dateTime(r.requested_at)}</time></div>
