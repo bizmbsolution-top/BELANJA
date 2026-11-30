@@ -46,11 +46,11 @@ export async function recordSalesSettlement(input:{salesOrderId:string;paymentMe
  }catch(e){if(uploaded&&!settlementCreated){const db=createAdminClient();await db.storage.from(BUCKET).remove([uploaded]);}return{ok:false,error:e instanceof Error?e.message:"Pencatatan settlement gagal."};}
 }
 
-export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:string;paymentMethod:string;receivedAt:string;paymentReference:string;notes:string},file:File):Promise<Result>{
+export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:string;paymentMethod:string;receivedAt:string;paymentReference:string;notes:string;requestId:string},file:File):Promise<Result>{
  let uploaded:string|null=null;let receiptId:string|null=null;
  try{
   const actor=await requireAnyRole(["Finance"]);
-  if(!uuid(input.salesOrderId))return{ok:false,error:"BA piutang tidak valid."};
+  if(!uuid(input.salesOrderId)||!uuid(input.requestId))return{ok:false,error:"BA piutang atau ID permintaan tidak valid."};
   const amount=Number(input.amount);
   if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100)return{ok:false,error:"Nominal penerimaan harus lebih besar dari nol dan maksimal dua angka desimal."};
   if(!["Transfer","Tunai"].includes(input.paymentMethod))return{ok:false,error:"Metode penerimaan tidak valid."};
@@ -78,10 +78,12 @@ export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:
    p_sales_order_id:order.id,p_actor_user_id:actor.userId,p_amount:amount,
    p_received_at:new Date(input.receivedAt+"+07:00").toISOString(),p_payment_method:input.paymentMethod,
    p_payment_reference:input.paymentReference.trim()||null,p_notes:input.notes.trim()||null,
-   p_evidence_storage_path:path,p_evidence_file_name:file.name.slice(0,255)
+   p_evidence_storage_path:path,p_evidence_file_name:file.name.slice(0,255),p_request_id:input.requestId
   });
   if(error||!data)throw new Error(error?.message??"Penerimaan piutang gagal dicatat.");
   receiptId=data as string;
+  const {data:storedReceipt}=await db.from("sales_order_receipts").select("evidence_storage_path").eq("tenant_id",actor.tenantId).eq("id",receiptId).maybeSingle();
+  if(storedReceipt?.evidence_storage_path!==path)await db.storage.from(BUCKET).remove([path]);
   revalidatePath("/dashboard/penerimaan-penjualan");revalidatePath("/dashboard/laporan-penjualan");revalidatePath("/dashboard/finance");
   return{ok:true};
  }catch(e){
