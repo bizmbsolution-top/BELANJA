@@ -47,7 +47,7 @@ export async function recordSalesSettlement(input:{salesOrderId:string;paymentMe
 }
 
 export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:string;paymentMethod:string;receivedAt:string;paymentReference:string;notes:string;requestId:string},file:File):Promise<Result>{
- let uploaded:string|null=null;let receiptId:string|null=null;
+ let uploaded:string|null=null;let receiptId:string|null=null;let rpcAttempted=false;let rpcConfirmedFailure=false;
  try{
   const actor=await requireAnyRole(["Finance"]);
   if(!uuid(input.salesOrderId)||!uuid(input.requestId))return{ok:false,error:"BA piutang atau ID permintaan tidak valid."};
@@ -74,20 +74,26 @@ export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:
   const path=actor.tenantId+"/"+order.id+"/"+crypto.randomUUID()+"_"+file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_").slice(-100);
   const {error:uploadError}=await db.storage.from(BUCKET).upload(path,file,{contentType:file.type,upsert:false});
   if(uploadError)return{ok:false,error:"Bukti penerimaan gagal diunggah."};uploaded=path;
+  rpcAttempted=true;
   const {data,error}=await db.rpc("record_sales_order_receipt",{
    p_sales_order_id:order.id,p_actor_user_id:actor.userId,p_amount:amount,
    p_received_at:new Date(input.receivedAt+"+07:00").toISOString(),p_payment_method:input.paymentMethod,
    p_payment_reference:input.paymentReference.trim()||null,p_notes:input.notes.trim()||null,
    p_evidence_storage_path:path,p_evidence_file_name:file.name.slice(0,255),p_request_id:input.requestId
   });
-  if(error||!data)throw new Error(error?.message??"Penerimaan piutang gagal dicatat.");
+  if(error){rpcConfirmedFailure=true;throw new Error(error.message);}
+  if(!data)throw new Error("Respons pencatatan belum dapat dipastikan. Jangan kirim pembayaran baru; ulangi permintaan yang sama.");
   receiptId=data as string;
-  const {data:storedReceipt}=await db.from("sales_order_receipts").select("evidence_storage_path").eq("tenant_id",actor.tenantId).eq("id",receiptId).maybeSingle();
-  if(storedReceipt?.evidence_storage_path!==path)await db.storage.from(BUCKET).remove([path]);
+  const {data:storedReceipt,error:storedReceiptError}=await db.from("sales_order_receipts").select("evidence_storage_path").eq("tenant_id",actor.tenantId).eq("id",receiptId).maybeSingle();
+  // Do not remove evidence if the verification query itself failed; that could
+  // leave a committed receipt pointing at a deleted file.
+  if(!storedReceiptError&&storedReceipt&&storedReceipt.evidence_storage_path!==path)await db.storage.from(BUCKET).remove([path]);
   revalidatePath("/dashboard/penerimaan-penjualan");revalidatePath("/dashboard/laporan-penjualan");revalidatePath("/dashboard/finance");
   return{ok:true};
  }catch(e){
-  if(uploaded&&!receiptId){const db=createAdminClient();await db.storage.from(BUCKET).remove([uploaded]);}
+  // After an ambiguous network failure the RPC may already have committed.
+  // Keep the evidence so a retry with the same requestId can safely resolve it.
+  if(uploaded&&(!rpcAttempted||rpcConfirmedFailure)){const db=createAdminClient();await db.storage.from(BUCKET).remove([uploaded]);}
   return{ok:false,error:e instanceof Error?e.message:"Pencatatan penerimaan piutang gagal."};
  }
 }
