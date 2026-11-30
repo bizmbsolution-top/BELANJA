@@ -61,7 +61,7 @@ export default async function SalesReportPage(){
      <td><b>{r.ba_number??r.code}</b><small>{customerMap.get(r.customer_id)??"Pembeli"}</small></td>
      <td>{projectMap.get(r.project_id)??"—"}</td><td>{date(r.ba_date)}</td><td>{r.payment_terms_days??"—"} hari</td><td>{date(r.due)}</td>
      <td>{money(Number(r.final_amount??0))}</td><td>{money(Number(r.pph_amount??0))}<small>{Number(r.pph_rate??0)}%</small></td>
-     <td>{money(r.initial)}</td><td>{money(r.received)}</td><td><b>{r.outstanding===null?"—":money(r.outstanding)}</b></td>
+     <td>{r.initial===null?"—":money(r.initial)}</td><td>{r.initial===null?"—":money(r.received)}</td><td><b>{r.outstanding===null?"—":money(r.outstanding)}</b></td>
      <td><span className={styles.status}>{r.status}</span></td>
      <td>{r.history.length===0?"Belum ada penerimaan":r.history.map((h)=><small key={h.id}>{date(h.received_at.slice(0,10))} · {money(Number(h.amount))} · {h.payment_method}{h.payment_reference?" · "+h.payment_reference:""}</small>)}</td>
     </tr>)}</tbody>
