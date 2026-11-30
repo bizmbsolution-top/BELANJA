@@ -46,7 +46,7 @@ export default async function KasPembayaranPage() {
   const [paymentResult, ledgerResult] = await Promise.all([
     expenseIds.length
       ? admin.from("expense_payments")
-          .select("id,expense_id,payment_date,amount,payment_reference,notes,created_at")
+          .select("id,expense_id,fund_request_id,payment_date,amount,payment_reference,notes,created_at")
           .eq("tenant_id", actor.tenantId).in("expense_id", expenseIds).eq("status", "Posted")
           .order("payment_date", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
@@ -58,6 +58,24 @@ export default async function KasPembayaranPage() {
   if (paymentResult.error || ledgerResult.error) throw new Error("Riwayat pembayaran atau saldo Kasir gagal dimuat.");
 
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+  const { data: fundRows, error: fundError } = projectIds.length
+    ? await admin.from("fund_requests")
+        .select("id,code,project_id,executed_amount,requested_at,purpose")
+        .eq("tenant_id", actor.tenantId).eq("status", "Selesai")
+        .in("project_id", projectIds).order("executed_at", { ascending: false }).limit(500)
+    : { data: [], error: null };
+  if (fundError) throw new Error("Daftar pengajuan dana untuk settlement gagal dimuat.");
+  const allocated: Record<string, number> = {};
+  for (const payment of paymentResult.data ?? []) {
+    if (payment.fund_request_id) allocated[payment.fund_request_id] = (allocated[payment.fund_request_id] ?? 0) + Number(payment.amount);
+  }
+  const fundRequests = (fundRows ?? []).map((row) => ({
+    ...row,
+    project_name: projectNames.get(row.project_id) ?? "Project",
+    allocated_amount: allocated[row.id] ?? 0,
+    remaining_amount: Math.max(0, Number(row.executed_amount ?? 0) - (allocated[row.id] ?? 0)),
+  }));
+
   const documents: CashierAp[] = (rows ?? []).map((row) => ({
     ...row,
     project_name: projectNames.get(row.project_id) ?? "Project",
