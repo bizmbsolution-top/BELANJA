@@ -6,7 +6,8 @@ export const revalidate=0;
 const money=(v:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(v);
 const date=(v:string|null)=>v?new Date(v+"T00:00:00Z").toLocaleDateString("id-ID",{timeZone:"UTC"}):"—";
 type Receipt={id:string;sales_order_id:string;amount:number;received_at:string;payment_method:string;payment_reference:string|null;notes:string|null};
-export default async function SalesReportPage(){
+export default async function SalesReportPage({searchParams}:{searchParams:Promise<{detail?:string}>}){
+ const params=await searchParams;const detail=params.detail??"";
  const actor=await requireAnyRole(["Finance","Management"]);const db=createAdminClient();
  const [{data:orders,error},{data:receipts,error:receiptError},{data:customers},{data:projects}]=await Promise.all([
   db.from("sales_orders").select("id,code,customer_id,project_id,status,final_amount,ba_number,ba_date,payment_terms_days,pph_rate,pph_amount,initial_ar_amount,due_date").eq("tenant_id",actor.tenantId).eq("status","Selesai").not("ba_number","is",null).order("ba_date",{ascending:false}).limit(500),
@@ -57,19 +58,19 @@ export default async function SalesReportPage(){
  return <main className={styles.page}>
   <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN FINANCE</p><h1>Laporan Piutang (AR)</h1><p>Piutang pembeli berdasarkan BA final, jatuh tempo, dan seluruh penerimaan parsial.</p></div><span className={styles.period}>{rows.length} BA terbaru · {legacyCount} BA lama perlu rekonsiliasi · Maks. 500 BA</span></header>
   <section className={styles.metrics}>
-   <article><span>Total Outstanding</span><b>{money(outstanding)}</b><small>Sisa piutang seluruh BA</small></article>
-   <article><span>Belum Jatuh Tempo</span><b>{money(notDue)}</b><small>Masih dalam TOP</small></article>
-   <article><span>Jatuh Tempo Hari Ini</span><b>{money(dueToday)}</b><small>Belum lunas, jatuh tempo hari ini</small></article>
-   <article className={styles.loss}><span>Terlambat</span><b>{money(overdue)}</b><small>Sudah melewati tanggal jatuh tempo</small></article>
+   <a className={styles.metricLink} href="?detail=outstanding"><span>Total Outstanding</span><b>{money(outstanding)}</b><small>Sisa piutang seluruh BA · View Details</small></a>
+   <a className={styles.metricLink} href="?detail=not-due"><span>Belum Jatuh Tempo</span><b>{money(notDue)}</b><small>Masih dalam TOP · View Details</small></a>
+   <a className={styles.metricLink} href="?detail=due-today"><span>Jatuh Tempo Hari Ini</span><b>{money(dueToday)}</b><small>Belum lunas hari ini · View Details</small></a>
+   <a className={`${styles.metricLink} ${styles.loss}`} href="?detail=overdue"><span>Terlambat</span><b>{money(overdue)}</b><small>Melewati jatuh tempo · View Details</small></a>
   </section>
-  <section className={styles.note}><b>Dasar perhitungan AR</b><p>{legacyCount} BA lama belum memiliki snapshot PPh/TOP AR dan tidak dimasukkan ke saldo piutang sampai direkonsiliasi. Nilai awal piutang = nilai bruto BA − PPh wajib. Jatuh tempo = tanggal BA + TOP (hari). Pembayaran mengurangi piutang sesuai nominal penerimaan yang tercatat. SCF dan biaya perusahaan lainnya tidak mengurangi piutang pembeli.</p></section>
+
   <section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>AR Aging</h2><p>Pengelompokan sisa piutang berdasarkan umur keterlambatan dari tanggal jatuh tempo</p></div></div>
    <div className={styles.agingGrid}>{aging.map(a=><article key={a.label}><span>{a.label}</span><b>{money(a.value)}</b></article>)}</div>
   </section>
-  <section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>Daftar Piutang per BA</h2><p>{rows.length} BA ditampilkan · Pembayaran parsial dihitung kumulatif</p></div></div>
+  {detail&&<section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>Daftar Piutang per BA</h2><p>{rows.length} BA ditampilkan · Pembayaran parsial dihitung kumulatif</p></div><a href="/dashboard/laporan-penjualan">Kembali ke Ringkasan</a></div>
    {!rows.length?<div className={styles.empty}>Belum ada BA final yang membentuk piutang.</div>:<div className={styles.tableScroll}><table>
     <thead><tr><th>BA / Pembeli</th><th>Project</th><th>Tanggal BA</th><th>TOP</th><th>Jatuh Tempo</th><th>Nilai Bruto</th><th>PPh</th><th>AR Awal</th><th>Sudah Diterima</th><th>Outstanding</th><th>Status</th><th>Riwayat Penerimaan</th></tr></thead>
-    <tbody>{rows.map(r=><tr key={r.id}>
+    <tbody>{rows.filter(r=>detail==="outstanding"?r.outstanding!==null&&r.outstanding>0:detail==="not-due"?r.status==="Belum Jatuh Tempo":detail==="due-today"?r.status==="Jatuh Tempo":detail==="overdue"?r.status==="Terlambat":false).map(r=><tr key={r.id}>
      <td><b>{r.ba_number??r.code}</b><small>{customerMap.get(r.customer_id)??"Pembeli"}</small></td>
      <td>{projectMap.get(r.project_id)??"—"}</td><td>{date(r.ba_date)}</td><td>{r.payment_terms_days??"—"} hari</td><td>{date(r.due)}</td>
      <td>{money(Number(r.final_amount??0))}</td><td>{money(Number(r.pph_amount??0))}<small>{Number(r.pph_rate??0)}%</small></td>
@@ -78,6 +79,6 @@ export default async function SalesReportPage(){
      <td>{r.history.length===0?"Belum ada penerimaan":r.history.map((h)=><small key={h.id}>{date(h.received_at.slice(0,10))} · {money(Number(h.amount))} · {h.payment_method}{h.payment_reference?" · "+h.payment_reference:""}</small>)}</td>
     </tr>)}</tbody>
    </table></div>}
-  </section>
+  </section>}
  </main>;
 }
