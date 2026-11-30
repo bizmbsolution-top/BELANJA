@@ -48,3 +48,5 @@
 /* Compact grade-to-BA drilldown */
 .gradeSelect{display:inline-flex;flex-direction:column;align-items:flex-start;gap:3px;padding:2px 0;border:0;background:transparent;color:var(--ink,#172b4d);font:inherit;font-weight:850;text-align:left;cursor:pointer}.gradeSelect small{color:#2863c7;font-size:9px;font-weight:750}.selectedGrade td{background:var(--surface-soft,#f4f7fb)}
 :global([data-theme="dark"]) .gradeSelect{color:#e5edf8}:global([data-theme="dark"]) .gradeSelect small{color:#8eb6ff}:global([data-theme="dark"]) .selectedGrade td{background:#1c2b42}
+
+.baDetails{grid-column:1/-1}
