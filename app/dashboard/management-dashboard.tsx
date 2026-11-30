@@ -8,7 +8,7 @@ export type ManagementMetric = { title:string; value:string; subtitle:string; de
 export type GradeMargin = { grade:number; unit:string; margin:number; marginPct:number; revenue:number; count:number };
 type ProjectOption = { id:string; code:string; name:string };
 
-export default function ManagementDashboard({companyName,metrics,grades,period,periodLabel,selectedProject,projectLabel,projects}:{companyName:string;metrics:ManagementMetric[];grades:GradeMargin[];period:string;periodLabel:string;selectedProject:string;projectLabel:string;projects:ProjectOption[]}){
+export default function ManagementDashboard({companyName,roleLabel,metrics,grades,period,periodLabel,selectedProject,projectLabel,projects,showGradeChart=true}:{companyName:string;roleLabel:string;metrics:ManagementMetric[];grades:GradeMargin[];period:string;periodLabel:string;selectedProject:string;projectLabel:string;projects:ProjectOption[];showGradeChart?:boolean}){
  const [active,setActive]=useState<ManagementMetric|null>(null);
  const [activeGrade,setActiveGrade]=useState<GradeMargin|null>(null);
  const money=(v:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(v);
@@ -16,7 +16,7 @@ export default function ManagementDashboard({companyName,metrics,grades,period,p
  const query=(href:string)=>{const params=new URLSearchParams({period,...(selectedProject!=="all"?{project:selectedProject}:{})});return href+(href.includes("?")?"&":"?")+params.toString();};
  return <main className={styles.page}>
   <header className={styles.header}>
-   <div><p className={styles.eyebrow}>{companyName} · MANAGEMENT</p><h1>Dashboard Management</h1><p>Pantau posisi operasional dan keuangan perusahaan.</p></div>
+   <div><p className={styles.eyebrow}>{companyName} · MANAGEMENT</p><h1>Dashboard {roleLabel}</h1><p>Ringkasan aktivitas sesuai Role dan area kerja Anda.</p></div>
    <form className={styles.filters} action="/dashboard" method="get">
     <label>Periode<select name="period" defaultValue={period}><option value="monthly">Bulanan</option><option value="quarterly">Kuartalan</option><option value="yearly">Tahunan</option></select></label>
     <label>Project<select name="project" defaultValue={selectedProject}><option value="all">Semua Project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
@@ -31,7 +31,7 @@ export default function ManagementDashboard({companyName,metrics,grades,period,p
     <span className={styles.subtitle}>{metric.subtitle}</span><span className={styles.hint}>Buka detail <span aria-hidden="true">→</span></span>
    </button>)}
   </section>
-  <section className={styles.chartCard}>
+  {showGradeChart&&<section className={styles.chartCard}>
    <div className={styles.chartHeading}><div><p className={styles.eyebrow}>ANALISIS PRODUK</p><h2>Margin per Grade Produk</h2><p>Perbandingan margin nominal dan persentase per grade pada periode terpilih.</p></div></div>
    {!grades.length?<div className={styles.chartEmpty}><span aria-hidden="true">▥</span><strong>Belum ada data BA selesai pada periode ini</strong><small>Pilih periode atau project lain untuk melihat analisis margin.</small></div>:<div className={styles.gradeChart}>
     {grades.map(g=><button type="button" className={styles.gradeRow+" "+styles.gradeButton} key={g.grade+"-"+g.unit} onClick={()=>setActiveGrade(g)}>
@@ -40,7 +40,7 @@ export default function ManagementDashboard({companyName,metrics,grades,period,p
      <div className={styles.gradeValue}><b>{g.marginPct.toFixed(1)}%</b><small>{money(g.margin)}</small></div>
     </button>)}
    </div>}
-  </section>
+  </section>}
   {active&&<div className={styles.overlay} role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setActive(null);}}>
    <section className={styles.detail} role="dialog" aria-modal="true" aria-labelledby="detail-title">
     <button type="button" className={styles.close} onClick={()=>setActive(null)} aria-label="Tutup detail">×</button>
