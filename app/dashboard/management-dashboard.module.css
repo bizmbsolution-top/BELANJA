@@ -54,3 +54,21 @@
 [data-theme="dark"] .rose{--tone-bg:#3b2430;--tone-border:#623448;--tone-ink:#ffe6ed;--tone-muted:#d9a8b8;--tone-icon:#ff91ad;--tone-icon-bg:#5b3041}
 [data-theme="dark"] .openLink{background:#3977e8}
 @media(prefers-reduced-motion:reduce){.widget{animation:none}}
+
+.filterContext{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:-8px 0 18px;color:var(--muted);font-size:11px}
+.filterContext b{color:inherit}
+.apply{align-self:end;padding:10px 14px;border:0;border-radius:10px;background:#2563eb;color:#fff;font:inherit;font-size:11px;font-weight:800;cursor:pointer}
+.apply:hover{background:#1d4ed8}
+.chartHeading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.gradeChart{display:grid;gap:17px;margin-top:22px}
+.gradeRow{display:grid;grid-template-columns:minmax(110px,170px) minmax(50px,1fr) minmax(110px,160px);gap:14px;align-items:center}
+.gradeLabel,.gradeValue{display:grid;gap:4px;min-width:0}
+.gradeLabel b,.gradeValue b{font-size:12px}
+.gradeLabel small,.gradeValue small{color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.gradeValue{text-align:right}
+.barTrack{height:12px;overflow:hidden;border-radius:99px;background:#e9edf5}
+.barFill{height:100%;border-radius:99px;background:linear-gradient(90deg,#7c3aed,#2563eb);min-width:3px;transition:width .45s ease}
+.detailValue{display:block;margin:14px 0;color:var(--tone-icon,#2563eb);font-size:clamp(22px,5vw,30px);overflow-wrap:anywhere}
+[data-theme="dark"] .barTrack{background:#29384e}
+[data-theme="dark"] .barFill{background:linear-gradient(90deg,#a78bfa,#60a5fa)}
+@media(max-width:560px){.gradeRow{grid-template-columns:minmax(80px,105px) minmax(35px,1fr) minmax(88px,110px);gap:8px}.gradeLabel b,.gradeValue b{font-size:10px}.gradeLabel small,.gradeValue small{font-size:9px}.apply{flex:1}}
