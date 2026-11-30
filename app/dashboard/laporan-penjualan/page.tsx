@@ -1,52 +1,71 @@
-import { requireAnyRole } from "@/lib/auth/authorization";
-import { createAdminClient } from "@/lib/supabase/admin";
+import {requireAnyRole} from "@/lib/auth/authorization";
+import {createAdminClient} from "@/lib/supabase/admin";
 import styles from "./report.module.css";
 export const dynamic="force-dynamic";
 export const revalidate=0;
-const money=(value:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value);
-const qty=(value:number)=>new Intl.NumberFormat("id-ID",{maximumFractionDigits:3}).format(value);
+const money=(v:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(v);
+const date=(v:string|null)=>v?new Date(v+"T00:00:00").toLocaleDateString("id-ID"):"—";
+type Receipt={id:string;sales_order_id:string;amount:number;received_at:string;payment_method:string;payment_reference:string|null;notes:string|null};
 export default async function SalesReportPage(){
- const context=await requireAnyRole(["Finance","Management"]);const admin=createAdminClient();
- const [{data:orders,error},{data:customers},{data:projects},{data:allocations},{data:baExpenses,error:expenseError},{data:settlements,error:settlementError}]=await Promise.all([
-  admin.from("sales_orders").select("id,code,customer_id,project_id,status,created_at,dispatched_at,dispatched_weight_kg,received_weight_kg,final_grade_value,final_grade_unit,final_price_per_kg,final_amount,ba_number,ba_date,discrepancy_notes,dispatched_purchase_cost").eq("tenant_id",context.tenantId).order("created_at",{ascending:false}).limit(300),
-  admin.from("customers").select("id,name").eq("tenant_id",context.tenantId),admin.from("projects").select("id,code,name").eq("tenant_id",context.tenantId),
-  admin.from("sales_order_lot_allocations").select("sales_order_id,allocated_weight_kg").eq("tenant_id",context.tenantId),
-  admin.from("sales_order_expense_items").select("sales_order_id,final_amount,status,master_name_snapshot").eq("tenant_id",context.tenantId).eq("status","Ditetapkan"),
-  admin.from("sales_order_settlements").select("sales_order_id,amount,gross_amount,total_deductions").eq("tenant_id",context.tenantId)
+ const actor=await requireAnyRole(["Finance","Management"]);const db=createAdminClient();
+ const [{data:orders,error},{data:receipts,error:receiptError},{data:customers},{data:projects}]=await Promise.all([
+  db.from("sales_orders").select("id,code,customer_id,project_id,status,final_amount,ba_number,ba_date,payment_terms_days,pph_rate,pph_amount,initial_ar_amount,due_date").eq("tenant_id",actor.tenantId).eq("status","Selesai").not("ba_number","is",null).order("ba_date",{ascending:false}).limit(500),
+  db.from("sales_order_receipts").select("id,sales_order_id,amount,received_at,payment_method,payment_reference,notes").eq("tenant_id",actor.tenantId).order("received_at",{ascending:false}).limit(2000),
+  db.from("customers").select("id,name").eq("tenant_id",actor.tenantId),
+  db.from("projects").select("id,code,name").eq("tenant_id",actor.tenantId)
  ]);
- if(error||expenseError||settlementError)throw new Error("Rekap penjualan atau biaya BA gagal dimuat.");
- const rows=orders??[];const completed=rows.filter(o=>o.status==="Selesai");const dispatched=rows.filter(o=>o.status==="Dikirim"||o.status==="Selesai");
- const totalDispatched=dispatched.reduce((s,o)=>s+Number(o.dispatched_weight_kg??0),0);const totalReceived=completed.reduce((s,o)=>s+Number(o.received_weight_kg??0),0);
- const totalSales=completed.reduce((s,o)=>s+Number(o.final_amount??0),0);const totalCost=completed.reduce((s,o)=>s+Number(o.dispatched_purchase_cost??0),0);
- const expenseByOrder=new Map<string,number>();for(const x of baExpenses??[])expenseByOrder.set(x.sales_order_id,(expenseByOrder.get(x.sales_order_id)??0)+Number(x.final_amount??0));
- const settlementByOrder=new Map((settlements??[]).map(x=>[x.sales_order_id,x]));
- const netRevenueByOrder=(o:{id:string;final_amount:number|null})=>Number(settlementByOrder.get(o.id)?.amount??o.final_amount??0);
- const totalNetRevenue=completed.reduce((s,o)=>s+netRevenueByOrder(o),0);
- const totalInvoiceDeductions=completed.reduce((s,o)=>s+Number(settlementByOrder.get(o.id)?.total_deductions??0),0);
- const totalBAExpenses=completed.reduce((s,o)=>s+(expenseByOrder.get(o.id)??0),0);const totalProfit=totalNetRevenue-totalCost-totalBAExpenses;
- const customerMap=new Map((customers??[]).map(x=>[x.id,x.name]));const projectMap=new Map((projects??[]).map(x=>[x.id,x]));
- const lotCount=(id:string)=>(allocations??[]).filter(a=>a.sales_order_id===id).length;
- const date=(value:string|null)=>value?new Date(value+(value.length===10?"T00:00:00":"")).toLocaleDateString("id-ID"):"—";
+ if(error||receiptError)throw new Error("Laporan piutang gagal dimuat. Pastikan migrasi AR sudah diterapkan.");
+ const customerMap=new Map((customers??[]).map(x=>[x.id,x.name]));
+ const projectMap=new Map((projects??[]).map(x=>[x.id,x.code+" · "+x.name]));
+ const receiptMap=new Map<string,Receipt[]>();
+ for(const receipt of (receipts??[]) as Receipt[]){const list=receiptMap.get(receipt.sales_order_id)??[];list.push(receipt);receiptMap.set(receipt.sales_order_id,list);}
+ const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Jakarta"});
+ const rows=(orders??[]).map(o=>{
+  const history=receiptMap.get(o.id)??[];
+  const received=history.reduce((sum,r)=>sum+Number(r.amount??0),0);
+  const initial=Number(o.initial_ar_amount??0);
+  const outstanding=Math.max(0,Math.round((initial-received)*100)/100);
+  const due=o.due_date as string|null;
+  const status=outstanding<=0?"Lunas":!due?"Perlu Pemeriksaan":today<due?"Belum Jatuh Tempo":today===due?"Jatuh Tempo":"Terlambat";
+  const overdueDays=outstanding>0&&due&&today>due?Math.floor((Date.parse(today+"T00:00:00")-Date.parse(due+"T00:00:00"))/86400000):0;
+  return {...o,history,received,initial,outstanding,due,status,overdueDays};
+ });
+ const sum=(fn:(r:typeof rows[number])=>number)=>rows.reduce((s,r)=>s+fn(r),0);
+ const outstanding=sum(r=>r.outstanding);
+ const notDue=sum(r=>r.status==="Belum Jatuh Tempo"?r.outstanding:0);
+ const dueToday=sum(r=>r.status==="Jatuh Tempo"?r.outstanding:0);
+ const overdue=sum(r=>r.status==="Terlambat"?r.outstanding:0);
+ const aging=[
+  {label:"Belum jatuh tempo",value:notDue},
+  {label:"1–30 hari",value:sum(r=>r.overdueDays>=1&&r.overdueDays<=30?r.outstanding:0)},
+  {label:"31–60 hari",value:sum(r=>r.overdueDays>=31&&r.overdueDays<=60?r.outstanding:0)},
+  {label:"61–90 hari",value:sum(r=>r.overdueDays>=61&&r.overdueDays<=90?r.outstanding:0)},
+  {label:"Lebih dari 90 hari",value:sum(r=>r.overdueDays>90?r.outstanding:0)}
+ ];
  return <main className={styles.page}>
-  <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN MANAJEMEN</p><h1>Rekap Penjualan</h1><p>Ringkasan penjualan final, penerimaan bersih BA, biaya pembelian Lot, dan biaya lainnya.</p></div><span className={styles.period}>300 transaksi terbaru · Semua Project</span></header>
+  <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN FINANCE</p><h1>Laporan Piutang (AR)</h1><p>Piutang pembeli berdasarkan BA final, jatuh tempo, dan seluruh penerimaan parsial.</p></div><span className={styles.period}>{rows.length} BA terbaru · Maks. 500 BA</span></header>
   <section className={styles.metrics}>
-   <article><span>Total Penjualan</span><b>{rows.length}</b><small>{completed.length} selesai · {rows.filter(o=>o.status==="Dikirim").length} dikirim · {rows.filter(o=>o.status==="Draft").length} draft</small></article>
-   <article><span>Berat Dikirim</span><b>{qty(totalDispatched)} kg</b><small>Transaksi Dikirim dan Selesai</small></article>
-   <article><span>Berat Diterima Pembeli</span><b>{qty(totalReceived)} kg</b><small>Hanya transaksi Selesai</small></article>
-   <article><span>Nilai Invoice BA</span><b>{money(totalSales)}</b><small>Nilai penjualan final bruto</small></article>
-   <article><span>Potongan Invoice BA</span><b>{money(totalInvoiceDeductions)}</b><small>PPh dan potongan invoice pelanggan</small></article>
-   <article><span>Net Penerimaan BA</span><b>{money(totalNetRevenue)}</b><small>Settlement tercatat; BA belum settle memakai nilai bruto sementara</small></article>
-   <article><span>Nilai Pembelian Lot</span><b>{money(totalCost)}</b><small>Biaya aktual Lot transaksi selesai</small></article>
-   <article><span>Biaya Lainnya BA</span><b>{money(totalBAExpenses)}</b><small>Fee mitra, keamanan, dan lainnya</small></article>
-   <article className={totalProfit>=0?styles.profit:styles.loss}><span>Margin Akhir</span><b>{money(totalProfit)}</b><small>Net penerimaan dikurangi biaya Lot dan biaya BA</small></article>
+   <article><span>Total Outstanding</span><b>{money(outstanding)}</b><small>Sisa piutang seluruh BA</small></article>
+   <article><span>Belum Jatuh Tempo</span><b>{money(notDue)}</b><small>Masih dalam TOP</small></article>
+   <article><span>Jatuh Tempo Hari Ini</span><b>{money(dueToday)}</b><small>Belum lunas, jatuh tempo hari ini</small></article>
+   <article className={styles.loss}><span>Terlambat</span><b>{money(overdue)}</b><small>Sudah melewati tanggal jatuh tempo</small></article>
   </section>
-  <section className={styles.note}><b>Catatan perhitungan</b><p>Margin akhir menggunakan net penerimaan dari settlement (setelah PPh dan potongan invoice), dikurangi biaya pembelian aktual Lot dan seluruh Biaya Lainnya BA berstatus Ditetapkan. Untuk BA yang belum memiliki settlement, nilai invoice bruto dipakai sementara sehingga margin masih estimasi.</p></section>
-  <section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>Rincian Transaksi</h2><p>{rows.length} transaksi ditampilkan</p></div></div>
-   {!rows.length?<div className={styles.empty}>Belum ada transaksi penjualan.</div>:<div className={styles.tableScroll}><table>
-    <thead><tr><th>Transaksi / Pembeli</th><th>Project</th><th>Status</th><th>Lot</th><th>Dikirim</th><th>Diterima</th><th>Selisih</th><th>BA Pembeli</th><th>Invoice BA</th><th>Potongan BA</th><th>Net BA</th><th>Biaya Lot</th><th>Biaya BA</th><th>Margin Akhir</th></tr></thead>
-    <tbody>{rows.map(o=>{const done=o.status==="Selesai";const sent=Number(o.dispatched_weight_kg??0);const received=done?Number(o.received_weight_kg??0):0;const difference=done?sent-received:null;const sale=done?Number(o.final_amount??0):0;const settlement=settlementByOrder.get(o.id);const deductions=done?Number(settlement?.total_deductions??0):0;const net=done?netRevenueByOrder(o):0;const cost=done?Number(o.dispatched_purchase_cost??0):0;const baCost=done?(expenseByOrder.get(o.id)??0):0;const margin=net-cost-baCost;const project=projectMap.get(o.project_id);return <tr key={o.id}>
-     <td><b>{o.code}</b><small>{customerMap.get(o.customer_id)??"Pelanggan"} · {date(o.created_at)}</small></td><td>{project?project.code+" · "+project.name:"—"}</td><td><span className={styles.status}>{o.status}</span></td><td>{lotCount(o.id)}</td><td>{sent?qty(sent)+" kg":"—"}</td><td>{done?qty(received)+" kg":"—"}</td><td>{difference===null?"—":qty(difference)+" kg"}</td><td>{done?<><b>{o.ba_number}</b><small>{date(o.ba_date)}</small><small>Kadar {qty(Number(o.final_grade_value??0))} {o.final_grade_unit}</small></>:"—"}</td><td>{done?money(sale):"—"}</td><td>{done?money(deductions):"—"}</td><td>{done?money(net):"—"}</td><td>{done?money(cost):"—"}</td><td>{done?money(baCost):"—"}</td><td className={done?(margin>=0?styles.positive:styles.negative):""}>{done?money(margin):"—"}</td>
-    </tr>})}</tbody></table></div>}
+  <section className={styles.note}><b>Dasar perhitungan AR</b><p>Nilai awal piutang = nilai bruto BA − PPh wajib. Jatuh tempo = tanggal BA + TOP (hari). Pembayaran mengurangi piutang sesuai nominal penerimaan yang tercatat. SCF dan biaya perusahaan lainnya tidak mengurangi piutang pembeli.</p></section>
+  <section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>AR Aging</h2><p>Pengelompokan sisa piutang berdasarkan umur keterlambatan dari tanggal jatuh tempo</p></div></div>
+   <div className={styles.agingGrid}>{aging.map(a=><article key={a.label}><span>{a.label}</span><b>{money(a.value)}</b></article>)}</div>
+  </section>
+  <section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>Daftar Piutang per BA</h2><p>{rows.length} BA ditampilkan · Pembayaran parsial dihitung kumulatif</p></div></div>
+   {!rows.length?<div className={styles.empty}>Belum ada BA final yang membentuk piutang.</div>:<div className={styles.tableScroll}><table>
+    <thead><tr><th>BA / Pembeli</th><th>Project</th><th>Tanggal BA</th><th>TOP</th><th>Jatuh Tempo</th><th>Nilai Bruto</th><th>PPh</th><th>AR Awal</th><th>Sudah Diterima</th><th>Outstanding</th><th>Status</th><th>Riwayat Penerimaan</th></tr></thead>
+    <tbody>{rows.map(r=><tr key={r.id}>
+     <td><b>{r.ba_number??r.code}</b><small>{customerMap.get(r.customer_id)??"Pembeli"}</small></td>
+     <td>{projectMap.get(r.project_id)??"—"}</td><td>{date(r.ba_date)}</td><td>{r.payment_terms_days??"—"} hari</td><td>{date(r.due)}</td>
+     <td>{money(Number(r.final_amount??0))}</td><td>{money(Number(r.pph_amount??0))}<small>{Number(r.pph_rate??0)}%</small></td>
+     <td>{money(r.initial)}</td><td>{money(r.received)}</td><td><b>{money(r.outstanding)}</b></td>
+     <td><span className={styles.status}>{r.status}</span></td>
+     <td>{r.history.length===0?"Belum ada penerimaan":r.history.map((h)=><small key={h.id}>{date(h.received_at.slice(0,10))} · {money(Number(h.amount))} · {h.payment_method}{h.payment_reference?" · "+h.payment_reference:""}</small>)}</td>
+    </tr>)}</tbody>
+   </table></div>}
   </section>
  </main>;
 }
