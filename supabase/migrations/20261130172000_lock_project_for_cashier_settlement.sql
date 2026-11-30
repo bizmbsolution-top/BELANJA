@@ -85,7 +85,7 @@ begin
   from public.expenses
   where id = p_expense_id and tenant_id = p_tenant_id and ap_version = 2
   for update;
-  if not found or v_expense.status not in ('Menunggu Pembayaran', 'Partial') then
+  if not found or v_expense.status <> 'Menunggu Pembayaran' then
     raise exception 'AP is not awaiting payment';
   end if;
 
@@ -122,8 +122,9 @@ begin
   from public.expense_payments
   where tenant_id = p_tenant_id and expense_id = p_expense_id and status = 'Posted';
   v_outstanding := v_expense.amount - v_paid;
+  if v_paid > 0 then raise exception 'AP already has a payment; additional payment is not allowed'; end if;
   if v_outstanding <= 0 then raise exception 'AP has no outstanding balance'; end if;
-  if p_amount > v_outstanding then raise exception 'Payment amount exceeds AP outstanding balance'; end if;
+  if p_amount <> v_expense.amount then raise exception 'Payment amount must equal full AP amount'; end if;
 
   select coalesce(sum(amount), 0) into v_allocated
   from public.expense_payments
@@ -158,26 +159,18 @@ begin
     tenant_id, project_id, fund_request_id, expense_id, purchase_payment_request_id,
     expense_payment_id, entry_type, amount, description, created_by
   ) values (
-    p_tenant_id, v_expense.project_id, null, null, null,
+    p_tenant_id, v_expense.project_id, p_fund_request_id, null, null,
     v_payment_id, 'debit', -p_amount,
     'Pembayaran AP ' || v_expense.code || ' dari pengajuan ' || v_fund_request.code, p_actor_user_id
   );
 
   v_new_paid := v_paid + p_amount;
-  v_new_status := case when v_new_paid = v_expense.amount then 'Dibayar' else 'Partial' end;
-  if v_new_status = 'Dibayar' then
-    update public.expenses
-    set status = 'Dibayar', paid_amount = amount, paid_at = now(),
-        paid_by = p_actor_user_id, paid_method = 'Tunai',
-        updated_at = now(), updated_by = p_actor_user_id
-    where id = p_expense_id and tenant_id = p_tenant_id and ap_version = 2;
-  else
-    update public.expenses
-    set status = 'Partial', paid_amount = null, paid_at = null,
-        paid_by = null, paid_method = null,
-        updated_at = now(), updated_by = p_actor_user_id
-    where id = p_expense_id and tenant_id = p_tenant_id and ap_version = 2;
-  end if;
+  v_new_status := 'Dibayar';
+  update public.expenses
+  set status = 'Dibayar', paid_amount = amount, paid_at = now(),
+      paid_by = p_actor_user_id, paid_method = 'Tunai',
+      updated_at = now(), updated_by = p_actor_user_id
+  where id = p_expense_id and tenant_id = p_tenant_id and ap_version = 2;
 
   insert into public.audit_logs(
     tenant_id, actor_user_id, action, entity_type, entity_id, after_data
