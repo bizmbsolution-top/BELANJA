@@ -211,4 +211,5 @@ $function$;
 revoke all on function public.finalize_sales_order_with_audit(uuid,uuid,numeric,numeric,text,numeric,text,date,text,integer) from public,anon,authenticated;
 grant execute on function public.finalize_sales_order_with_audit(uuid,uuid,numeric,numeric,text,numeric,text,date,text,integer) to service_role;
 
+revoke all on function public.finalize_sales_order_with_audit(uuid,uuid,numeric,numeric,text,numeric,text,date,text) from public,anon,authenticated;
 commit;
