@@ -35,10 +35,54 @@ export default async function FundRequestPage() {
     admin.from("project_cash_ledger").select("project_id,amount").eq("tenant_id", actor.tenantId).in("project_id", visibleIds.length ? visibleIds : ["00000000-0000-0000-0000-000000000000"]),
   ]);
   if (requestError || ledgerError) throw new Error("Data permintaan atau saldo dana gagal dimuat.");
+  const projectFilter = visibleIds.length ? visibleIds : ["00000000-0000-0000-0000-000000000000"];
+  const [{ data: disbursedFunds, error: fundsError }, { data: allocatedPayments, error: allocatedError },
+    { data: apRows, error: apError }] = await Promise.all([
+    admin.from("fund_requests").select("id,executed_amount").eq("tenant_id", actor.tenantId)
+      .eq("status", "Selesai").in("project_id", projectFilter).limit(5000),
+    admin.from("expense_payments").select("fund_request_id,amount").eq("tenant_id", actor.tenantId)
+      .eq("status", "Posted").not("fund_request_id", "is", null).limit(10000),
+    admin.from("expenses").select("id,amount,project_id").eq("tenant_id", actor.tenantId).eq("ap_version", 2)
+      .in("status", ["Menunggu Pembayaran", "Partial"]).in("project_id", projectFilter).limit(5000),
+  ]);
+  if (fundsError || allocatedError || apError) throw new Error("Ringkasan settlement Kasir gagal dimuat.");
+  const fundIds = (disbursedFunds ?? []).map((r) => r.id);
+  const apIds = (apRows ?? []).map((r) => r.id);
+  const [{ data: allFundPayments, error: fundPaymentError }, { data: apPayments, error: apPaymentError }] = await Promise.all([
+    fundIds.length
+      ? admin.from("expense_payments").select("fund_request_id,amount").eq("tenant_id", actor.tenantId)
+          .eq("status", "Posted").in("fund_request_id", fundIds).limit(10000)
+      : Promise.resolve({ data: [], error: null }),
+    apIds.length
+      ? admin.from("expense_payments").select("expense_id,amount").eq("tenant_id", actor.tenantId)
+          .eq("status", "Posted").in("expense_id", apIds).limit(10000)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (fundPaymentError || apPaymentError) throw new Error("Rincian pembayaran settlement gagal dimuat.");
+  const settledByFund: Record<string, number> = {};
+  for (const p of allFundPayments ?? []) if (p.fund_request_id) settledByFund[p.fund_request_id] = (settledByFund[p.fund_request_id] ?? 0) + Number(p.amount);
+  const settlementByRequest: Record<string, number> = {};
+  let pendingSettlementAmount = 0;
+  for (const f of disbursedFunds ?? []) {
+    const remaining = Math.max(0, Number(f.executed_amount ?? 0) - (settledByFund[f.id] ?? 0));
+    settlementByRequest[f.id] = remaining;
+    pendingSettlementAmount += remaining;
+  }
+  const paidByAp: Record<string, number> = {};
+  for (const p of apPayments ?? []) paidByAp[p.expense_id] = (paidByAp[p.expense_id] ?? 0) + Number(p.amount);
+  const pendingApAmount = (apRows ?? []).reduce((sum, ap) => sum + Math.max(0, Number(ap.amount) - (paidByAp[ap.id] ?? 0)), 0);
+  const summary = {
+    cashierBalance: Object.values(balances).reduce((sum, value) => sum + value, 0),
+    pendingSettlementAmount,
+    pendingSettlementCount: Object.values(settlementByRequest).filter((value) => value > 0).length,
+    pendingApAmount,
+    pendingApCount: (apRows ?? []).filter((ap) => Number(ap.amount) - (paidByAp[ap.id] ?? 0) > 0).length,
+    waitingFundCount: (requests ?? []).filter((r) => r.status === "Menunggu Eksekusi").length,
+  };
   const balances: Record<string, number> = {};
   for (const entry of ledger ?? []) balances[entry.project_id] = (balances[entry.project_id] ?? 0) + Number(entry.amount);
   return <FundRequestManager projects={visibleProjects} requestProjects={requestProjects}
-    initialRequests={(requests ?? []) as unknown as FundRequest[]} balances={balances}
+    initialRequests={(requests ?? []) as unknown as FundRequest[]} balances={balances} summary={summary} settlementByRequest={settlementByRequest}
     canRequest={actor.tenantRole === "superadmin" || (actor.roles.includes("Cashier") && requestProjects.length > 0)}
     canExecute={actor.tenantRole === "superadmin" || actor.roles.includes("Finance")} />;
 }
