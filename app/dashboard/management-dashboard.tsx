@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import styles from "./management-dashboard.module.css";
 
-export type ManagementMetric = { title:string; value:string; subtitle:string; detail:string; href:string; tone:string; secondary:string };
+export type ManagementMetric = { title:string; value:string; subtitle:string; detail:string; href:string; tone:string; secondary:string; secondaryHref?:string; secondaryLinkLabel?:string };
 export type GradeMargin = { grade:number; unit:string; margin:number; marginPct:number; revenue:number; count:number };
 type ProjectOption = { id:string; code:string; name:string };
 
@@ -47,7 +47,7 @@ export default function ManagementDashboard({companyName,metrics,grades,period,p
     <p className={styles.eyebrow}>RINGKASAN MANAGEMENT · {periodLabel}</p><h2 id="detail-title">{active.title}</h2>
     <strong className={styles.detailValue}>{active.value}</strong><p>{active.detail}</p>
     {active.secondary&&<div className={styles.detailNotice}>{active.secondary}</div>}
-    <Link href={query(active.href)} className={styles.openLink}>Buka halaman detail <span aria-hidden="true">→</span></Link>
+    <div className={styles.detailLinks}><Link href={query(active.href)} className={styles.openLink}>{active.title==="Hutang Piutang"?"Buka hutang supplier":"Buka halaman detail"} <span aria-hidden="true">→</span></Link>{active.secondaryHref&&<Link href={query(active.secondaryHref)} className={styles.openLink+" "+styles.secondaryLink}>{active.secondaryLinkLabel??"Buka rincian"} <span aria-hidden="true">→</span></Link>}</div>
    </section>
   </div>}
   {activeGrade&&<div className={styles.overlay} role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setActiveGrade(null);}}>
