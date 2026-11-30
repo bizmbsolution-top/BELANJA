@@ -44,3 +44,7 @@
 .exportBar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}.exportBar h2{margin:0;font-size:17px}.exportBar .muted{margin-top:4px}.exportButtons{display:flex;gap:8px;flex:none}.exportButtons button{border:1px solid #cbd8eb;border-radius:9px;background:#f4f8ff;color:#245fc2;padding:9px 13px;font:inherit;font-size:11px;font-weight:800;cursor:pointer}.exportButtons button:hover{background:#eaf2ff;border-color:#9db8e5}
 :global([data-theme="dark"]) .exportButtons button{background:#1c3150;border-color:#385578;color:#a9c9ff}
 @media(max-width:650px){.exportBar{align-items:flex-start;flex-direction:column}.exportButtons{width:100%}.exportButtons button{flex:1}}
+
+/* Compact grade-to-BA drilldown */
+.gradeSelect{display:inline-flex;flex-direction:column;align-items:flex-start;gap:3px;padding:2px 0;border:0;background:transparent;color:var(--ink,#172b4d);font:inherit;font-weight:850;text-align:left;cursor:pointer}.gradeSelect small{color:#2863c7;font-size:9px;font-weight:750}.selectedGrade td{background:var(--surface-soft,#f4f7fb)}
+:global([data-theme="dark"]) .gradeSelect{color:#e5edf8}:global([data-theme="dark"]) .gradeSelect small{color:#8eb6ff}:global([data-theme="dark"]) .selectedGrade td{background:#1c2b42}
