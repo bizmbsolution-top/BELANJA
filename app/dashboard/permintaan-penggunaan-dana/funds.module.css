@@ -8,3 +8,7 @@
 .summaryCard small{font-size:10px;line-height:1.45;color:var(--muted,#62718a)}
 @media(max-width:900px){.summaryGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.summaryGrid{gap:8px}.summaryCard{padding:12px}.summaryCard strong{font-size:16px}}
+
+.settlementInfo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:9px 11px;border-radius:8px;background:var(--surface-muted,#f5f8fc)}
+.settlementInfo small{font-size:10px;font-weight:800;color:var(--muted,#62718a);letter-spacing:.05em}
+.settlementInfo strong{font-size:13px}
