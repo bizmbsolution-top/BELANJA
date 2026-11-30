@@ -32,6 +32,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
  const [selectedQuarter,setSelectedQuarter]=useState(String(Math.floor((Number(latestMonth.slice(5,7))-1)/3)+1));
  const [selectedYear,setSelectedYear]=useState(latestMonth.slice(0,4));
  const [projectFilter,setProjectFilter]=useState("all");
+ const [selectedGrade,setSelectedGrade]=useState("");
  const fromMonth=periodType==="monthly"?selectedMonth:periodType==="quarterly"?selectedYear+"-"+String((Number(selectedQuarter)-1)*3+1).padStart(2,"0"):selectedYear+"-01";
  const toMonth=periodType==="monthly"?selectedMonth:periodType==="quarterly"?selectedYear+"-"+String(Number(selectedQuarter)*3).padStart(2,"0"):selectedYear+"-12";
  const availableYears=Array.from(new Set(months.map(value=>value.slice(0,4)))).sort();
@@ -83,6 +84,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
  const gradeRows=[...gradeMap.values()].sort((a,b)=>a.grade.localeCompare(b.grade,"id",{numeric:true}));
  const periodTitle=periodType==="monthly"?monthLabel(selectedMonth):periodType==="quarterly"?"Q"+selectedQuarter+" "+selectedYear:selectedYear;
  const detailRows=filteredOrders.map(order=>({order,grade:order.final_grade_value===null||order.final_grade_value===undefined||String(order.final_grade_value).trim()===""?"Tidak diisi":String(order.final_grade_value),cost:orderCost(order.id)}));
+ const drilldownOrders=selectedGrade?filteredOrders.filter(order=>(order.final_grade_value===null||order.final_grade_value===undefined||String(order.final_grade_value).trim()===""?"Tidak diisi":String(order.final_grade_value))===selectedGrade):[];
  const costDetailRows=filteredOrders.flatMap(order=>{
   const baCosts=(itemsByOrder.get(order.id)??[]).filter(item=>item.expense_type==="company_payable"&&item.status!=="Dibatalkan"&&expenseByItem.get(item.id)?.status!=="Dibatalkan").map(item=>({ba:order.code,source:expenseByItem.get(item.id)?.code??"Komponen BA",category:item.master_name_snapshot,description:item.recipient_name_snapshot??item.master_name_snapshot,amount:Number(expenseByItem.get(item.id)?.amount??item.final_amount)}));
   const apCosts=activeApDocuments.filter(doc=>doc.sales_order_id===order.id).flatMap(doc=>{
@@ -136,11 +138,11 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
   </section>
   <section className={styles.panel}>
    <div className={styles.exportBar}><div><h2>Profitabilitas per Kadar Produk</h2><p className={styles.muted}>Kadar menjadi kelompok analisis utama. BA menjadi referensi transaksi.</p></div><div className={styles.exportButtons}><button type="button" onClick={exportExcel}>Export Excel</button><button type="button" onClick={exportPdf}>Export PDF</button></div></div>
-   <div className={styles.tableWrap}><table><thead><tr><th>Kadar / Value</th><th>Jumlah BA</th><th>Volume (kg)</th><th>Pendapatan</th><th>Total Biaya</th><th>Margin</th><th>Margin %</th></tr></thead><tbody>{gradeRows.map(row=><tr key={row.grade}><td><b>{row.grade}</b></td><td>{row.count}</td><td>{row.weight.toLocaleString("id-ID")}</td><td>{money(row.revenue)}</td><td>{money(row.cost)}</td><td><b>{money(row.margin)}</b></td><td>{row.revenue>0?(row.margin/row.revenue*100).toFixed(2).replace(".",",")+"%":"—"}</td></tr>)}{!gradeRows.length&&<tr><td colSpan={7}>Tidak ada transaksi pada periode ini.</td></tr>}</tbody></table></div>
+   <div className={styles.tableWrap}><table><thead><tr><th>Kadar / Value</th><th>Jumlah BA</th><th>Volume (kg)</th><th>Pendapatan</th><th>Total Biaya</th><th>Margin</th><th>Margin %</th></tr></thead><tbody>{gradeRows.map(row=><tr key={row.grade} className={selectedGrade===row.grade?styles.selectedGrade:""}><td><button type="button" className={styles.gradeSelect} aria-expanded={selectedGrade===row.grade} onClick={()=>setSelectedGrade(selectedGrade===row.grade?"":row.grade)}>{row.grade}<small>{selectedGrade===row.grade?"Tutup detail":"Lihat BA ↓"}</small></button></td><td>{row.count}</td><td>{row.weight.toLocaleString("id-ID")}</td><td>{money(row.revenue)}</td><td>{money(row.cost)}</td><td><b>{money(row.margin)}</b></td><td>{row.revenue>0?(row.margin/row.revenue*100).toFixed(2).replace(".",",")+"%":"—"}</td></tr>)}{!gradeRows.length&&<tr><td colSpan={7}>Tidak ada transaksi pada periode ini.</td></tr>}</tbody></table></div>
   </section>
   <section className={styles.panel}>
-   <div className={styles.sectionHeading}><div><h2>Biaya per Berita Acara</h2><p className={styles.muted}>{filteredOrders.length} BA · Pilih card untuk melihat rincian biaya dan pembayaran.</p></div><span className={styles.sectionCount}>{filteredOrders.length} BA</span></div>
-   {!filteredOrders.length?<div className={styles.empty}>Tidak ada BA pada periode ini.</div>:<div className={styles.baList}>{filteredOrders.map(order=>{
+   <div className={styles.sectionHeading}><div><h2>Detail BA · Kadar {selectedGrade}</h2><p className={styles.muted}>{drilldownOrders.length} BA pada kadar terpilih. Setiap komponen menampilkan status pembayaran.</p></div><span className={styles.sectionCount}>{drilldownOrders.length} BA</span></div>
+   {!selectedGrade?<div className={styles.empty}>Pilih salah satu kadar pada tabel di atas untuk membuka rincian BA.</div>:!drilldownOrders.length?<div className={styles.empty}>Tidak ada BA untuk kadar ini.</div>:<div className={styles.baList}>{drilldownOrders.map(order=>{
     const project=projectById.get(order.project_id);
     const baItems=(itemsByOrder.get(order.id)??[]).filter(item=>item.expense_type==="company_payable");
     const activeItems=baItems.filter(item=>item.status!=="Dibatalkan"&&expenseByItem.get(item.id)?.status!=="Dibatalkan");
@@ -164,26 +166,17 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
       <div className={styles.baQuickStats}>
        <span><small>Status BA</small><b>{baPaymentStatus}</b></span><span><small>Tanggal bayar</small><b>{baPaymentStatus==="Lunas"&&latestReceipt?dateTime(latestReceipt.received_at):"—"}</b></span><span><small>Paid biaya</small><b>{money(paid)}</b></span><span><small>Outstanding biaya</small><b>{money(outstanding)}</b></span>
       </div>
+      <div className={styles.baDetails}>
+       <div className={styles.detailHeading}><div><h4>Rincian biaya dan pembayaran</h4><p>Komponen BA dan AP manual yang terhubung ke transaksi ini.</p></div><b>{money(total)}</b></div>
+       <div className={styles.tableWrap}><table><thead><tr><th>Sumber / Voucher</th><th>Kategori / Keterangan</th><th>Nilai</th><th>Dibayar</th><th>Sisa</th><th>Status</th></tr></thead><tbody>
+        {activeItems.map(item=>{const expense=expenseByItem.get(item.id);const amount=amountOf(item),paidAmount=paidOf(item),left=Math.max(0,amount-paidAmount),status=left<=0?"Sudah Dibayar":paidAmount>0?"Dibayar Sebagian":"Belum Dibayar";return <tr key={item.id}><td>{expense?.code??"Komponen BA"}</td><td>{item.master_name_snapshot}{item.recipient_name_snapshot?<small>{item.recipient_name_snapshot}</small>:null}</td><td>{money(amount)}</td><td>{money(paidAmount)}</td><td>{money(left)}</td><td><span className={left<=0?styles.paid:styles.outstanding}>{status}</span></td></tr>;})}
+        {linkedAp.map(doc=>{const amount=Number(doc.amount),paidAmount=apPaid(doc),left=Math.max(0,amount-paidAmount),status=left<=0?"Sudah Dibayar":paidAmount>0?"Dibayar Sebagian":"Belum Dibayar";return <tr key={doc.id}><td>{doc.code}</td><td>{doc.description||"AP Manual"}<small>{dateLabel(doc.expense_date)}</small></td><td>{money(amount)}</td><td>{money(paidAmount)}</td><td>{money(left)}</td><td><span className={left<=0?styles.paid:styles.outstanding}>{status}</span></td></tr>;})}
+        {!activeItems.length&&!linkedAp.length&&<tr><td colSpan={6}>Belum ada komponen biaya atau voucher AP yang terhubung ke BA ini.</td></tr>}
+       </tbody></table></div>
+      </div>
      </div>
     </article>;
    })}</div>}
   </section>
-  <section className={styles.panel}><h2>Closing Kasir per Project</h2><p className={styles.muted}>Closing lama saat ini hanya menghitung komponen biaya BA. Jika periode memiliki AP manual, closing ditahan sampai rumus closing AP disertakan agar nilai closing tidak kurang saji.</p>
-   {[...monthGroups.values()].sort((a,b)=>b.month.localeCompare(a.month)||a.project.code.localeCompare(b.project.code)).map(group=>{
-    const key=group.project.id+"|"+group.month,closing=closingByKey.get(key);
-    const activeItems=group.items.filter(item=>item.status!=="Dibatalkan"&&expenseByItem.get(item.id)?.status!=="Dibatalkan");
-    const allSettled=group.items.length>0&&group.items.every(item=>item.status==="Dibatalkan"||["Dibayar","Dibatalkan"].includes(expenseByItem.get(item.id)?.status??""));
-    const paidLegacy=activeItems.reduce((sum,item)=>{const expense=expenseByItem.get(item.id);return sum+(expense?.status==="Dibayar"?Number(expense.paid_amount??expense.amount):Math.min(Number(expense?.paid_amount??0),Number(expense?.amount??item.final_amount)));},0);
-    const outstandingLegacy=activeItems.reduce((sum,item)=>{const expense=expenseByItem.get(item.id),amount=Number(expense?.amount??item.final_amount);return sum+Math.max(0,amount-(expense?.status==="Dibayar"?Number(expense.paid_amount??expense.amount):Number(expense?.paid_amount??0)));},0);
-    const paidAp=group.apDocs.reduce((sum,doc)=>sum+Math.min(Number(doc.amount),apPaid(doc)),0);
-    const outstandingAp=group.apDocs.reduce((sum,doc)=>sum+Math.max(0,Number(doc.amount)-Math.min(Number(doc.amount),apPaid(doc))),0);
-    const paidTotal=paidLegacy+paidAp,outstanding=outstandingLegacy+outstandingAp,apBlocksClosing=group.apDocs.length>0;
-    return <article className={styles.closing} key={key}><div><span className={styles.code}>{group.project.code} · {monthLabel(group.month)}</span><h3>{group.project.name}</h3><p>{group.orders.length} BA · {group.items.length} komponen BA · {group.apDocs.length} AP manual · Paid {money(paidTotal)} · Outstanding {money(outstanding)}</p>
-     {closing?<span className={styles.closed}>CLOSED · {dateTime(closing.closed_at)} · {closing.voucher_count} voucher</span>:apBlocksClosing?<span className={styles.outstanding}>Closing menunggu integrasi AP manual</span>:<span className={outstanding===0&&allSettled?styles.paid:styles.outstanding}>{allSettled?"Siap Closing":"Belum dapat Closing"}</span>}
-    </div>{!closing&&canClose&&!apBlocksClosing&&<button className={styles.closeButton} disabled={!allSettled||busy===key} onClick={()=>close(group.project.id,group.month)}>{busy===key?"Memproses...":"Closing Project"}</button>}{closing&&<b>{money(Number(closing.total_paid_amount))}</b>}</article>;
-   })}
-   {!monthGroups.size&&<div className={styles.empty}>Tidak ada data biaya BA atau AP untuk dibuat closing.</div>}
-  </section>
-  {!viewerIsCashier&&<p className={styles.muted}>Mode Finance / Management: laporan dan riwayat closing dapat dilihat, tetapi closing hanya dilakukan oleh Kasir Project.</p>}
  </main>;
 }
