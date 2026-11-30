@@ -54,6 +54,11 @@ const money = (value: number) =>
     maximumFractionDigits: 0,
   }).format(value);
 
+const formatThousands = (value: string) => {
+  const digits = value.replace(/\D/g, "");
+  return digits ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(digits)) : "";
+};
+
 const number = (value: number | string | null | undefined) => Number(value ?? 0);
 
 const dateKey = (value: string) =>
@@ -86,7 +91,7 @@ function exportExcel(title: string, rows: Array<Array<string | number>>) {
       const cells = row
         .map((value) => {
           const isNumber = typeof value === "number" && Number.isFinite(value);
-          return `<Cell><Data ss:Type="${isNumber ? "Number" : "String"}">${escapeXml(value)}</Data></Cell>`;
+          return `<Cell${isNumber ? ' ss:StyleID="Thousands"' : ""}><Data ss:Type="${isNumber ? "Number" : "String"}">${escapeXml(value)}</Data></Cell>`;
         })
         .join("");
       return `<Row>${cells}</Row>`;
@@ -99,6 +104,7 @@ function exportExcel(title: string, rows: Array<Array<string | number>>) {
  xmlns:o="urn:schemas-microsoft-com:office:office"
  xmlns:x="urn:schemas-microsoft-com:office:excel"
  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Styles><Style ss:ID="Thousands"><NumberFormat ss:Format="#,##0"/></Style></Styles>
  <Worksheet ss:Name="Rekening Koran"><Table>${xmlRows}</Table></Worksheet>
 </Workbook>`;
 
@@ -135,6 +141,7 @@ export default function CashFlowReport({
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [activeStatement, setActiveStatement] = useState<string | null>(null);
+  const [openingAmount, setOpeningAmount] = useState("");
 
   const opening = financeRows.find((row) => row.entry_type === "opening_balance") ?? null;
   const financeCurrent = opening
@@ -256,7 +263,7 @@ export default function CashFlowReport({
           {canSetOpening ? (
             <form action={setFinanceOpeningBalance} className={styles.openingForm}>
               <label>Tanggal saldo awal<input name="openingDate" type="date" required /></label>
-              <label>Saldo awal (Rp)<input name="amount" type="number" min="0" step="1" placeholder="Contoh: 500000000" required /></label>
+              <label>Saldo awal (Rp)<input name="amount" type="text" inputMode="numeric" autoComplete="off" value={openingAmount} onChange={(event) => setOpeningAmount(formatThousands(event.target.value))} placeholder="Contoh: 500.000.000" required /></label>
               <label>Catatan (opsional)<input name="notes" type="text" maxLength={500} placeholder="Saldo pembukaan kas dan bank Finance" /></label>
               <button type="submit">Simpan Saldo Awal</button>
             </form>
