@@ -1,5 +1,6 @@
 import { requireActiveUser } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import ManagementDashboard from "./management-dashboard";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -20,6 +21,8 @@ export default async function DashboardPage() {
   const { data: company, error: companyError } = await admin.from("tenants").select("name,logo_url").eq("id", access.tenantId).maybeSingle();
   if (companyError || !company) throw new Error("Profil perusahaan gagal dimuat.");
   const companyName = company.name;
+  const isManagementDashboard = access.tenantRole === "superadmin" || access.activeRole === "Management" || access.roles.includes("Management");
+  if (isManagementDashboard) return <ManagementDashboard companyName={companyName} />;
 
   const now = new Date();
   const parts = new Intl.DateTimeFormat("en-CA", {
