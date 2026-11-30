@@ -7,7 +7,7 @@ alter table public.audit_logs add constraint audit_logs_action_check check (acti
 'expense.submitted','expense.paid','expense.cancelled','expense_document.uploaded','expense_document.deleted',
 'expense.payment_evidence_uploaded','project.created','project.updated','fund_request.created','fund_request.executed',
 'fund_request.corrected','fund_request_document.uploaded','purchase_request.created','purchase_receipt.created',
-'purchase_receipt.updated','purchase_receipt.accepted','purchase_receipt.rejected','purchase_receipt.cancelled',
+'purchase_receipt.updated','purchase_receipt.accepted','purchase_receipt.rejected','purchase_receipt.cancelled','purchase_receipt.inspected',
 'purchase_payment.requested','purchase_payment.paid','purchase_payment.cancelled','purchase_receipt_document.uploaded',
 'purchase_payment_document.uploaded','lot.created','lot.marked_problematic','lot.restored_normal','lot.cancelled',
 'lot.returned','lot.quarantined','customer.created','customer.updated','sales_draft.created','sales.dispatched',
