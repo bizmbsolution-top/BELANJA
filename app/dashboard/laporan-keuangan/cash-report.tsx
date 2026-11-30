@@ -140,7 +140,7 @@ export default function CashFlowReport({
 }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [activeStatement, setActiveStatement] = useState<string | null>(null);
+  const [activeStatement, setActiveStatement] = useState<string | null>(openingSaved || openingError ? "finance" : null);
   const [openingAmount, setOpeningAmount] = useState("");
 
   const opening = financeRows.find((row) => row.entry_type === "opening_balance") ?? null;
@@ -160,7 +160,7 @@ export default function CashFlowReport({
   const consolidated = financeCurrent === null ? null : financeCurrent + totalProjectCash;
 
   const statement = useMemo(() => {
-    if (!activeStatement) return null;
+    if (!activeStatement || activeStatement === "projects") return null;
     const isFinance = activeStatement === "finance";
     const sourceRows: StatementRow[] = isFinance
       ? financeRows.map((row) => {
