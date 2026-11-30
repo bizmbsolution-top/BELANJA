@@ -23,24 +23,24 @@ export default async function SalesReportPage(){
  const rows=(orders??[]).map(o=>{
   const history=receiptMap.get(o.id)??[];
   const received=history.reduce((sum,r)=>sum+Number(r.amount??0),0);
-  const initial=Number(o.initial_ar_amount??0);
-  const outstanding=Math.max(0,Math.round((initial-received)*100)/100);
+  const initial=o.initial_ar_amount===null?null:Number(o.initial_ar_amount);
+  const outstanding=initial===null?null:Math.max(0,Math.round((initial-received)*100)/100);
   const due=o.due_date as string|null;
-  const status=outstanding<=0?"Lunas":!due?"Perlu Pemeriksaan":today<due?"Belum Jatuh Tempo":today===due?"Jatuh Tempo":"Terlambat";
-  const overdueDays=outstanding>0&&due&&today>due?Math.floor((Date.parse(today+"T00:00:00")-Date.parse(due+"T00:00:00"))/86400000):0;
+  const status=initial===null?"Data Lama · Perlu Rekonsiliasi":outstanding===0?"Lunas":!due?"Perlu Pemeriksaan":today<due?"Belum Jatuh Tempo":today===due?"Jatuh Tempo":"Terlambat";
+  const overdueDays=outstanding!==null&&outstanding>0&&due&&today>due?Math.floor((Date.parse(today+"T00:00:00")-Date.parse(due+"T00:00:00"))/86400000):0;
   return {...o,history,received,initial,outstanding,due,status,overdueDays};
  });
  const sum=(fn:(r:typeof rows[number])=>number)=>rows.reduce((s,r)=>s+fn(r),0);
- const outstanding=sum(r=>r.outstanding);
- const notDue=sum(r=>r.status==="Belum Jatuh Tempo"?r.outstanding:0);
- const dueToday=sum(r=>r.status==="Jatuh Tempo"?r.outstanding:0);
- const overdue=sum(r=>r.status==="Terlambat"?r.outstanding:0);
+ const outstanding=sum(r=>r.outstanding??0);
+ const notDue=sum(r=>r.status==="Belum Jatuh Tempo"?(r.outstanding??0):0);
+ const dueToday=sum(r=>r.status==="Jatuh Tempo"?(r.outstanding??0):0);
+ const overdue=sum(r=>r.status==="Terlambat"?(r.outstanding??0):0);
  const aging=[
   {label:"Belum jatuh tempo",value:notDue},
-  {label:"1–30 hari",value:sum(r=>r.overdueDays>=1&&r.overdueDays<=30?r.outstanding:0)},
-  {label:"31–60 hari",value:sum(r=>r.overdueDays>=31&&r.overdueDays<=60?r.outstanding:0)},
-  {label:"61–90 hari",value:sum(r=>r.overdueDays>=61&&r.overdueDays<=90?r.outstanding:0)},
-  {label:"Lebih dari 90 hari",value:sum(r=>r.overdueDays>90?r.outstanding:0)}
+  {label:"1–30 hari",value:sum(r=>r.overdueDays>=1&&r.overdueDays<=30?(r.outstanding??0):0)},
+  {label:"31–60 hari",value:sum(r=>r.overdueDays>=31&&r.overdueDays<=60?(r.outstanding??0):0)},
+  {label:"61–90 hari",value:sum(r=>r.overdueDays>=61&&r.overdueDays<=90?(r.outstanding??0):0)},
+  {label:"Lebih dari 90 hari",value:sum(r=>r.overdueDays>90?(r.outstanding??0):0)}
  ];
  return <main className={styles.page}>
   <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN FINANCE</p><h1>Laporan Piutang (AR)</h1><p>Piutang pembeli berdasarkan BA final, jatuh tempo, dan seluruh penerimaan parsial.</p></div><span className={styles.period}>{rows.length} BA terbaru · Maks. 500 BA</span></header>
@@ -50,7 +50,7 @@ export default async function SalesReportPage(){
    <article><span>Jatuh Tempo Hari Ini</span><b>{money(dueToday)}</b><small>Belum lunas, jatuh tempo hari ini</small></article>
    <article className={styles.loss}><span>Terlambat</span><b>{money(overdue)}</b><small>Sudah melewati tanggal jatuh tempo</small></article>
   </section>
-  <section className={styles.note}><b>Dasar perhitungan AR</b><p>Nilai awal piutang = nilai bruto BA − PPh wajib. Jatuh tempo = tanggal BA + TOP (hari). Pembayaran mengurangi piutang sesuai nominal penerimaan yang tercatat. SCF dan biaya perusahaan lainnya tidak mengurangi piutang pembeli.</p></section>
+  <section className={styles.note}><b>Dasar perhitungan AR</b><p>BA sebelum penerapan AR baru ditandai sebagai data lama yang perlu rekonsiliasi dan tidak otomatis dianggap lunas. Nilai awal piutang = nilai bruto BA − PPh wajib. Jatuh tempo = tanggal BA + TOP (hari). Pembayaran mengurangi piutang sesuai nominal penerimaan yang tercatat. SCF dan biaya perusahaan lainnya tidak mengurangi piutang pembeli.</p></section>
   <section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>AR Aging</h2><p>Pengelompokan sisa piutang berdasarkan umur keterlambatan dari tanggal jatuh tempo</p></div></div>
    <div className={styles.agingGrid}>{aging.map(a=><article key={a.label}><span>{a.label}</span><b>{money(a.value)}</b></article>)}</div>
   </section>
@@ -61,7 +61,7 @@ export default async function SalesReportPage(){
      <td><b>{r.ba_number??r.code}</b><small>{customerMap.get(r.customer_id)??"Pembeli"}</small></td>
      <td>{projectMap.get(r.project_id)??"—"}</td><td>{date(r.ba_date)}</td><td>{r.payment_terms_days??"—"} hari</td><td>{date(r.due)}</td>
      <td>{money(Number(r.final_amount??0))}</td><td>{money(Number(r.pph_amount??0))}<small>{Number(r.pph_rate??0)}%</small></td>
-     <td>{money(r.initial)}</td><td>{money(r.received)}</td><td><b>{money(r.outstanding)}</b></td>
+     <td>{money(r.initial)}</td><td>{money(r.received)}</td><td><b>{r.outstanding===null?"—":money(r.outstanding)}</b></td>
      <td><span className={styles.status}>{r.status}</span></td>
      <td>{r.history.length===0?"Belum ada penerimaan":r.history.map((h)=><small key={h.id}>{date(h.received_at.slice(0,10))} · {money(Number(h.amount))} · {h.payment_method}{h.payment_reference?" · "+h.payment_reference:""}</small>)}</td>
     </tr>)}</tbody>
