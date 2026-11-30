@@ -31,7 +31,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
   const router=useRouter();
   const searchParams=useSearchParams();
   const requestedStatus=searchParams.get("status");
-  const initialStatus: Expense["status"]|"=" = requestedStatus==="Menunggu Pembayaran" ? "Menunggu Pembayaran" : "";
+  const initialStatus: Expense["status"]|"" = requestedStatus==="Menunggu Pembayaran" ? "Menunggu Pembayaran" : "";
   const [showForm,setShowForm]=useState(false),[saving,setSaving]=useState(false);
   const [message,setMessage]=useState(""),[error,setError]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("Semua"),[selectedStatus,setSelectedStatus]=useState<Expense["status"]|"">(initialStatus),[selectedDetailId,setSelectedDetailId]=useState("");
   const [editId,setEditId]=useState(""),[dateValue,setDateValue]=useState(new Date().toLocaleDateString("en-CA"));
