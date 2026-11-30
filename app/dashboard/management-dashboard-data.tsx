@@ -1,0 +1,144 @@
+import type { AccessContext } from "@/lib/auth/authorization";
+import { createAdminClient } from "@/lib/supabase/admin";
+import ManagementDashboard, { type ManagementMetric, type GradeMargin } from "./management-dashboard";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+type Search = { period?: string; project?: string };
+const ZERO_ID = "00000000-0000-0000-0000-000000000000";
+const n = (v: unknown) => Number(v ?? 0);
+const money = (v: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
+const kg = (v: number) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(v) + " kg";
+
+function periodRange(period: string) {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const year = Number(parts.find(x => x.type === "year")?.value ?? now.getFullYear());
+  const month = Number(parts.find(x => x.type === "month")?.value ?? now.getMonth() + 1);
+  const day = Number(parts.find(x => x.type === "day")?.value ?? now.getDate());
+  if (period === "quarterly") {
+    const firstMonth = Math.floor((month - 1) / 3) * 3 + 1;
+    return { from: `${year}-${String(firstMonth).padStart(2,"0")}-01`, to: `${year}-${String(firstMonth+2).padStart(2,"0")}-${new Date(year,firstMonth+2,0).getDate()}`, label: `Kuartal ${Math.floor((month-1)/3)+1} · ${year}` };
+  }
+  if (period === "yearly") return { from: `${year}-01-01`, to: `${year}-12-31`, label: String(year) };
+  return { from: `${year}-${String(month).padStart(2,"0")}-01`, to: `${year}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`, label: new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(now) };
+}
+
+export async function ManagementDashboardData({ access, searchParams, companyName }: { access: AccessContext; searchParams: Promise<Search>; companyName: string }) {
+  if (!access.tenantId) throw new Error("Tenant pengguna tidak ditemukan.");
+  const isManagement = access.tenantRole === "superadmin" || access.roles.includes("Management");
+  if (!isManagement) {
+    // The existing operational dashboard remains unchanged for non-Management roles.
+    const { redirect } = await import("next/navigation");
+    redirect("/dashboard/operasional");
+  }
+
+  const params = await searchParams;
+  const period = ["monthly","quarterly","yearly"].includes(params.period ?? "") ? params.period! : "monthly";
+  const range = periodRange(period);
+  const admin = createAdminClient();
+  const broad = access.tenantRole === "superadmin";
+  const [{data:allProjects,error:projectsError},{data:projectScope,error:projectScopeError},{data:warehouseScope,error:warehouseScopeError}] = await Promise.all([
+    admin.from("projects").select("id,code,name,is_active").eq("tenant_id",access.tenantId).order("name"),
+    broad ? Promise.resolve({data:null,error:null}) : admin.from("tenant_user_work_scopes").select("scope_mode,resource_ids").eq("tenant_id",access.tenantId).eq("user_id",access.userId).eq("dimension","project").maybeSingle(),
+    broad ? Promise.resolve({data:null,error:null}) : admin.from("tenant_user_work_scopes").select("scope_mode,resource_ids").eq("tenant_id",access.tenantId).eq("user_id",access.userId).eq("dimension","warehouse").maybeSingle(),
+  ]);
+  if(projectsError||projectScopeError||warehouseScopeError) throw new Error("Scope dashboard tidak dapat diverifikasi.");
+
+  const scopedProjects = broad ? (allProjects??[]) : projectScope?.scope_mode==="all" ? (allProjects??[]) : projectScope?.scope_mode==="selected" ? (allProjects??[]).filter(p=>(projectScope.resource_ids??[]).includes(p.id)) : [];
+  if(!broad && !projectScope) throw new Error("Scope Project belum diatur. Hubungi Superadmin.");
+  const selectedProject = params.project && scopedProjects.some(p=>p.id===params.project) ? params.project : "all";
+  const visibleProjects = selectedProject==="all" ? scopedProjects : scopedProjects.filter(p=>p.id===selectedProject);
+  const projectIds = visibleProjects.map(p=>p.id);
+  const projectFilterIds = projectIds.length ? projectIds : [ZERO_ID];
+  const projectLabel = selectedProject==="all" ? "Semua Project yang diizinkan" : (visibleProjects[0]?.code+" · "+visibleProjects[0]?.name);
+  const warehouseIds = broad ? null : warehouseScope?.scope_mode==="all" ? null : warehouseScope?.scope_mode==="selected" ? (warehouseScope.resource_ids??[]) : [];
+  if(!broad && !warehouseScope) throw new Error("Scope Warehouse belum diatur. Hubungi Superadmin.");
+  const warehouseFilterIds = warehouseIds===null ? null : warehouseIds.length ? warehouseIds : [ZERO_ID];
+
+  const [
+    {data:financeRows,error:financeError},{data:cashRows,error:cashError},
+    {data:lots,error:lotsError},{data:movements,error:movementsError},
+    {data:orders,error:ordersError},{data:receipts,error:receiptsError},
+    {data:expenseItems,error:itemsError},{data:baVouchers,error:baVoucherError},
+    {data:apDocs,error:apError},{data:ordinaryExpenses,error:ordinaryError},
+    {data:purchaseRequests,error:purchaseRequestError},{data:purchaseReceipts,error:purchaseReceiptError},
+    {data:purchasePayments,error:purchasePaymentError}
+  ] = await Promise.all([
+    admin.from("finance_cash_ledger").select("entry_type,amount,transaction_at").eq("tenant_id",access.tenantId).order("transaction_at"),
+    admin.from("project_cash_ledger").select("project_id,entry_type,amount,created_at").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds),
+    admin.from("inventory_lots").select("id,project_id,warehouse_id,initial_weight_kg,grade_value,grade_unit,purchase_price_per_kg,is_cancelled,is_returned,is_problematic").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds).limit(5000),
+    admin.from("inventory_movements").select("lot_id,project_id,warehouse_id,movement_type,weight_kg,created_at").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds).limit(10000),
+    admin.from("sales_orders").select("id,code,project_id,ba_date,final_grade_value,final_grade_unit,final_amount,initial_ar_amount,status").eq("tenant_id",access.tenantId).eq("status","Selesai").not("ba_date","is",null).gte("ba_date",range.from).lte("ba_date",range.to).in("project_id",projectFilterIds).order("ba_date",{ascending:false}).limit(1500),
+    admin.from("sales_order_receipts").select("sales_order_id,amount").eq("tenant_id",access.tenantId).limit(10000),
+    admin.from("sales_order_expense_items").select("id,sales_order_id,expense_type,final_amount,status").eq("tenant_id",access.tenantId).limit(10000),
+    admin.from("expenses").select("sales_order_expense_item_id,amount,status,paid_amount").eq("tenant_id",access.tenantId).eq("ap_version",1).not("sales_order_expense_item_id","is",null).limit(10000),
+    admin.from("expenses").select("id,sales_order_id,project_id,expense_date,amount,status,paid_amount,ap_version").eq("tenant_id",access.tenantId).eq("ap_version",2).gte("expense_date",range.from).lte("expense_date",range.to).in("project_id",projectFilterIds).limit(10000),
+    admin.from("expenses").select("id,project_id,expense_date,amount,status,ap_version,sales_order_id,sales_order_expense_item_id").eq("tenant_id",access.tenantId).gte("expense_date",range.from).lte("expense_date",range.to).in("project_id",projectFilterIds).limit(10000),
+    admin.from("purchase_requests").select("id,project_id,supplier_id").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds),
+    admin.from("purchase_receipts").select("id,purchase_request_id,status").eq("tenant_id",access.tenantId),
+    admin.from("purchase_payment_requests").select("receipt_id,amount,paid_amount,status").eq("tenant_id",access.tenantId).limit(10000),
+  ]);
+  if([financeError,cashError,lotsError,movementsError,ordersError,receiptsError,itemsError,baVoucherError,apError,ordinaryError,purchaseRequestError,purchaseReceiptError,purchasePaymentError].some(Boolean)) throw new Error("Sebagian data dashboard gagal dimuat. Tidak ada angka parsial yang akan ditampilkan.");
+
+  const visibleLots=(lots??[]).filter(l=>warehouseFilterIds===null||warehouseFilterIds.includes(l.warehouse_id));
+  const visibleLotIds=new Set(visibleLots.map(l=>l.id));
+  const stockMoves=(movements??[]).filter(m=>m.lot_id&&visibleLotIds.has(m.lot_id));
+  const lotBalances=new Map<string,number>();
+  for(const m of stockMoves){const sign=["issue","transfer_out","sale_dispatch","purchase_return"].includes(m.movement_type)?-1:1;lotBalances.set(m.lot_id,(lotBalances.get(m.lot_id)??0)+sign*n(m.weight_kg));}
+  let stockKg=0,stockValue=0;
+  for(const lot of visibleLots){if(lot.is_cancelled||lot.is_returned)continue;const balance=Math.max(0,lotBalances.get(lot.id)??0);if(balance<=0.0001)continue;stockKg+=balance;stockValue+=balance*n(lot.purchase_price_per_kg);}
+
+  const financeOpening=(financeRows??[]).find(r=>r.entry_type==="opening_balance");
+  const financeBalance=financeOpening?(financeRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-n(r.amount):n(r.amount)),0):null;
+  const projectCash=(cashRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-Math.abs(n(r.amount)):Math.abs(n(r.amount))),0);
+  const financeTotal=financeBalance===null?null:financeBalance+projectCash;
+
+  const orderIds=new Set((orders??[]).map(o=>o.id));
+  const itemById=new Map((expenseItems??[]).map(i=>[i.id,i]));
+  const voucherByItem=new Map((baVouchers??[]).map(v=>[v.sales_order_expense_item_id,v]));
+  const linkedAp=(apDocs??[]).filter(d=>d.sales_order_id&&orderIds.has(d.sales_order_id)&&d.status!=="Dibatalkan");
+  const gradeMap=new Map<string,{grade:number;unit:string;revenue:number;cost:number;count:number}>();
+  let revenue=0,baCost=0;
+  for(const order of orders??[]){
+    const sale=n(order.final_amount);revenue+=sale;
+    let orderCost=0;
+    for(const item of expenseItems??[]){
+      if(item.sales_order_id!==order.id||item.expense_type!=="company_payable"||item.status==="Dibatalkan")continue;
+      const voucher=voucherByItem.get(item.id);if(voucher?.status==="Dibatalkan")continue;
+      orderCost+=n(voucher?.amount??item.final_amount);
+    }
+    for(const doc of linkedAp){if(doc.sales_order_id===order.id)orderCost+=n(doc.amount);}
+    baCost+=orderCost;
+    const grade=n(order.final_grade_value),unit=order.final_grade_unit||"%",key=grade+"|"+unit;
+    const g=gradeMap.get(key)??{grade,unit,revenue:0,cost:0,count:0};g.revenue+=sale;g.cost+=orderCost;g.count++;gradeMap.set(key,g);
+  }
+  const margin=revenue-baCost;
+  const marginPct=revenue>0?margin/revenue*100:0;
+  const grades:GradeMargin[]=[...gradeMap.values()].map(g=>({grade:g.grade,unit:g.unit,margin:g.revenue-g.cost,marginPct:g.revenue>0?(g.revenue-g.cost)/g.revenue*100:0,revenue:g.revenue,count:g.count})).sort((a,b)=>a.grade-b.grade);
+
+  const receiptsByOrder=new Map<string,number>();
+  for(const r of receipts??[]){receiptsByOrder.set(r.sales_order_id,(receiptsByOrder.get(r.sales_order_id)??0)+n(r.amount));}
+  const salesOutstanding=(orders??[]).reduce((s,o)=>s+Math.max(0,n(o.initial_ar_amount)- (receiptsByOrder.get(o.id)??0)),0);
+
+  const apGeneral=(apDocs??[]).filter(d=>!d.sales_order_id&&d.status!=="Dibatalkan").reduce((s,d)=>s+Math.max(0,n(d.amount)-n(d.paid_amount)),0);
+  const baExpenseOutstanding=baCost;
+  const ordinaryGeneral=(ordinaryExpenses??[]).filter(e=>e.ap_version!==2&&!e.sales_order_id&&!e.sales_order_expense_item_id&&e.status!=="Dibatalkan").reduce((s,e)=>s+n(e.amount),0);
+  const expenseTotal=baCost+apGeneral+ordinaryGeneral;
+
+  const requestProject=new Map((purchaseRequests??[]).map(p=>[p.id,p.project_id]));
+  const receiptProject=new Map((purchaseReceipts??[]).map(r=>[r.id,requestProject.get(r.purchase_request_id)??""]));
+  const supplierDebt=(purchasePayments??[]).filter(p=>receiptProject.has(p.receipt_id)&&p.status!=="Dibatalkan").reduce((s,p)=>s+Math.max(0,n(p.amount)-n(p.paid_amount)),0);
+  const totalReceivable=salesOutstanding;
+
+  const metrics:ManagementMetric[]=[
+    {title:"Finance",value:financeTotal===null?"Saldo awal belum ditetapkan":money(financeTotal),subtitle:"Finance + Kas Project terpilih",detail:"Posisi saldo berdasarkan ledger Finance dan Kas Project. Saldo awal Finance wajib ditetapkan sebelum total konsolidasi dinyatakan final.",href:"/dashboard/laporan-keuangan",tone:"blue",secondary:financeBalance===null?"":`Saldo Kas Project: ${money(projectCash)}`},
+    {title:"Stok",value:`${kg(stockKg)}`,subtitle:`Nilai persediaan ${money(stockValue)}`,detail:"Stok tersedia dihitung dari saldo pergerakan lot yang masih aktif dan berada dalam Scope Project/Warehouse.",href:"/dashboard/persediaan",tone:"green",secondary:`${visibleLots.length} lot terbaca`},
+    {title:"Margin",value:money(margin),subtitle:`${marginPct.toFixed(2)}% · tertimbang`,detail:"Margin laporan = nilai penjualan BA selesai dikurangi biaya BA perusahaan dan AP yang tertaut ke BA. Biaya umum tidak dimasukkan di sini.",href:"/dashboard/laporan-biaya-penjualan",tone:"purple",secondary:`${money(revenue)} penjualan · ${money(baCost)} biaya BA`},
+    {title:"Penjualan",value:money(salesOutstanding),subtitle:"Outstanding piutang penjualan",detail:"Sisa piutang BA selesai berdasarkan snapshot initial_ar_amount dikurangi penerimaan yang tercatat pada sales_order_receipts.",href:"/dashboard/laporan-penjualan",tone:"cyan",secondary:"Termasuk di widget Piutang; jangan dijumlahkan dua kali."},
+    {title:"Pengeluaran",value:money(expenseTotal),subtitle:"Biaya BA + pengeluaran umum",detail:"Biaya BA ditambah AP manual umum dan pengeluaran langsung non-BA. Biaya BA dan AP tertaut tidak dijumlahkan ulang.",href:"/dashboard/laporan-biaya-penjualan",tone:"orange",secondary:`BA: ${money(baCost)} · Umum: ${money(apGeneral+ordinaryGeneral)}`},
+    {title:"Hutang Piutang",value:money(supplierDebt+totalReceivable),subtitle:`Hutang ${money(supplierDebt)} · Piutang ${money(totalReceivable)}`,detail:"Hutang dihitung dari sisa purchase payment request supplier. Piutang dihitung dari BA yang memiliki snapshot AR. Penjualan Outstanding merupakan bagian dari Piutang.",href:"/dashboard/laporan-penjualan",tone:"rose",secondary:"Hutang supplier + piutang pelanggan"},
+  ];
+  return <ManagementDashboard companyName={companyName} metrics={metrics} grades={grades} period={period} periodLabel={range.label} selectedProject={selectedProject} projectLabel={projectLabel} projects={scopedProjects.map(p=>({id:p.id,code:p.code,name:p.name}))}/>;
+}
