@@ -80,7 +80,26 @@ begin
   if v_order.initial_ar_amount is null or v_order.due_date is null then
     raise exception 'AR has not been initialized for this BA';
   end if;
-  if p_amount is null or p_amount <= 0 then raise exception 'Receipt amount must be greater than zero'; end if;
+  if not exists (
+    select 1 from public.tenant_memberships m
+    where m.tenant_id=v_order.tenant_id and m.user_id=p_actor_user_id and m.is_active=true
+      and (
+        m.tenant_role='superadmin'
+        or (
+          exists (
+            select 1 from public.tenant_user_access_profiles ap
+            where ap.tenant_id=v_order.tenant_id and ap.user_id=p_actor_user_id
+              and ap.is_active=true and ap.roles @> array['Finance']::text[]
+          )
+          and exists (
+            select 1 from public.tenant_user_permission_overrides po
+            where po.tenant_id=v_order.tenant_id and po.user_id=p_actor_user_id
+              and po.permission_key='payment.post' and po.effect='allow'
+          )
+        )
+      )
+  ) then raise exception 'Active Finance membership and payment.post permission are required'; end if;
+  if p_amount is null or p_amount <= 0 or p_amount<>round(p_amount,2) then raise exception 'Receipt amount must be positive and have at most two decimals'; end if;
   if p_received_at is null then raise exception 'Receipt date is required'; end if;
   if p_payment_method not in ('Transfer','Tunai') then raise exception 'Invalid payment method'; end if;
 
@@ -145,6 +164,25 @@ declare
 begin
   select * into v_order from public.sales_orders where id=p_sales_order_id for update;
   if not found then raise exception 'Sales order not found'; end if;
+  if not exists (
+    select 1 from public.tenant_memberships m
+    where m.tenant_id=v_order.tenant_id and m.user_id=p_actor_user_id and m.is_active=true
+      and (
+        m.tenant_role='superadmin'
+        or (
+          exists (
+            select 1 from public.tenant_user_access_profiles ap
+            where ap.tenant_id=v_order.tenant_id and ap.user_id=p_actor_user_id
+              and ap.is_active=true and ap.roles @> array['Sales']::text[]
+          )
+          and exists (
+            select 1 from public.tenant_user_permission_overrides po
+            where po.tenant_id=v_order.tenant_id and po.user_id=p_actor_user_id
+              and po.permission_key='transaction.post_recognition' and po.effect='allow'
+          )
+        )
+      )
+  ) then raise exception 'Active Sales membership and transaction.post_recognition permission are required'; end if;
   if v_order.status<>'Dikirim' then raise exception 'Only dispatched sales can be finalized'; end if;
   if p_received_weight_kg is null or p_received_weight_kg<=0 or p_received_weight_kg>v_order.dispatched_weight_kg then raise exception 'Invalid buyer received weight'; end if;
   if p_final_grade_value is null or p_final_grade_value<0 or length(btrim(coalesce(p_final_grade_unit,''))) not between 1 and 20 then raise exception 'Invalid final grade'; end if;
@@ -211,5 +249,6 @@ $function$;
 revoke all on function public.finalize_sales_order_with_audit(uuid,uuid,numeric,numeric,text,numeric,text,date,text,integer) from public,anon,authenticated;
 grant execute on function public.finalize_sales_order_with_audit(uuid,uuid,numeric,numeric,text,numeric,text,date,text,integer) to service_role;
 
-revoke all on function public.finalize_sales_order_with_audit(uuid,uuid,numeric,numeric,text,numeric,text,date,text) from public,anon,authenticated;
+-- The legacy overload must not remain callable by service_role: it finalizes a BA without mandatory PPh/TOP snapshots.
+revoke all on function public.finalize_sales_order_with_audit(uuid,uuid,numeric,numeric,text,numeric,text,date,text) from public,anon,authenticated,service_role;
 commit;
