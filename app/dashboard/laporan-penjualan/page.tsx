@@ -4,7 +4,7 @@ import styles from "./report.module.css";
 export const dynamic="force-dynamic";
 export const revalidate=0;
 const money=(v:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(v);
-const date=(v:string|null)=>v?new Date(v+"T00:00:00").toLocaleDateString("id-ID"):"—";
+const date=(v:string|null)=>v?new Date(v+"T00:00:00Z").toLocaleDateString("id-ID",{timeZone:"UTC"}):"—";
 type Receipt={id:string;sales_order_id:string;amount:number;received_at:string;payment_method:string;payment_reference:string|null;notes:string|null};
 export default async function SalesReportPage(){
  const actor=await requireAnyRole(["Finance","Management"]);const db=createAdminClient();
@@ -14,7 +14,18 @@ export default async function SalesReportPage(){
   db.from("customers").select("id,name").eq("tenant_id",actor.tenantId),
   db.from("projects").select("id,code,name").eq("tenant_id",actor.tenantId)
  ]);
- if(error||receiptError)throw new Error("Laporan piutang gagal dimuat. Pastikan migrasi AR sudah diterapkan.");
+ if(error||receiptError){
+  const missingSchema=[error?.message,receiptError?.message].filter(Boolean).join(" · ");
+  return <main className={styles.page}>
+   <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN FINANCE</p><h1>Laporan Piutang (AR)</h1><p>Piutang pembeli berdasarkan BA final, jatuh tempo, dan penerimaan bertahap.</p></div></header>
+   <section className={styles.note}>
+    <b>Modul AR belum siap di database</b>
+    <p>Halaman ini sudah menyiapkan tampilan laporan AR, tetapi struktur database untuk TOP, PPh wajib, jatuh tempo, dan penerimaan parsial belum tersedia. Tidak ada angka piutang yang akan ditebak atau dihitung dari settlement lama.</p>
+    <p>Setelah migrasi AR disiapkan, ditinjau, dan diterapkan dengan persetujuan terpisah, laporan ini akan menampilkan Outstanding, Belum Jatuh Tempo, Jatuh Tempo Hari Ini, Terlambat, Aging, dan riwayat penerimaan per BA.</p>
+    <small>{missingSchema.includes("does not exist")||missingSchema.includes("column")?"Status: struktur AR belum tersedia.":"Status: data AR belum dapat dibaca; perlu pemeriksaan konfigurasi database."}</small>
+   </section>
+  </main>;
+ }
  const customerMap=new Map((customers??[]).map(x=>[x.id,x.name]));
  const projectMap=new Map((projects??[]).map(x=>[x.id,x.code+" · "+x.name]));
  const receiptMap=new Map<string,Receipt[]>();
@@ -27,7 +38,7 @@ export default async function SalesReportPage(){
   const outstanding=initial===null?null:Math.max(0,Math.round((initial-received)*100)/100);
   const due=o.due_date as string|null;
   const status=initial===null?"Data Lama · Perlu Rekonsiliasi":outstanding===0?"Lunas":!due?"Perlu Pemeriksaan":today<due?"Belum Jatuh Tempo":today===due?"Jatuh Tempo":"Terlambat";
-  const overdueDays=outstanding!==null&&outstanding>0&&due&&today>due?Math.floor((Date.parse(today+"T00:00:00")-Date.parse(due+"T00:00:00"))/86400000):0;
+  const overdueDays=outstanding!==null&&outstanding>0&&due&&today>due?Math.floor((Date.parse(today+"T00:00:00Z")-Date.parse(due+"T00:00:00Z"))/86400000):0;
   return {...o,history,received,initial,outstanding,due,status,overdueDays};
  });
  const sum=(fn:(r:typeof rows[number])=>number)=>rows.reduce((s,r)=>s+fn(r),0);
