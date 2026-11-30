@@ -60,7 +60,9 @@ create or replace function public.record_sales_order_receipt(
   p_received_at timestamptz,
   p_payment_method text,
   p_payment_reference text,
-  p_notes text
+  p_notes text,
+  p_evidence_storage_path text,
+  p_evidence_file_name text
 ) returns uuid
 language plpgsql
 security definer
@@ -103,6 +105,11 @@ begin
   if p_amount is null or p_amount <= 0 or p_amount<>round(p_amount,2) then raise exception 'Receipt amount must be positive and have at most two decimals'; end if;
   if p_received_at is null then raise exception 'Receipt date is required'; end if;
   if p_payment_method not in ('Transfer','Tunai') then raise exception 'Invalid payment method'; end if;
+  if p_evidence_storage_path is null
+     or p_evidence_storage_path not like v_order.tenant_id::text||'/'||v_order.id::text||'/%'
+     or p_evidence_file_name is null or length(p_evidence_file_name)>255 then
+    raise exception 'Valid receipt evidence is required';
+  end if;
 
   select coalesce(sum(amount),0) into v_received
   from public.sales_order_receipts
@@ -112,10 +119,11 @@ begin
 
   insert into public.sales_order_receipts(
     tenant_id,sales_order_id,amount,received_at,payment_method,
-    payment_reference,notes,created_by
+    payment_reference,notes,evidence_storage_path,evidence_file_name,created_by
   ) values (
     v_order.tenant_id,v_order.id,round(p_amount,2),p_received_at,p_payment_method,
-    nullif(btrim(coalesce(p_payment_reference,'')),''),nullif(btrim(coalesce(p_notes,'')),''),p_actor_user_id
+    nullif(btrim(coalesce(p_payment_reference,'')),''),nullif(btrim(coalesce(p_notes,'')),''), 
+    p_evidence_storage_path,p_evidence_file_name,p_actor_user_id
   ) returning id into v_receipt_id;
 
   insert into public.finance_cash_ledger(
@@ -138,8 +146,8 @@ begin
 end;
 $function$;
 
-revoke all on function public.record_sales_order_receipt(uuid,uuid,numeric,timestamptz,text,text,text) from public, anon, authenticated;
-grant execute on function public.record_sales_order_receipt(uuid,uuid,numeric,timestamptz,text,text,text) to service_role;
+revoke all on function public.record_sales_order_receipt(uuid,uuid,numeric,timestamptz,text,text,text,text,text) from public, anon, authenticated;
+grant execute on function public.record_sales_order_receipt(uuid,uuid,numeric,timestamptz,text,text,text,text,text) to service_role;
 
 create or replace function public.finalize_sales_order_with_audit(
   p_sales_order_id uuid,
