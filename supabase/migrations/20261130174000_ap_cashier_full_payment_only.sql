@@ -85,7 +85,7 @@ begin
   from public.expenses
   where id = p_expense_id and tenant_id = p_tenant_id and ap_version = 2
   for update;
-  if not found or v_expense.status not in ('Menunggu Pembayaran', 'Partial') then
+  if not found or v_expense.status <> 'Menunggu Pembayaran' then
     raise exception 'AP is not awaiting payment';
   end if;
 
@@ -122,8 +122,9 @@ begin
   from public.expense_payments
   where tenant_id = p_tenant_id and expense_id = p_expense_id and status = 'Posted';
   v_outstanding := v_expense.amount - v_paid;
+  if v_paid > 0 then raise exception 'AP already has a payment; additional payment is not allowed'; end if;
   if v_outstanding <= 0 then raise exception 'AP has no outstanding balance'; end if;
-  if p_amount <> v_outstanding then raise exception 'Payment amount must equal AP outstanding balance'; end if;
+  if p_amount <> v_expense.amount then raise exception 'Payment amount must equal full AP amount'; end if;
 
   select coalesce(sum(amount), 0) into v_allocated
   from public.expense_payments
