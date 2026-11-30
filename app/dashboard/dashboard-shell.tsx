@@ -65,6 +65,7 @@ const groups: MenuGroup[] = [
       { label: "Laporan Penjualan", href: "/dashboard/laporan-penjualan", roles: ["Finance", "Management"] },
       { label: "Laporan Pembelian", roles: ["Finance", "Management"] },
       { label: "Laporan Keuangan", href: "/dashboard/laporan-keuangan", roles: ["Finance", "Management"] },
+      { label: "Laporan Keuangan Project", href: "/dashboard/laporan-keuangan-project", roles: ["Cashier"] },
       { label: "Laporan Biaya Penjualan", href: "/dashboard/laporan-biaya-penjualan", roles: ["Cashier", "Finance", "Management"] },
     ],
   },
