@@ -34,13 +34,13 @@ export default async function SalesReportPage(){
    <article><span>Berat Dikirim</span><b>{qty(totalDispatched)} kg</b><small>Transaksi Dikirim dan Selesai</small></article>
    <article><span>Berat Diterima Pembeli</span><b>{qty(totalReceived)} kg</b><small>Hanya transaksi Selesai</small></article>
    <article><span>Nilai Invoice BA</span><b>{money(totalSales)}</b><small>Nilai penjualan final bruto</small></article>
-   <article><span>Potongan Invoice BA</span><b>{money(totalInvoiceDeductions)}</b><small>PPH, SCF, dan potongan pelanggan</small></article>
+   <article><span>Potongan Invoice BA</span><b>{money(totalInvoiceDeductions)}</b><small>PPh dan potongan invoice pelanggan</small></article>
    <article><span>Net Penerimaan BA</span><b>{money(totalNetRevenue)}</b><small>Settlement tercatat; BA belum settle memakai nilai bruto sementara</small></article>
    <article><span>Nilai Pembelian Lot</span><b>{money(totalCost)}</b><small>Biaya aktual Lot transaksi selesai</small></article>
    <article><span>Biaya Lainnya BA</span><b>{money(totalBAExpenses)}</b><small>Fee mitra, keamanan, dan lainnya</small></article>
    <article className={totalProfit>=0?styles.profit:styles.loss}><span>Margin Akhir</span><b>{money(totalProfit)}</b><small>Net penerimaan dikurangi biaya Lot dan biaya BA</small></article>
   </section>
-  <section className={styles.note}><b>Catatan perhitungan</b><p>Margin akhir menggunakan net penerimaan dari settlement (setelah PPH, SCF, dan potongan invoice), dikurangi biaya pembelian aktual Lot dan seluruh Biaya Lainnya BA berstatus Ditetapkan. Untuk BA yang belum memiliki settlement, nilai invoice bruto dipakai sementara sehingga margin masih estimasi.</p></section>
+  <section className={styles.note}><b>Catatan perhitungan</b><p>Margin akhir menggunakan net penerimaan dari settlement (setelah PPh dan potongan invoice), dikurangi biaya pembelian aktual Lot dan seluruh Biaya Lainnya BA berstatus Ditetapkan. Untuk BA yang belum memiliki settlement, nilai invoice bruto dipakai sementara sehingga margin masih estimasi.</p></section>
   <section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>Rincian Transaksi</h2><p>{rows.length} transaksi ditampilkan</p></div></div>
    {!rows.length?<div className={styles.empty}>Belum ada transaksi penjualan.</div>:<div className={styles.tableScroll}><table>
     <thead><tr><th>Transaksi / Pembeli</th><th>Project</th><th>Status</th><th>Lot</th><th>Dikirim</th><th>Diterima</th><th>Selisih</th><th>BA Pembeli</th><th>Invoice BA</th><th>Potongan BA</th><th>Net BA</th><th>Biaya Lot</th><th>Biaya BA</th><th>Margin Akhir</th></tr></thead>
