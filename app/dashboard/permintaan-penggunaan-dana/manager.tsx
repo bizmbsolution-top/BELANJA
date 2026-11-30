@@ -16,11 +16,11 @@ export type FundRequest = {
 const money = (v: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
 const amountInput = (v: string) => v.replace(/\D/g, "").slice(0, 16).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const dateTime = (v: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(v));
-type CashierSummary = { cashierBalance:number; pendingSettlementAmount:number; pendingSettlementCount:number; pendingApAmount:number; pendingApCount:number; waitingFundCount:number };
+type CashierSummary = { cashierBalance:number; executedAmount:number; executedCount:number; pendingApAmount:number; pendingApCount:number; waitingFundCount:number };
 const size = (v: number) => v < 1048576 ? `${Math.max(1, Math.round(v / 1024))} KB` : `${(v / 1048576).toFixed(1)} MB`;
 
-export default function FundRequestManager({ projects, requestProjects, initialRequests, balances, summary, settlementByRequest, canRequest, canExecute }: {
-  projects: ProjectOption[]; requestProjects: ProjectOption[]; initialRequests: FundRequest[]; balances: Record<string, number>; summary: CashierSummary; settlementByRequest: Record<string, number>;
+export default function FundRequestManager({ projects, requestProjects, initialRequests, balances, summary, canRequest, canExecute }: {
+  projects: ProjectOption[]; requestProjects: ProjectOption[]; initialRequests: FundRequest[]; balances: Record<string, number>; summary: CashierSummary;
   canRequest: boolean; canExecute: boolean;
 }) {
   const router = useRouter();
@@ -36,13 +36,13 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   const [method, setMethod] = useState("Transfer");
   const [note, setNote] = useState("");
   const [filter, setFilter] = useState("Semua");
-  const [activeWidget, setActiveWidget] = useState<"saldo" | "settlement" | "ap" | "waiting" | null>(null);
+  const [activeWidget, setActiveWidget] = useState<"saldo" | "executed" | "ap" | "waiting" | null>(null);
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => initialRequests.filter(r => {
     const q = query.trim().toLowerCase();
-    return (filter === "Semua" || (filter === "Belum Settlement" ? r.status === "Selesai" && (settlementByRequest[r.id] ?? 0) > 0 : r.status === filter)) &&
+    return (filter === "Semua" || r.status === filter) &&
       (!q || [r.code, r.purpose, r.projects?.name].some(v => v?.toLowerCase().includes(q)));
-  }), [initialRequests, filter, query, settlementByRequest]);
+  }), [initialRequests, filter, query]);
   async function submitRequest(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy("new"); setError(""); setMessage("");
     const result = await createFundRequest({ projectId, amount: amount.replace(/\./g, ""), purpose });
@@ -62,10 +62,9 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     setBusy(executeId); setError(""); setMessage("");
     const evidence = new FormData(form);
     const selectedFiles = evidence.getAll("files").filter((v): v is File => v instanceof File && v.size > 0);
-    if (selectedFiles.length) {
-      const upload = await uploadFundRequestDocuments(executeId, evidence);
-      if (!upload.ok) { setBusy(""); setError(upload.error); return; }
-    }
+    if (!selectedFiles.length) { setBusy(""); setError("Bukti transfer atau penyerahan wajib dilampirkan sebelum dana dieksekusi."); return; }
+    const upload = await uploadFundRequestDocuments(executeId, evidence);
+    if (!upload.ok) { setBusy(""); setError(upload.error); return; }
     const result = await executeFundRequest({ requestId: executeId, amount: actualAmount.replace(/\./g, ""), paymentMethod: method, note });
     setBusy("");
     if (!result.ok) { setError(result.error); router.refresh(); return; }
@@ -76,6 +75,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     <header className={styles.header}><div><p className={styles.eyebrow}>KAS & OPERASIONAL</p><h1>Permintaan Dana Kasir</h1><p>Kasir mengajukan dana berdasarkan Project. Finance mencatat penyerahan dan menambah saldo Project.</p></div>
       {canRequest && <button className={styles.primary} type="button" onClick={() => setShowForm(v => !v)}>{showForm ? "Tutup Form" : "+ Ajukan Dana"}</button>}
     </header>
+    {activeWidget !== null && <div className={styles.backRow}><button type="button" className={styles.secondary} onClick={() => { setActiveWidget(null); setFilter("Semua"); setQuery(""); }}>← Kembali ke Ringkasan</button></div>}
     {activeWidget === "saldo" && (
     <section className={styles.balances}><div className={styles.balanceTitle}><h2>Saldo Kasir per Project</h2><span>Saldo bertambah setelah Finance mengeksekusi penyerahan dana.</span></div>
       {projects.length ? <div className={styles.balanceGrid}>{projects.map(p => <article key={p.id}><small>{p.code}</small><strong>{money(balances[p.id] ?? 0)}</strong><span>{p.name}</span></article>)}</div> : <p className={styles.empty}>Belum ada Project aktif yang menjadi area kerja akun ini.</p>}
@@ -86,14 +86,14 @@ export default function FundRequestManager({ projects, requestProjects, initialR
       <button type="button" className={`${styles.summaryCard} ${activeWidget === "saldo" ? styles.summaryCardActive : ""}`} onClick={() => setActiveWidget("saldo")}>
         <span>Saldo Kasir Konsolidasi</span><strong>{money(summary.cashierBalance)}</strong><small>Gabungan seluruh Project dalam area kerja</small>
       </button>
-      <button type="button" className={`${styles.summaryCard} ${activeWidget === "settlement" ? styles.summaryCardActive : ""}`} onClick={() => { setActiveWidget("settlement"); setFilter("Belum Settlement"); }}>
-        <span>Dana Belum Settlement</span><strong>{money(summary.pendingSettlementAmount)}</strong><small>{summary.pendingSettlementCount} pengajuan masih memiliki sisa</small>
+      <button type="button" className={`${styles.summaryCard} ${activeWidget === "executed" ? styles.summaryCardActive : ""}`} onClick={() => { setActiveWidget("executed"); setFilter("Selesai"); }}>
+        <span>Dana Sudah Dieksekusi</span><strong>{money(summary.executedAmount)}</strong><small>{summary.executedCount} penyerahan dana tercatat</small>
       </button>
       <button type="button" className={`${styles.summaryCard} ${activeWidget === "ap" ? styles.summaryCardActive : ""}`} onClick={() => setActiveWidget("ap")}>
-        <span>AP Belum Settlement</span><strong>{money(summary.pendingApAmount)}</strong><small>{summary.pendingApCount} AP menunggu pelunasan</small>
+        <span>AP Menunggu Pembayaran Kasir</span><strong>{money(summary.pendingApAmount)}</strong><small>{summary.pendingApCount} AP menunggu pelunasan</small>
       </button>
       <button type="button" className={`${styles.summaryCard} ${activeWidget === "waiting" ? styles.summaryCardActive : ""}`} onClick={() => { setActiveWidget("waiting"); setFilter("Menunggu Eksekusi"); }}>
-        <span>Pengajuan Dana Menunggu</span><strong>{summary.waitingFundCount}</strong><small>Menunggu penyerahan dana oleh Finance</small>
+        <span>Pengajuan Dana Menunggu Eksekusi</span><strong>{summary.waitingFundCount}</strong><small>Menunggu penyerahan dana oleh Finance</small>
       </button>
     </section>
 
@@ -110,28 +110,27 @@ export default function FundRequestManager({ projects, requestProjects, initialR
       <p>Data detail akan ditampilkan setelah Anda memilih salah satu ringkasan di atas.</p>
     </section>}
     {activeWidget === "ap" && <section className={styles.selectionPrompt}>
-      <strong>AP Belum Settlement</strong>
+      <strong>AP Menunggu Pembayaran Kasir</strong>
       <p>Silakan lanjutkan ke halaman Kas & Bank untuk melihat dan memproses pengajuan AP.</p>
       <button className={styles.primary} type="button" onClick={() => router.push("/dashboard/kas-pembayaran")}>Buka Kas & Bank</button>
     </section>}
-    {(activeWidget === "settlement" || activeWidget === "waiting") && (
-    <section className={styles.panel}><div className={styles.listHead}><div><h2>Riwayat Permintaan Dana</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Belum Settlement">Belum Settlement</option><option value="Selesai">Telah Dieksekusi</option></select></div></div>
+    {(activeWidget === "executed" || activeWidget === "waiting") && (
+    <section className={styles.panel}><div className={styles.listHead}><div><h2>{activeWidget === "executed" ? "Riwayat Dana Sudah Dieksekusi" : "Pengajuan Dana Menunggu Eksekusi"}</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Selesai">Telah Dieksekusi</option></select></div></div>
       {!filtered.length ? <div className={styles.empty}><h3>Belum ada permintaan dana</h3><p>Permintaan yang diajukan Kasir akan tampil di sini.</p></div> :
       <div className={styles.list}>{filtered.map(r => <article className={styles.item} key={r.id}>
         <div className={styles.itemTop}><div><strong className={styles.code}>{r.code}</strong><span className={r.status === "Selesai" ? styles.done : styles.pending}>{r.status === "Selesai" ? "Telah Dieksekusi" : "Menunggu Eksekusi"}</span></div><time>{dateTime(r.requested_at)}</time></div>
         <div className={styles.details}><div><small>PROJECT</small><strong>{r.projects?.code} · {r.projects?.name}</strong></div><div><small>NOMINAL DIMINTA</small><strong>{money(Number(r.request_amount))}</strong></div></div>
         <p className={styles.purpose}>{r.purpose}</p>
-        {r.status === "Selesai" && (settlementByRequest[r.id] ?? 0) > 0 && <div className={styles.settlementInfo}><small>SISA BELUM SETTLEMENT</small><strong>{money(settlementByRequest[r.id])}</strong></div>}
         {r.status === "Selesai" && <div className={styles.executed}><div><small>DANA DISERAHKAN</small><strong>{money(Number(r.executed_amount))}</strong></div><div><small>METODE</small><strong>{r.payment_method}</strong></div><div><small>WAKTU EKSEKUSI</small><strong>{r.executed_at ? dateTime(r.executed_at) : "—"}</strong></div></div>}
         {r.execution_note && <p className={styles.note}>Catatan Finance: {r.execution_note}</p>}
         <div className={styles.evidence}><div className={styles.evidenceHead}><strong>Bukti Transfer / Penyerahan ({r.fund_request_documents?.length ?? 0})</strong></div>
         {!!r.fund_request_documents?.length && <div className={styles.docs}>{r.fund_request_documents.map(d => <div className={styles.doc} key={d.id}><span>{d.mime_type === "application/pdf" ? "PDF" : "IMG"}</span><div><strong>{d.file_name}</strong><small>{size(d.file_size)}</small></div><button type="button" disabled={busy === d.id} onClick={() => openEvidence(d.id)}>Lihat</button></div>)}</div>}
         </div>
         {canExecute && r.status === "Menunggu Eksekusi" && <div className={styles.executeArea}>{executeId === r.id ? <form className={styles.executeForm} onSubmit={submitExecution}>
-          <h3>Eksekusi Penyerahan Dana</h3><p>Nominal aktual tidak boleh kurang dari {money(Number(r.request_amount))}. Finance dapat melampirkan bukti transfer atau penyerahan uang pada formulir ini.</p>
+          <h3>Eksekusi Penyerahan Dana</h3><p>Nominal aktual tidak boleh kurang dari {money(Number(r.request_amount))}. Bukti transfer atau penyerahan wajib dilampirkan.</p>
           <label>Nominal Aktual Diserahkan (Rp) *<input required inputMode="numeric" value={actualAmount} onChange={e => setActualAmount(amountInput(e.target.value))} placeholder="0" /></label>
           <label>Metode Penyerahan *<select value={method} onChange={e => setMethod(e.target.value)}><option>Transfer</option><option>Tunai</option></select></label>
-          <label className={styles.wide}>Bukti Transfer / Penyerahan (PDF, JPG, PNG)<input type="file" name="files" accept="application/pdf,image/jpeg,image/png" multiple /></label>
+          <label className={styles.wide}>Bukti Transfer / Penyerahan * (wajib, PDF/JPG/PNG)<input required type="file" name="files" accept="application/pdf,image/jpeg,image/png" multiple /></label>
           <label className={styles.wide}>Catatan (opsional)<textarea rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} placeholder="Referensi transfer atau catatan penyerahan" /></label>
           <div className={styles.actions}><button className={styles.primary} disabled={busy === r.id}>{busy === r.id ? "Memproses..." : "Konfirmasi Dana Diserahkan"}</button><button type="button" className={styles.secondary} onClick={() => setExecuteId("")}>Batal</button></div>
         </form> : <div className={styles.actions}><button className={styles.primary} type="button" onClick={() => {setExecuteId(r.id);setActualAmount(String(r.request_amount));setError("");}}>Eksekusi / Serahkan Dana</button></div>}</div>}
