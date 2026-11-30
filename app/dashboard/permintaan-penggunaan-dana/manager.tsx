@@ -18,7 +18,7 @@ const amountInput = (v: string) => v.replace(/\D/g, "").slice(0, 16).replace(/\B
 const dateTime = (v: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(v));
 export type PendingExpense = {
   id: string; code: string; expense_date: string; recipient_name: string | null; description: string;
-  amount: number; project_id: string; status: string; submitted_at: string | null;
+  amount: number; project_id: string | null; status: string; submitted_at: string | null;
   project: { id: string; code: string; name: string } | null;
 };
 type CashierSummary = { cashierBalance:number; executedAmount:number; executedCount:number; pendingApAmount:number; pendingApCount:number; waitingFundCount:number; pendingExpenseAmount:number; pendingExpenseCount:number };
