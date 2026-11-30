@@ -168,5 +168,5 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const allowedWidgets = new Set(isSuperadmin ? roleWidgets.Management : (roleWidgets[role] ?? []));
   const visibleMetrics = metrics.filter(metric => allowedWidgets.has(metric.title));
   const showGradeChart = isSuperadmin || role === "Management" || role === "Finance" || role === "Sales";
-  return <ManagementDashboard companyName={companyName} roleLabel={role} metrics={visibleMetrics} grades={grades} showGradeChart={showGradeChart} period={period} periodLabel={range.label} selectedProject={selectedProject} projectLabel={projectLabel} projects={scopedProjects.map(p=>({id:p.id,code:p.code,name:p.name}))}/>;
+  return <ManagementDashboard companyName={companyName} roleLabel={role} metrics={visibleMetrics} grades={showGradeChart ? grades : []} showGradeChart={showGradeChart} period={period} periodLabel={range.label} selectedProject={selectedProject} projectLabel={projectLabel} projects={scopedProjects.map(p=>({id:p.id,code:p.code,name:p.name}))}/>;
 }
