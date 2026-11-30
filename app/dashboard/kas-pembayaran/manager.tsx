@@ -133,7 +133,7 @@ export default function CashierPaymentManager({
 
       <section className={styles.panel}>
         <div className={styles.panelHead}>
-          <div><h2>Daftar AP Menunggu Pembayaran</h2><p>{visible.length} dokumen ditampilkan</p></div>
+          <div><h2>Pengajuan AP untuk Persetujuan Kasir</h2><p>{visible.length} dokumen ditampilkan</p></div>
           <div className={styles.filters}>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari kode, penerima, Project..." aria-label="Cari AP" />
             <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter pembayaran">
