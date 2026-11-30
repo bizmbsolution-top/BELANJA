@@ -76,12 +76,11 @@ export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:
   const {data,error}=await db.rpc("record_sales_order_receipt",{
    p_sales_order_id:order.id,p_actor_user_id:actor.userId,p_amount:amount,
    p_received_at:new Date(input.receivedAt+"+07:00").toISOString(),p_payment_method:input.paymentMethod,
-   p_payment_reference:input.paymentReference.trim()||null,p_notes:input.notes.trim()||null
+   p_payment_reference:input.paymentReference.trim()||null,p_notes:input.notes.trim()||null,
+   p_evidence_storage_path:path,p_evidence_file_name:file.name.slice(0,255)
   });
   if(error||!data)throw new Error(error?.message??"Penerimaan piutang gagal dicatat.");
   receiptId=data as string;
-  const {error:updateError}=await db.from("sales_order_receipts").update({evidence_storage_path:path,evidence_file_name:file.name.slice(0,255)}).eq("tenant_id",actor.tenantId).eq("id",receiptId);
-  if(updateError)throw new Error("Penerimaan tersimpan, tetapi metadata bukti gagal dicatat. Hubungi Owner.");
   revalidatePath("/dashboard/penerimaan-penjualan");revalidatePath("/dashboard/laporan-penjualan");revalidatePath("/dashboard/finance");
   return{ok:true};
  }catch(e){
