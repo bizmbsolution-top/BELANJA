@@ -1,6 +1,6 @@
 import { guardPage, requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-import CashierPaymentManager, { type CashierAp, type CashierPayment, type CashierEvidence } from "./manager";
+import CashierPaymentManager, { type CashierAp, type CashierPayment, type CashierEvidence, type CashierFundRequest } from "./manager";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
