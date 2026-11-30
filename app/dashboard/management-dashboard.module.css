@@ -72,3 +72,7 @@
 [data-theme="dark"] .barTrack{background:#29384e}
 [data-theme="dark"] .barFill{background:linear-gradient(90deg,#a78bfa,#60a5fa)}
 @media(max-width:560px){.gradeRow{grid-template-columns:minmax(80px,105px) minmax(35px,1fr) minmax(88px,110px);gap:8px}.gradeLabel b,.gradeValue b{font-size:10px}.gradeLabel small,.gradeValue small{font-size:9px}.apply{flex:1}}
+
+.gradeButton{width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:inherit;cursor:pointer;border-radius:9px}
+.gradeButton:hover .barFill{filter:brightness(1.12)}
+.gradeButton:focus-visible{outline:3px solid #70a2ff;outline-offset:5px}
