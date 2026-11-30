@@ -1,9 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { closeSalesExpensePeriod } from "./actions";
 import styles from "./report.module.css";
 
 export type ReportBA = { id:string; code:string; customer_id:string; customer_name:string; project_id:string; ba_number:string; ba_date:string; received_weight_kg:number; final_grade_value:number|string|null; final_amount:number };
@@ -24,7 +22,6 @@ const dateTime=(value:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"mediu
 const statusClass=(status:string)=>status==="Dibayar"?styles.paid:status==="Dibatalkan"?styles.cancelled:styles.outstanding;
 
 export default function SalesExpenseReport({orders,items,expenses,apDocuments,apLines,apPayments,settlements,projects,closings,canClose,viewerIsCashier}:{orders:ReportBA[];items:ReportItem[];expenses:ReportExpense[];apDocuments:ReportApDocument[];apLines:ReportApLine[];apPayments:ReportApPayment[];settlements:ReportSettlement[];projects:ReportProject[];closings:ReportClosing[];canClose:boolean;viewerIsCashier:boolean}){
- const router=useRouter();
  const months=useMemo(()=>Array.from(new Set([...orders.map(order=>monthOf(order.ba_date)),...apDocuments.map(doc=>monthOf(doc.expense_date))])).sort(),[orders,apDocuments]);
  const latestMonth=months[months.length-1]??new Date().toISOString().slice(0,7);
  const [periodType,setPeriodType]=useState<"monthly"|"quarterly"|"yearly">("monthly");
@@ -36,8 +33,6 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
  const fromMonth=periodType==="monthly"?selectedMonth:periodType==="quarterly"?selectedYear+"-"+String((Number(selectedQuarter)-1)*3+1).padStart(2,"0"):selectedYear+"-01";
  const toMonth=periodType==="monthly"?selectedMonth:periodType==="quarterly"?selectedYear+"-"+String(Number(selectedQuarter)*3).padStart(2,"0"):selectedYear+"-12";
  const availableYears=Array.from(new Set(months.map(value=>value.slice(0,4)))).sort();
- const [busy,setBusy]=useState("");
- const [message,setMessage]=useState("");
  const [error,setError]=useState("");
  const expenseByItem=new Map(expenses.map(expense=>[expense.sales_order_expense_item_id,expense]));
  const itemsByOrder=new Map<string,ReportItem[]>();
@@ -112,16 +107,9 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
  const monthGroups=new Map<string,{project:ReportProject;month:string;orders:ReportBA[];items:ReportItem[];apDocs:ReportApDocument[]}>();
  for(const order of filteredOrders){const month=monthOf(order.ba_date),key=order.project_id+"|"+month,group=monthGroups.get(key)??{project:projectById.get(order.project_id)!,month,orders:[],items:[],apDocs:[]};group.orders.push(order);group.items.push(...(itemsByOrder.get(order.id)??[]).filter(item=>item.expense_type==="company_payable"));monthGroups.set(key,group);}
  for(const doc of activeApDocuments){const month=monthOf(doc.expense_date),key=doc.project_id+"|"+month,group=monthGroups.get(key)??{project:projectById.get(doc.project_id)!,month,orders:[],items:[],apDocs:[]};group.apDocs.push(doc);monthGroups.set(key,group);}
- async function close(projectId:string,month:string){
-  if(!window.confirm("Konfirmasi closing biaya penjualan untuk "+(projectById.get(projectId)?.code??"Project")+" · "+monthLabel(month)+"? Closing hanya dapat dilakukan sekali."))return;
-  setBusy(projectId+"|"+month);setError("");setMessage("");
-  const result=await closeSalesExpensePeriod({projectId,periodMonth:month+"-01"});
-  setBusy("");if(!result.ok){setError(result.error);return;}
-  setMessage("Closing berhasil disimpan. Periode ini sekarang terkunci.");router.refresh();
- }
  return <main className={styles.page}>
   <header className={styles.header}><div><p className={styles.eyebrow}>MANAGEMENT · PRODUCT PROFITABILITY</p><h1>Profitabilitas Kadar Produk</h1><p>Analisis pendapatan, biaya, dan margin per kadar produk. BA menjadi referensi transaksi dan penelusuran biaya.</p></div></header>
-  {message&&<p className={styles.success}>{message}</p>}{error&&<p className={styles.error}>{error}</p>}
+  {error&&<p className={styles.error}>{error}</p>}
   <section className={styles.filters}>
    <label>Jenis periode<select value={periodType} onChange={event=>setPeriodType(event.target.value as "monthly"|"quarterly"|"yearly")}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label>
    {periodType==="monthly"?<label>Bulan transaksi<select value={selectedMonth} onChange={event=>setSelectedMonth(event.target.value)}>{months.map(month=><option key={month} value={month}>{monthLabel(month)}</option>)}</select></label>:<label>Tahun<select value={selectedYear} onChange={event=>setSelectedYear(event.target.value)}>{availableYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label>}
@@ -140,6 +128,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
    <div className={styles.exportBar}><div><h2>Profitabilitas per Kadar Produk</h2><p className={styles.muted}>Kadar menjadi kelompok analisis utama. BA menjadi referensi transaksi.</p></div><div className={styles.exportButtons}><button type="button" onClick={exportExcel}>Export Excel</button><button type="button" onClick={exportPdf}>Export PDF</button></div></div>
    <div className={styles.tableWrap}><table><thead><tr><th>Kadar / Value</th><th>Jumlah BA</th><th>Volume (kg)</th><th>Pendapatan</th><th>Total Biaya</th><th>Margin</th><th>Margin %</th></tr></thead><tbody>{gradeRows.map(row=><tr key={row.grade} className={selectedGrade===row.grade?styles.selectedGrade:""}><td><button type="button" className={styles.gradeSelect} aria-expanded={selectedGrade===row.grade} onClick={()=>setSelectedGrade(selectedGrade===row.grade?"":row.grade)}>{row.grade}<small>{selectedGrade===row.grade?"Tutup detail":"Lihat BA ↓"}</small></button></td><td>{row.count}</td><td>{row.weight.toLocaleString("id-ID")}</td><td>{money(row.revenue)}</td><td>{money(row.cost)}</td><td><b>{money(row.margin)}</b></td><td>{row.revenue>0?(row.margin/row.revenue*100).toFixed(2).replace(".",",")+"%":"—"}</td></tr>)}{!gradeRows.length&&<tr><td colSpan={7}>Tidak ada transaksi pada periode ini.</td></tr>}</tbody></table></div>
   </section>
+  {selectedGrade&&(
   <section className={styles.panel}>
    <div className={styles.sectionHeading}><div><h2>Detail BA · Kadar {selectedGrade}</h2><p className={styles.muted}>{drilldownOrders.length} BA pada kadar terpilih. Setiap komponen menampilkan status pembayaran.</p></div><span className={styles.sectionCount}>{drilldownOrders.length} BA</span></div>
    {!selectedGrade?<div className={styles.empty}>Pilih salah satu kadar pada tabel di atas untuk membuka rincian BA.</div>:!drilldownOrders.length?<div className={styles.empty}>Tidak ada BA untuk kadar ini.</div>:<div className={styles.baList}>{drilldownOrders.map(order=>{
@@ -178,5 +167,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
     </article>;
    })}</div>}
   </section>
+  )}
+
  </main>;
 }
