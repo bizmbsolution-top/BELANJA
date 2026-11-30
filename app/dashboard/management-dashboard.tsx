@@ -10,6 +10,7 @@ type ProjectOption = { id:string; code:string; name:string };
 
 export default function ManagementDashboard({companyName,metrics,grades,period,periodLabel,selectedProject,projectLabel,projects}:{companyName:string;metrics:ManagementMetric[];grades:GradeMargin[];period:string;periodLabel:string;selectedProject:string;projectLabel:string;projects:ProjectOption[]}){
  const [active,setActive]=useState<ManagementMetric|null>(null);
+ const [activeGrade,setActiveGrade]=useState<GradeMargin|null>(null);
  const money=(v:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(v);
  const maxMargin=Math.max(1,...grades.map(g=>Math.abs(g.margin)));
  const query=(href:string)=>{const params=new URLSearchParams({period,...(selectedProject!=="all"?{project:selectedProject}:{})});return href+(href.includes("?")?"&":"?")+params.toString();};
@@ -33,7 +34,7 @@ export default function ManagementDashboard({companyName,metrics,grades,period,p
   <section className={styles.chartCard}>
    <div className={styles.chartHeading}><div><p className={styles.eyebrow}>ANALISIS PRODUK</p><h2>Margin per Grade Produk</h2><p>Perbandingan margin nominal dan persentase per grade pada periode terpilih.</p></div></div>
    {!grades.length?<div className={styles.chartEmpty}><span aria-hidden="true">▥</span><strong>Belum ada data BA selesai pada periode ini</strong><small>Pilih periode atau project lain untuk melihat analisis margin.</small></div>:<div className={styles.gradeChart}>
-    {grades.map(g=><div className={styles.gradeRow} key={g.grade+"-"+g.unit}>
+    {grades.map(g=><button type="button" className={styles.gradeRow+" "+styles.gradeButton} key={g.grade+"-"+g.unit} onClick={()=>setActiveGrade(g)}>
      <div className={styles.gradeLabel}><b>{g.grade.toLocaleString("id-ID")} {g.unit}</b><small>{g.count} BA · Penjualan {money(g.revenue)}</small></div>
      <div className={styles.barTrack}><div className={styles.barFill} style={{width:`${Math.max(2,Math.abs(g.margin)/maxMargin*100)}%`}}/></div>
      <div className={styles.gradeValue}><b>{g.marginPct.toFixed(1)}%</b><small>{money(g.margin)}</small></div>
@@ -47,6 +48,16 @@ export default function ManagementDashboard({companyName,metrics,grades,period,p
     <strong className={styles.detailValue}>{active.value}</strong><p>{active.detail}</p>
     {active.secondary&&<div className={styles.detailNotice}>{active.secondary}</div>}
     <Link href={query(active.href)} className={styles.openLink}>Buka halaman detail <span aria-hidden="true">→</span></Link>
+   </section>
+  </div>}
+  {activeGrade&&<div className={styles.overlay} role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setActiveGrade(null);}}>
+   <section className={styles.detail} role="dialog" aria-modal="true" aria-labelledby="grade-detail-title">
+    <button type="button" className={styles.close} onClick={()=>setActiveGrade(null)} aria-label="Tutup detail grade">×</button>
+    <p className={styles.eyebrow}>DETAIL GRADE PRODUK</p><h2 id="grade-detail-title">Grade {activeGrade.grade.toLocaleString("id-ID")} {activeGrade.unit}</h2>
+    <strong className={styles.detailValue}>{money(activeGrade.margin)}</strong>
+    <p>Margin {activeGrade.marginPct.toFixed(2)}% dari penjualan {money(activeGrade.revenue)} pada {activeGrade.count} BA di periode {periodLabel}.</p>
+    <div className={styles.detailNotice}>Rincian BA dan komponen biaya dapat ditelusuri pada laporan BA dan biaya berdasarkan periode dan project yang sama.</div>
+    <Link href={query("/dashboard/laporan-biaya-penjualan")} className={styles.openLink}>Buka laporan BA dan biaya <span aria-hidden="true">→</span></Link>
    </section>
   </div>}
  </main>;
