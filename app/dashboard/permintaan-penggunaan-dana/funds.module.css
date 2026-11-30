@@ -19,3 +19,5 @@
 .selectionPrompt .primary{margin-top:6px}
 .summaryCardActive{border-color:#155eef;box-shadow:0 0 0 2px rgba(21,94,239,.12)}
 :global([data-theme="dark"]) .selectionPrompt{background:#142238;border-color:#43536c}
+
+.backRow{display:flex;justify-content:flex-start;margin:0 0 12px}.backRow .secondary{min-height:38px;padding:8px 12px;font-size:12px;cursor:pointer}
