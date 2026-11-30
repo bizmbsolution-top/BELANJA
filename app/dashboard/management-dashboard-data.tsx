@@ -104,6 +104,9 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const allApDocs=[...(apDocs??[]),...(apDocsNoProject??[])];
   const allOrdinaryExpenses=[...(ordinaryExpenses??[]),...(ordinaryExpensesNoProject??[])];
   const linkedAp=allApDocs.filter(d=>d.sales_order_id&&orderIds.has(d.sales_order_id)&&d.status!=="Dibatalkan");
+  const linkedApForSelectedBas=(expensesLinkedToSelectedBas??[]).filter(e=>e.ap_version===2&&e.sales_order_id&&e.status!=="Dibatalkan");
+  const linkedApById=new Map([...linkedAp,...linkedApForSelectedBas].map(doc=>[doc.id,doc]));
+  const allLinkedApForMargin=[...linkedApById.values()];
   const gradeMap=new Map<string,{grade:number;unit:string;revenue:number;cost:number;count:number}>();
   let revenue=0,baCost=0;
   for(const order of orders??[]){
@@ -114,7 +117,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
       const voucher=voucherByItem.get(item.id);if(voucher?.status==="Dibatalkan")continue;
       orderCost+=n(voucher?.amount??item.final_amount);
     }
-    for(const doc of linkedAp){if(doc.sales_order_id===order.id)orderCost+=n(doc.amount);}
+    for(const doc of allLinkedApForMargin){if(doc.sales_order_id===order.id)orderCost+=n(doc.amount);}
     // Direct Expenses explicitly assigned to this BA are margin deductions.
     // Exclude AP v2 (already counted in linkedAp) and voucher-backed rows
     // (already counted through sales_order_expense_items) to prevent duplication.
