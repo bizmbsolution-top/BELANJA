@@ -16,7 +16,7 @@ export type FundRequest = {
 const money = (v: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
 const amountInput = (v: string) => v.replace(/\D/g, "").slice(0, 16).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const dateTime = (v: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(v));
-type CashierSummary = { cashierBalance:number; executedAmount:number; executedCount:number; pendingApAmount:number; pendingApCount:number; waitingFundCount:number };
+type CashierSummary = { cashierBalance:number; executedAmount:number; executedCount:number; pendingApAmount:number; pendingApCount:number; waitingFundCount:number; pendingExpenseAmount:number; pendingExpenseCount:number };
 const size = (v: number) => v < 1048576 ? `${Math.max(1, Math.round(v / 1024))} KB` : `${(v / 1048576).toFixed(1)} MB`;
 
 export default function FundRequestManager({ projects, requestProjects, initialRequests, balances, summary, canRequest, canExecute }: {
@@ -36,7 +36,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   const [method, setMethod] = useState("Transfer");
   const [note, setNote] = useState("");
   const [filter, setFilter] = useState("Semua");
-  const [activeWidget, setActiveWidget] = useState<"saldo" | "executed" | "ap" | "waiting" | null>(null);
+  const [activeWidget, setActiveWidget] = useState<"saldo" | "executed" | "ap" | "expenses" | "waiting" | null>(null);
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => initialRequests.filter(r => {
     const q = query.trim().toLowerCase();
@@ -92,6 +92,9 @@ export default function FundRequestManager({ projects, requestProjects, initialR
       <button type="button" className={`${styles.summaryCard} ${activeWidget === "ap" ? styles.summaryCardActive : ""}`} onClick={() => setActiveWidget("ap")}>
         <span>AP Menunggu Pembayaran Kasir</span><strong>{money(summary.pendingApAmount)}</strong><small>{summary.pendingApCount} AP menunggu pelunasan</small>
       </button>
+      <button type="button" className={`${styles.summaryCard} ${activeWidget === "expenses" ? styles.summaryCardActive : ""}`} onClick={() => setActiveWidget("expenses")}>
+        <span>Expenses Menunggu Pembayaran</span><strong>{money(summary.pendingExpenseAmount)}</strong><small>{summary.pendingExpenseCount} voucher menunggu Kasir</small>
+      </button>
       <button type="button" className={`${styles.summaryCard} ${activeWidget === "waiting" ? styles.summaryCardActive : ""}`} onClick={() => { setActiveWidget("waiting"); setFilter("Menunggu Eksekusi"); }}>
         <span>Pengajuan Dana Menunggu Eksekusi</span><strong>{summary.waitingFundCount}</strong><small>Menunggu penyerahan dana oleh Finance</small>
       </button>
@@ -113,6 +116,11 @@ export default function FundRequestManager({ projects, requestProjects, initialR
       <strong>AP Menunggu Pembayaran Kasir</strong>
       <p>Silakan lanjutkan ke halaman Kas & Bank untuk melihat dan memproses pengajuan AP.</p>
       <button className={styles.primary} type="button" onClick={() => router.push("/dashboard/kas-pembayaran")}>Buka Kas & Bank</button>
+    </section>}
+    {activeWidget === "expenses" && <section className={styles.selectionPrompt}>
+      <strong>Expenses Menunggu Pembayaran</strong>
+      <p>Voucher Expenses yang sudah diajukan staf menunggu tindakan Kasir. Saldo baru berkurang setelah pembayaran berhasil.</p>
+      <button className={styles.primary} type="button" onClick={() => router.push("/dashboard/pengeluaran")}>Buka Antrean Expenses</button>
     </section>}
     {(activeWidget === "executed" || activeWidget === "waiting") && (
     <section className={styles.panel}><div className={styles.listHead}><div><h2>{activeWidget === "executed" ? "Riwayat Dana Sudah Dieksekusi" : "Pengajuan Dana Menunggu Eksekusi"}</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Selesai">Telah Dieksekusi</option></select></div></div>
