@@ -10,6 +10,7 @@ export async function saveInvoiceDeduction(input:{id?:string;customerId:string;c
   const value=Number(input.value),sort=Number(input.sortOrder||100);
   if(input.id&&!uuid(input.id))return{ok:false,error:"Komponen tidak valid."};
   if(input.customerId&&!uuid(input.customerId))return{ok:false,error:"Pembeli tidak valid."};
+  if(input.code.trim().toUpperCase()==="SCF")return{ok:false,error:"SCF bukan potongan invoice. Catat sebagai biaya perusahaan melalui AP."};
   if(!/^[A-Z0-9_-]{2,24}$/.test(input.code.trim().toUpperCase())||input.name.trim().length<2||input.name.trim().length>100)return{ok:false,error:"Kode atau nama komponen tidak valid."};
   if(!["percent","fixed"].includes(input.method)||!Number.isFinite(value)||value<0||value>1000000000000||!Number.isInteger(sort))return{ok:false,error:"Metode atau nilai default tidak valid."};
   const payload={customer_id:input.customerId||null,code:input.code.trim().toUpperCase(),name:input.name.trim(),calculation_method:input.method,default_value:value,is_active:input.active,sort_order:sort,notes:input.notes.trim()||null,updated_at:new Date().toISOString(),updated_by:actor.userId};
