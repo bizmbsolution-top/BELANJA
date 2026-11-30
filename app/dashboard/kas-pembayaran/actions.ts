@@ -160,11 +160,12 @@ export async function postApCashierPayment(input: {
       admin.from("expense_payments").select("amount").eq("tenant_id",actor.tenantId).eq("expense_id",input.expenseId).eq("status","Posted"),
     ]);
     if (expenseError || paymentsError || !expenseRow) return {ok:false,error:"Sisa kewajiban AP gagal diverifikasi."};
-    if (!["Menunggu Pembayaran","Partial"].includes(expenseRow.status)) return {ok:false,error:"AP tidak lagi menunggu pembayaran."};
+    if (expenseRow.status !== "Menunggu Pembayaran") return {ok:false,error:"AP tidak lagi berstatus Menunggu Pembayaran."};
     const alreadyPaid = (existingPayments ?? []).reduce((sum,row)=>sum+Number(row.amount),0);
     const outstanding = Number(expenseRow.amount)-alreadyPaid;
+    if (alreadyPaid > 0) return {ok:false,error:"AP sudah memiliki riwayat pembayaran. Sistem hanya mengizinkan satu kali pembayaran lunas."};
     if (outstanding <= 0) return {ok:false,error:"AP sudah lunas."};
-    if (input.amount !== outstanding) return {ok:false,error:"AP wajib dibayar lunas dalam satu kali pembayaran. Nominal harus sama dengan sisa kewajiban."};
+    if (input.amount !== Number(expenseRow.amount)) return {ok:false,error:"AP wajib dibayar lunas dalam satu kali pembayaran. Nominal harus sama dengan total AP."};
     objectPath=`${actor.tenantId}/${input.expenseId}/${randomUUID()}.${mimeExt[file.type]}`;
     const {error:uploadError}=await admin.storage.from(EVIDENCE_BUCKET).upload(objectPath,bytes,{contentType:file.type,cacheControl:"3600",upsert:false});
     if(uploadError) return {ok:false,error:"Bukti gagal diunggah ke penyimpanan privat."};
