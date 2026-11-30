@@ -19,27 +19,33 @@ Status: read-only production audit; no schema or data changed.
   - `total_deductions` = deductions entered at settlement
   - `amount` = gross less deductions
 - The deductions are stored in `sales_order_settlement_deductions`, linked to the settlement. They are not currently stored as BA-time invoice deductions.
-- Existing settlement records are consequently not a valid multi-receipt AR ledger.
+- The legacy UI currently presents PPh and SCF as optional choices. This is not the approved rule for new AR: PPh is mandatory at BA finalization, while SCF is an AP cost and must not be an AR deduction.
+- Existing settlement rows are historical records. Do not edit, delete, or reinterpret them automatically under the new rules.
 
 ### Finance cash synchronization
 - An AFTER INSERT trigger on `sales_order_settlements` calls `finance_cash_sync_sales_settlement()`.
-- The trigger creates a Finance credit for `sales_order_settlements.amount` (the net amount after deductions), not `gross_amount`.
+- The trigger creates a Finance credit for `sales_order_settlements.amount` (the net amount after legacy deductions), not `gross_amount`.
 - The Finance source is `sales_order_settlement` + settlement row ID, with a unique source constraint preventing duplicate ledger entries.
 - Thus legacy settlement deductions are not cash receipts and must not be included in Finance cash credits.
 
-## AR implementation implications
+## Approved AR implementation implications
 
-1. New AR must begin from the gross BA amount at BA finalization, independently of the old settlement table.
-2. New actual bank/cash receipts must be separate append-only records and each cash receipt must create one Finance credit for the actual cash amount.
-3. If a buyer pays net of withholding or other accepted deductions, the deduction/offset must be represented separately from cash. It must reduce the receivable only when validated and posted; it must never create a Finance cash credit.
-4. Do not backfill old settlements as partial receipts. The legacy model has one settlement row per sales order and does not prove a multi-receipt history.
-5. Do not create new AR receipt rows from old settlement rows until a reconciliation explicitly establishes what each historic row represents and confirms the corresponding Finance ledger entry.
-6. Keep the existing settlement trigger untouched during the AR rollout. New receipt posting must use a different source type and idempotency key to avoid double-counting.
+1. New AR begins from the gross BA amount at BA finalization, less mandatory PPh.
+2. PPh must be calculated from the applicable active master rule and snapshotted on the BA/AR record. Do not hardcode a rate. Prefer a customer-specific active rule over a tenant-generic rule; if no unique applicable rule exists, BA finalization must stop with a configuration error.
+3. SCF is excluded from the new invoice deduction and AR flows. When the SCF facility is used, Finance records the SCF charge as company AP using an active company-payable expense category. Link the AP header to the relevant BA with the existing `sales_order_id` field where applicable.
+4. Royalty, security, and other operating costs remain company AP and do not reduce AR.
+5. New actual bank/cash receipts must be separate append-only records and each posted cash receipt creates one Finance credit for the actual cash amount.
+6. PPh is a non-cash statutory deduction from gross BA to establish initial AR; it does not create a Finance cash credit.
+7. AP expenses such as SCF, royalty, and security are not buyer-side deductions, not cash receipts, and do not change buyer AR.
+8. Do not backfill old settlements as partial receipts. The legacy model has one settlement row per sales order and does not prove a multi-receipt history.
+9. Do not create new AR receipt rows from old settlement rows until a transaction-by-transaction reconciliation explicitly establishes what each historic row represents and confirms the corresponding Finance ledger entry.
+10. Keep the existing settlement trigger untouched during the AR rollout. New receipt posting must use a different source type and idempotency key to avoid double-counting.
 
-## Business rule still requiring confirmation
+## Legacy transition safeguards
 
-For new AR invoices, should buyer deductions such as PPh/SCF/other invoice deductions reduce outstanding AR as a **non-cash settlement/offset** when the deduction is posted, while only the net bank/cash amount is recorded as a Finance cash credit?
-
-Recommended handling: yes—record the actual cash receipt and the accepted deduction/offset as two distinct components of settlement. The sum of posted cash receipts plus posted offsets reduces AR; only cash receipts affect Finance cash. This avoids showing withheld tax as overdue debt while also avoiding overstating cash received.
+- Preserve historical PPh/SCF deduction rows exactly as recorded.
+- Do not automatically move historical SCF deduction amounts into AP; that requires transaction-level evidence and an explicit reconciliation decision.
+- Do not infer mandatory PPh was paid/withheld merely because a legacy settlement exists. Review supporting invoice/tax evidence before any historical correction.
+- The new AR report must clearly distinguish legacy settlement history from AR invoices created under the new model until reconciliation is approved.
 
 No implementation or migration has been applied from this audit.
