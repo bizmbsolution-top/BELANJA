@@ -188,6 +188,8 @@ export async function postApCashierPayment(input: {
     if(error) {
       await admin.storage.from(EVIDENCE_BUCKET).remove([objectPath]); objectPath=null;
       const msg=error.message??"";
+      if(msg.includes("AP already has a payment")) return {ok:false,error:"AP sudah memiliki riwayat pembayaran. Sistem hanya mengizinkan satu kali pembayaran lunas."};
+      if(msg.includes("must equal full AP amount")) return {ok:false,error:"Nominal harus sama dengan total AP. Pembayaran sebagian tidak diperbolehkan."};
       if(msg.includes("exceeds AP outstanding")) return {ok:false,error:"Nominal melebihi sisa kewajiban AP."};
       if(msg.includes("Insufficient project cashier")) return {ok:false,error:"Saldo Kasir Project tidak mencukupi."};
       if(msg.includes("Selected fund request")) return {ok:false,error:"Pengajuan dana yang dipilih tidak sesuai atau saldonya tidak mencukupi."};
