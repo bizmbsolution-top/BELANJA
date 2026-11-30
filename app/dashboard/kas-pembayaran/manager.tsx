@@ -159,7 +159,7 @@ export default function CashierPaymentManager({
                 </div>
                 <div className={styles.cardActions}>
                   <button type="button" className={styles.secondary} onClick={() => openPayment(doc)}>Lihat Riwayat</button>
-                  {canPost && outstanding > 0 && <button type="button" className={styles.primary} onClick={() => openPayment(doc)}>Catat Pembayaran</button>}
+                  {canPost && outstanding > 0 && paid <= 0 && <button type="button" className={styles.primary} onClick={() => openPayment(doc)}>Catat Pembayaran</button>}
                 </div>
               </article>;
             })}
@@ -208,7 +208,7 @@ export default function CashierPaymentManager({
               </article>;
             })}
           </div>
-          {canPost && selectedOutstanding > 0 && <div className={styles.paymentForm}>
+          {canPost && selectedOutstanding > 0 && selectedPaid <= 0 && <div className={styles.paymentForm}>
             <h3>Pengajuan AP · Persetujuan dan Pembayaran Kasir</h3>
             <label>Pengajuan Dana yang Diselesaikan *<select required value={fundRequestId} onChange={(e) => setFundRequestId(e.target.value)}><option value="">Pilih pengajuan dana</option>{fundRequests.filter((item) => item.project_id === selected.project_id && item.remaining_amount >= selectedOutstanding).map((item) => <option key={item.id} value={item.id}>{item.code} · Sisa {money(item.remaining_amount)}</option>)}</select></label>
             <p className={styles.helper}>Pilih manual pengajuan dana dengan saldo yang cukup untuk membayar AP secara lunas. Sistem tidak menggunakan FIFO.</p>
@@ -223,7 +223,8 @@ export default function CashierPaymentManager({
             {success && <p className={styles.success} role="status">{success}</p>}
             <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !fundRequestId || !evidenceFile || selectedOutstanding <= 0} onClick={submitPayment}>{saving ? "Memproses..." : "Setujui & Catat Pembayaran"}</button></div>
           </div>}
-          {(!canPost || selectedOutstanding <= 0) && <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button></div>}
+          {canPost && selectedOutstanding > 0 && selectedPaid > 0 && <p className={styles.warning}>AP ini sudah memiliki riwayat pembayaran. Sesuai aturan satu kali bayar lunas, pembayaran tambahan tidak dapat dilakukan.</p>}
+          {(!canPost || selectedOutstanding <= 0 || selectedPaid > 0) && <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button></div>}
         </section>
       </div>}
     </main>
