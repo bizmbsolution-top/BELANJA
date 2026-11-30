@@ -27,13 +27,6 @@ function periodRange(period: string) {
 
 export async function ManagementDashboardData({ access, searchParams, companyName }: { access: AccessContext; searchParams: Promise<Search>; companyName: string }) {
   if (!access.tenantId) throw new Error("Tenant pengguna tidak ditemukan.");
-  const isManagement = access.tenantRole === "superadmin" || access.roles.includes("Management");
-  if (!isManagement) {
-    // The existing operational dashboard remains unchanged for non-Management roles.
-    const { redirect } = await import("next/navigation");
-    redirect("/dashboard/operasional");
-  }
-
   const params = await searchParams;
   const period = ["monthly","quarterly","yearly"].includes(params.period ?? "") ? params.period! : "monthly";
   const range = periodRange(period);
@@ -88,10 +81,11 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const lotBalances=new Map<string,number>();
   for(const m of stockMoves){const sign=["issue","transfer_out","sale_dispatch","purchase_return"].includes(m.movement_type)?-1:1;lotBalances.set(m.lot_id,(lotBalances.get(m.lot_id)??0)+sign*n(m.weight_kg));}
   let stockKg=0,stockValue=0;
-  for(const lot of visibleLots){if(lot.is_cancelled||lot.is_returned)continue;const balance=Math.max(0,lotBalances.get(lot.id)??0);if(balance<=0.0001)continue;stockKg+=balance;stockValue+=balance*n(lot.purchase_price_per_kg);}
+  for(const lot of visibleLots){if(lot.is_cancelled)continue;const balance=Math.max(0,lotBalances.get(lot.id)??0);if(balance<=0.0001)continue;stockKg+=balance;stockValue+=balance*n(lot.purchase_price_per_kg);}
 
   const financeOpening=(financeRows??[]).find(r=>r.entry_type==="opening_balance");
-  const financeBalance=financeOpening?(financeRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-n(r.amount):n(r.amount)),0):null;
+  const canSeeTenantFinance=broad||projectScope?.scope_mode==="all";
+  const financeBalance=canSeeTenantFinance&&financeOpening?(financeRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-n(r.amount):n(r.amount)),0):null;
   const projectCash=(cashRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-Math.abs(n(r.amount)):Math.abs(n(r.amount))),0);
   const financeTotal=financeBalance===null?null:financeBalance+projectCash;
 
@@ -122,8 +116,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   for(const r of receipts??[]){receiptsByOrder.set(r.sales_order_id,(receiptsByOrder.get(r.sales_order_id)??0)+n(r.amount));}
   const salesOutstanding=(orders??[]).reduce((s,o)=>s+Math.max(0,n(o.initial_ar_amount)- (receiptsByOrder.get(o.id)??0)),0);
 
-  const apGeneral=(apDocs??[]).filter(d=>!d.sales_order_id&&d.status!=="Dibatalkan").reduce((s,d)=>s+Math.max(0,n(d.amount)-n(d.paid_amount)),0);
-  const baExpenseOutstanding=baCost;
+  const apGeneral=(apDocs??[]).filter(d=>!d.sales_order_id&&d.status!=="Dibatalkan").reduce((s,d)=>s+n(d.amount),0);
   const ordinaryGeneral=(ordinaryExpenses??[]).filter(e=>e.ap_version!==2&&!e.sales_order_id&&!e.sales_order_expense_item_id&&e.status!=="Dibatalkan").reduce((s,e)=>s+n(e.amount),0);
   const expenseTotal=baCost+apGeneral+ordinaryGeneral;
 
@@ -138,7 +131,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
     {title:"Margin",value:money(margin),subtitle:`${marginPct.toFixed(2)}% · tertimbang`,detail:"Margin laporan = nilai penjualan BA selesai dikurangi biaya BA perusahaan dan AP yang tertaut ke BA. Biaya umum tidak dimasukkan di sini.",href:"/dashboard/laporan-biaya-penjualan",tone:"purple",secondary:`${money(revenue)} penjualan · ${money(baCost)} biaya BA`},
     {title:"Penjualan",value:money(salesOutstanding),subtitle:"Outstanding piutang penjualan",detail:"Sisa piutang BA selesai berdasarkan snapshot initial_ar_amount dikurangi penerimaan yang tercatat pada sales_order_receipts.",href:"/dashboard/laporan-penjualan",tone:"cyan",secondary:"Termasuk di widget Piutang; jangan dijumlahkan dua kali."},
     {title:"Pengeluaran",value:money(expenseTotal),subtitle:"Biaya BA + pengeluaran umum",detail:"Biaya BA ditambah AP manual umum dan pengeluaran langsung non-BA. Biaya BA dan AP tertaut tidak dijumlahkan ulang.",href:"/dashboard/laporan-biaya-penjualan",tone:"orange",secondary:`BA: ${money(baCost)} · Umum: ${money(apGeneral+ordinaryGeneral)}`},
-    {title:"Hutang Piutang",value:money(supplierDebt+totalReceivable),subtitle:`Hutang ${money(supplierDebt)} · Piutang ${money(totalReceivable)}`,detail:"Hutang dihitung dari sisa purchase payment request supplier. Piutang dihitung dari BA yang memiliki snapshot AR. Penjualan Outstanding merupakan bagian dari Piutang.",href:"/dashboard/laporan-penjualan",tone:"rose",secondary:"Hutang supplier + piutang pelanggan"},
+    {title:"Hutang Piutang",value:`Hutang ${money(supplierDebt)}`,subtitle:`Piutang ${money(totalReceivable)}`,detail:"Hutang dihitung dari sisa purchase payment request supplier. Piutang dihitung dari BA yang memiliki snapshot AR. Penjualan Outstanding merupakan bagian dari Piutang.",href:"/dashboard/laporan-penjualan",tone:"rose",secondary:"Hutang supplier + piutang pelanggan"},
   ];
   return <ManagementDashboard companyName={companyName} metrics={metrics} grades={grades} period={period} periodLabel={range.label} selectedProject={selectedProject} projectLabel={projectLabel} projects={scopedProjects.map(p=>({id:p.id,code:p.code,name:p.name}))}/>;
 }
