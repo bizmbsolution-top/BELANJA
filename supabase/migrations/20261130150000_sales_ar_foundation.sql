@@ -39,6 +39,7 @@ alter table public.sales_orders
 create table if not exists public.sales_order_receipts (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
+  request_id uuid not null,
   sales_order_id uuid not null,
   amount numeric(18,2) not null check (amount > 0 and amount = round(amount, 2)),
   received_at timestamptz not null,
@@ -51,7 +52,8 @@ create table if not exists public.sales_order_receipts (
   created_at timestamptz not null default now(),
   constraint sales_order_receipts_tenant_order_fkey
     foreign key (tenant_id,sales_order_id)
-    references public.sales_orders(tenant_id,id) on delete cascade
+    references public.sales_orders(tenant_id,id) on delete cascade,
+  constraint sales_order_receipts_tenant_request_key unique (tenant_id,request_id)
 );
 create index if not exists sales_order_receipts_tenant_order_time_idx
   on public.sales_order_receipts(tenant_id,sales_order_id,received_at desc);
@@ -82,7 +84,8 @@ create or replace function public.record_sales_order_receipt(
   p_payment_reference text,
   p_notes text,
   p_evidence_storage_path text,
-  p_evidence_file_name text
+  p_evidence_file_name text,
+  p_request_id uuid
 ) returns uuid
 language plpgsql
 security definer
@@ -93,6 +96,7 @@ declare
   v_received numeric(18,2);
   v_outstanding numeric(18,2);
   v_receipt_id uuid;
+  v_existing public.sales_order_receipts%rowtype;
 begin
   select * into v_order from public.sales_orders
   where id=p_sales_order_id for update;
@@ -122,6 +126,7 @@ begin
         )
       )
   ) then raise exception 'Active Finance membership and payment.post permission are required'; end if;
+  if p_request_id is null then raise exception 'Receipt request ID is required'; end if;
   if p_amount is null or p_amount <= 0 or p_amount<>round(p_amount,2) then raise exception 'Receipt amount must be positive and have at most two decimals'; end if;
   if p_received_at is null then raise exception 'Receipt date is required'; end if;
   if p_payment_method is null or p_payment_method not in ('Transfer','Tunai') then raise exception 'Invalid payment method'; end if;
@@ -132,6 +137,21 @@ begin
     raise exception 'Valid receipt evidence is required';
   end if;
 
+  select * into v_existing
+  from public.sales_order_receipts
+  where tenant_id=v_order.tenant_id and request_id=p_request_id;
+  if found then
+    if v_existing.sales_order_id<>v_order.id
+       or v_existing.amount<>round(p_amount,2)
+       or v_existing.received_at<>p_received_at
+       or v_existing.payment_method<>p_payment_method
+       or v_existing.payment_reference is distinct from nullif(btrim(coalesce(p_payment_reference,'')),'')
+       or v_existing.notes is distinct from nullif(btrim(coalesce(p_notes,'')),'') then
+      raise exception 'Receipt request ID was already used with different data';
+    end if;
+    return v_existing.id;
+  end if;
+
   select coalesce(sum(amount),0) into v_received
   from public.sales_order_receipts
   where tenant_id=v_order.tenant_id and sales_order_id=v_order.id;
@@ -139,10 +159,10 @@ begin
   if p_amount > v_outstanding then raise exception 'Receipt exceeds outstanding AR'; end if;
 
   insert into public.sales_order_receipts(
-    tenant_id,sales_order_id,amount,received_at,payment_method,
+    tenant_id,request_id,sales_order_id,amount,received_at,payment_method,
     payment_reference,notes,evidence_storage_path,evidence_file_name,created_by
   ) values (
-    v_order.tenant_id,v_order.id,round(p_amount,2),p_received_at,p_payment_method,
+    v_order.tenant_id,p_request_id,v_order.id,round(p_amount,2),p_received_at,p_payment_method,
     nullif(btrim(coalesce(p_payment_reference,'')),''),nullif(btrim(coalesce(p_notes,'')),''), 
     p_evidence_storage_path,p_evidence_file_name,p_actor_user_id
   ) returning id into v_receipt_id;
@@ -167,8 +187,8 @@ begin
 end;
 $function$;
 
-revoke all on function public.record_sales_order_receipt(uuid,uuid,numeric,timestamptz,text,text,text,text,text) from public, anon, authenticated;
-grant execute on function public.record_sales_order_receipt(uuid,uuid,numeric,timestamptz,text,text,text,text,text) to service_role;
+revoke all on function public.record_sales_order_receipt(uuid,uuid,numeric,timestamptz,text,text,text,text,text,uuid) from public, anon, authenticated;
+grant execute on function public.record_sales_order_receipt(uuid,uuid,numeric,timestamptz,text,text,text,text,text,uuid) to service_role;
 
 create or replace function public.finalize_sales_order_with_audit(
   p_sales_order_id uuid,
