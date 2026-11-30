@@ -71,7 +71,7 @@ export default async function FundRequestPage() {
   const pendingExpenses = (expenseRows ?? []).map((expense) => ({
     ...expense,
     amount: Number(expense.amount ?? 0),
-    project: projectById.get(expense.project_id) ?? null,
+    project: expense.project_id ? projectById.get(expense.project_id) ?? null : null,
   }));
   return <FundRequestManager projects={visibleProjects} requestProjects={requestProjects}
     initialRequests={(requests ?? []) as unknown as FundRequest[]} pendingExpenses={pendingExpenses}
