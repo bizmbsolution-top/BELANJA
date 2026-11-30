@@ -9,7 +9,7 @@ export default async function SalesSettlementPage(){
  const [{data:orders,error},{data:settlements},{data:components},{data:customers},{data:projects},{data:deductions}]=await Promise.all([
   db.from("sales_orders").select("id,code,customer_id,project_id,final_amount,received_weight_kg,final_grade_value,final_grade_unit,ba_number,ba_date,finalized_at").eq("tenant_id",context.tenantId).eq("status","Selesai").order("ba_date",{ascending:false}).limit(300),
   db.from("sales_order_settlements").select("id,sales_order_id,amount,gross_amount,total_deductions,payment_method,payment_reference,received_at,received_by,evidence_file_name,evidence_storage_path").eq("tenant_id",context.tenantId).order("received_at",{ascending:false}).limit(300),
-  db.from("sales_invoice_deduction_components").select("id,customer_id,code,name,calculation_method,default_value,is_active,sort_order").eq("tenant_id",context.tenantId).eq("is_active",true).order("sort_order"),
+  db.from("sales_invoice_deduction_components").select("id,customer_id,code,name,calculation_method,default_value,is_active,sort_order").eq("tenant_id",context.tenantId).eq("is_active",true).neq("code","SCF").order("sort_order"),
   db.from("customers").select("id,name").eq("tenant_id",context.tenantId),db.from("projects").select("id,code,name").eq("tenant_id",context.tenantId),
   db.from("sales_order_settlement_deductions").select("settlement_id,component_name,deduction_amount").eq("tenant_id",context.tenantId),
  ]);
