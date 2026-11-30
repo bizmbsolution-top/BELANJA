@@ -222,7 +222,7 @@ export default function CashFlowReport({
       ["Periode", filteredLabel],
       [],
       ["Tanggal", "Referensi", "Keterangan", "Uang Masuk", "Uang Keluar", "Saldo"],
-      ["", "", "Saldo Awal", 0, 0, statement.startBalance],
+      ["", "", "Saldo Awal", 0, 0, statement.hasOpening ? statement.startBalance : ""],
       ...statement.rows.map((row) => [
         dateTime(row.date),
         row.reference,
@@ -331,7 +331,7 @@ export default function CashFlowReport({
               <thead><tr><th>Tanggal</th><th>Referensi</th><th>Keterangan</th><th>Uang Masuk</th><th>Uang Keluar</th><th>Saldo</th></tr></thead>
               <tbody>
                 <tr className={styles.openingRow}>
-                  <td>—</td><td>—</td><td><strong>Saldo Awal</strong></td><td>—</td><td>—</td><td><strong>{money(statement.startBalance)}</strong></td>
+                  <td>—</td><td>—</td><td><strong>Saldo Awal</strong></td><td>—</td><td>—</td><td><strong>{statement.hasOpening ? money(statement.startBalance) : "Belum ditetapkan"}</strong></td>
                 </tr>
                 {statement.rows.map((row) => (
                   <tr key={row.id}>
