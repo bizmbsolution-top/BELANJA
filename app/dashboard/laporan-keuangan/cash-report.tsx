@@ -251,68 +251,69 @@ export default function CashFlowReport({
         <p>Posisi saldo terkini Finance dan Kas Project. Pilih View Details untuk melihat rekening koran.</p>
       </header>
 
-      {openingSaved && <div className={styles.success}>Saldo awal Finance berhasil disimpan.</div>}
-      {openingError && <div className={styles.error}>{openingError}</div>}
-
-      {!opening && (
-        <section className={styles.openingPanel}>
-          <div>
-            <h2>Saldo Awal Finance Belum Ditetapkan</h2>
-            <p>Masukkan saldo Finance sebelum transaksi pertama yang tercatat. Saldo ini menjadi dasar perhitungan posisi Finance saat ini.</p>
-          </div>
-          {canSetOpening ? (
-            <form action={setFinanceOpeningBalance} className={styles.openingForm}>
-              <label>Tanggal saldo awal<input name="openingDate" type="date" required /></label>
-              <label>Saldo awal (Rp)<input name="amount" type="text" inputMode="numeric" autoComplete="off" value={openingAmount} onChange={(event) => setOpeningAmount(formatThousands(event.target.value))} placeholder="Contoh: 500.000.000" required /></label>
-              <label>Catatan (opsional)<input name="notes" type="text" maxLength={500} placeholder="Saldo pembukaan kas dan bank Finance" /></label>
-              <button type="submit">Simpan Saldo Awal</button>
-            </form>
-          ) : (
-            <p className={styles.muted}>Hubungi pengguna Finance atau Superadmin tenant untuk menetapkan saldo awal.</p>
-          )}
-        </section>
-      )}
-
       <section className={styles.summaryGrid}>
-        <article className={styles.summaryCard}>
+        <button type="button" className={styles.summaryCard} aria-pressed={activeStatement === "finance"} onClick={() => setActiveStatement(activeStatement === "finance" ? null : "finance")}>
           <span>Saldo Finance</span>
           <strong>{financeCurrent === null ? "Belum ditetapkan" : money(financeCurrent)}</strong>
-          <button type="button" onClick={() => setActiveStatement(activeStatement === "finance" ? null : "finance")}>
-            {activeStatement === "finance" ? "Tutup Details" : "View Details"}
-          </button>
-        </article>
-        <article className={styles.summaryCard}>
+          <small>{activeStatement === "finance" ? "Tutup rincian" : "Klik untuk melihat rekening koran Finance"}</small>
+        </button>
+        <button type="button" className={styles.summaryCard} aria-pressed={activeStatement === "projects"} onClick={() => setActiveStatement(activeStatement === "projects" ? null : "projects")}>
           <span>Total Saldo Kas Project</span>
           <strong>{money(totalProjectCash)}</strong>
-          <small>Akumulasi seluruh Project</small>
-        </article>
-        <article className={styles.totalCard}>
+          <small>{activeStatement === "projects" ? "Tutup daftar Project" : "Klik untuk melihat saldo per Project"}</small>
+        </button>
+        <div className={styles.totalCard}>
           <span>Total Posisi Keuangan</span>
           <strong>{consolidated === null ? "Menunggu saldo awal Finance" : money(consolidated)}</strong>
           <small>Finance + seluruh Kas Project · transfer internal tidak dihitung dua kali</small>
-        </article>
+        </div>
       </section>
 
-      <section className={styles.projectSection}>
-        <div className={styles.sectionHeading}>
-          <div><h2>Saldo Kas Project</h2><p>Saldo terakhir berdasarkan mutasi masing-masing Project.</p></div>
-        </div>
-        {projects.length === 0 ? (
-          <div className={styles.empty}>Belum ada Project.</div>
-        ) : (
-          <div className={styles.projectGrid}>
-            {projects.map((project) => (
-              <article className={styles.projectCard} key={project.id}>
-                <div><span>{project.code}</span><h3>{project.name}</h3></div>
-                <strong>{money(projectBalances.get(project.id) ?? 0)}</strong>
-                <button type="button" onClick={() => setActiveStatement(activeStatement === project.id ? null : project.id)}>
-                  {activeStatement === project.id ? "Tutup Details" : "View Details"}
-                </button>
-              </article>
-            ))}
+      {activeStatement === "finance" && (
+        <>
+          {openingSaved && <div className={styles.success}>Saldo awal Finance berhasil disimpan.</div>}
+          {openingError && <div className={styles.error}>{openingError}</div>}
+          {!opening && (
+            <section className={styles.openingPanel}>
+              <div>
+                <h2>Saldo Awal Finance Belum Ditetapkan</h2>
+                <p>Masukkan saldo Finance sebelum transaksi pertama yang tercatat. Saldo ini menjadi dasar perhitungan posisi Finance saat ini.</p>
+              </div>
+              {canSetOpening ? (
+                <form action={setFinanceOpeningBalance} className={styles.openingForm}>
+                  <label>Tanggal saldo awal<input name="openingDate" type="date" required /></label>
+                  <label>Saldo awal (Rp)<input name="amount" type="text" inputMode="numeric" autoComplete="off" value={openingAmount} onChange={(event) => setOpeningAmount(formatThousands(event.target.value))} placeholder="Contoh: 500.000.000" required /></label>
+                  <label>Catatan (opsional)<input name="notes" type="text" maxLength={500} placeholder="Saldo pembukaan kas dan bank Finance" /></label>
+                  <button type="submit">Simpan Saldo Awal</button>
+                </form>
+              ) : (
+                <p className={styles.muted}>Hubungi pengguna Finance atau Superadmin tenant untuk menetapkan saldo awal.</p>
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {activeStatement === "projects" && (
+        <section className={styles.projectSection}>
+          <div className={styles.sectionHeading}>
+            <div><h2>Saldo Kas per Project</h2><p>Pilih salah satu Project untuk membuka rekening koran detailnya.</p></div>
           </div>
-        )}
-      </section>
+          {projects.length === 0 ? (
+            <div className={styles.empty}>Belum ada Project.</div>
+          ) : (
+            <div className={styles.projectGrid}>
+              {projects.map((project) => (
+                <button type="button" className={styles.projectCard} key={project.id} aria-pressed={activeStatement === project.id} onClick={() => setActiveStatement(project.id)}>
+                  <div><span>{project.code}</span><h3>{project.name}</h3></div>
+                  <strong>{money(projectBalances.get(project.id) ?? 0)}</strong>
+                  <small>{activeStatement === project.id ? "Rekening koran terbuka di bawah" : "Klik untuk melihat rekening koran"}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {statement && (
         <section className={`${styles.statementPanel} ${styles.printArea}`}>
