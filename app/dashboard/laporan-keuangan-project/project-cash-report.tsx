@@ -47,7 +47,7 @@ export default function ProjectCashReport({ projects, rows }: { projects: CashPr
     if (!activeProject) return null;
     const sorted: StatementRow[] = rows.filter((row) => row.project_id === activeProject).map((row) => {
       const amount = Math.abs(number(row.amount));
-      const incoming = row.entry_type === "credit" || number(row.amount) > 0;
+      const incoming = row.entry_type === "credit";
       return { id: row.id, date: row.created_at, reference: referenceFromDescription(row.description),
         description: row.description, incoming: incoming ? amount : 0, outgoing: incoming ? 0 : amount,
         signed: incoming ? amount : -amount };
