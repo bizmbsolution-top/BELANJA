@@ -65,8 +65,14 @@ export default async function KasPembayaranPage() {
         .in("project_id", projectIds).order("executed_at", { ascending: false }).limit(500)
     : { data: [], error: null };
   if (fundError) throw new Error("Daftar pengajuan dana untuk settlement gagal dimuat.");
+  const fundIds = (fundRows ?? []).map((row) => row.id);
+  const { data: fundPaymentRows, error: fundPaymentError } = fundIds.length
+    ? await admin.from("expense_payments").select("fund_request_id,amount").eq("tenant_id", actor.tenantId)
+        .eq("status", "Posted").in("fund_request_id", fundIds).limit(10000)
+    : { data: [], error: null };
+  if (fundPaymentError) throw new Error("Alokasi settlement pengajuan dana gagal dimuat.");
   const allocated: Record<string, number> = {};
-  for (const payment of paymentResult.data ?? []) {
+  for (const payment of fundPaymentRows ?? []) {
     if (payment.fund_request_id) allocated[payment.fund_request_id] = (allocated[payment.fund_request_id] ?? 0) + Number(payment.amount);
   }
   const fundRequests = (fundRows ?? []).map((row) => ({
