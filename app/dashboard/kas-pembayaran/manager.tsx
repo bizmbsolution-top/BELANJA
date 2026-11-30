@@ -10,8 +10,11 @@ export type CashierAp = {
   project_id: string; project_name: string; amount: number; status: string;
 };
 export type CashierPayment = {
-  id: string; expense_id: string; payment_date: string; amount: number;
+  id: string; expense_id: string; fund_request_id: string | null; payment_date: string; amount: number;
   payment_reference: string | null; notes: string | null; created_at: string;
+};
+export type CashierFundRequest = {
+  id: string; code: string; project_id: string; project_name: string; executed_amount: number; allocated_amount: number; remaining_amount: number; requested_at: string; purpose: string;
 };
 export type CashierEvidence = {
   id: string; expense_payment_id: string; original_file_name: string; mime_type: string; signed_url: string;
@@ -25,11 +28,12 @@ const date = (value: string) => new Intl.DateTimeFormat("id-ID", {
 }).format(new Date(value.length === 10 ? value + "T00:00:00" : value));
 
 export default function CashierPaymentManager({
-  documents, payments, evidence, balances, canPost, today,
+  documents, payments, evidence, fundRequests, balances, canPost, today,
 }: {
   documents: CashierAp[];
   payments: CashierPayment[];
   evidence: CashierEvidence[];
+  fundRequests: CashierFundRequest[];
   balances: Record<string, number>;
   canPost: boolean;
   today: string;
@@ -43,6 +47,7 @@ export default function CashierPaymentManager({
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [fundRequestId, setFundRequestId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
@@ -70,6 +75,8 @@ export default function CashierPaymentManager({
     setPaymentDate(today);
     setReference("");
     setNotes("");
+    setEvidenceFile(null);
+    setFundRequestId("");
     setError("");
     setSuccess("");
   }
@@ -90,25 +97,16 @@ export default function CashierPaymentManager({
     if (!selected) return;
     const numericAmount = Number(amount.replace(/\D/g, ""));
     setSaving(true); setError(""); setSuccess("");
+    if (!fundRequestId) { setSaving(false); setError("Pilih pengajuan dana yang akan diselesaikan."); return; }
+    if (!evidenceFile) { setSaving(false); setError("Bukti pembayaran wajib diunggah sebelum pembayaran dicatat."); return; }
     const result = await postApCashierPayment({
-      expenseId: selected.id, paymentDate, amount: numericAmount,
-      reference: reference.trim(), notes: notes.trim(),
+      expenseId: selected.id, fundRequestId, paymentDate, amount: numericAmount,
+      reference: reference.trim(), notes: notes.trim(), evidenceFile,
     });
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
-    setAmount(""); setReference(""); setNotes("");
-    if (evidenceFile) {
-      const uploadResult = await uploadApPaymentEvidence(result.paymentId, evidenceFile);
-      setEvidenceFile(null);
-      if (!uploadResult.ok) {
-        setSuccess("Pembayaran sudah tercatat, tetapi bukti belum terunggah. Tambahkan bukti dari riwayat pembayaran.");
-        setError(uploadResult.error);
-      } else {
-        setSuccess("Pembayaran dan bukti berhasil dicatat.");
-      }
-    } else {
-      setSuccess("Pembayaran berhasil dicatat dan saldo Kasir diperbarui.");
-    }
+    setAmount(""); setReference(""); setNotes(""); setEvidenceFile(null); setFundRequestId("");
+    setSuccess("Pembayaran dan bukti berhasil dicatat. Saldo Kasir serta settlement pengajuan dana diperbarui.");
     router.refresh();
   }
 
@@ -122,7 +120,7 @@ export default function CashierPaymentManager({
 
       <section className={styles.notice}>
         <strong>Pembayaran tunai melalui Kasir</strong>
-        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Pembayaran bertahap diperbolehkan selama tidak melebihi sisa kewajiban. Transfer langsung dari Bank akan diaktifkan pada tahap rekening Bank.</p>
+        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Setiap pembayaran wajib memilih pengajuan dana yang sesuai Project dan melampirkan bukti. AP wajib dibayar lunas dalam satu kali pembayaran. Nominal harus sama dengan seluruh sisa kewajiban AP.</p>
       </section>
 
       <section className={styles.summary}>
@@ -135,7 +133,7 @@ export default function CashierPaymentManager({
 
       <section className={styles.panel}>
         <div className={styles.panelHead}>
-          <div><h2>Daftar AP Menunggu Pembayaran</h2><p>{visible.length} dokumen ditampilkan</p></div>
+          <div><h2>Pengajuan AP untuk Persetujuan Kasir</h2><p>{visible.length} dokumen ditampilkan</p></div>
           <div className={styles.filters}>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari kode, penerima, Project..." aria-label="Cari AP" />
             <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter pembayaran">
@@ -151,7 +149,7 @@ export default function CashierPaymentManager({
               return <article className={styles.apCard} key={doc.id}>
                 <div className={styles.cardTop}>
                   <div><strong>{doc.code}</strong><span>{date(doc.expense_date)} · {doc.project_name}</span></div>
-                  <span className={outstanding > 0 ? styles.pending : styles.paid}>{outstanding > 0 ? (paid > 0 ? "Partial" : "Menunggu") : "Dibayar"}</span>
+                  <span className={outstanding > 0 ? styles.pending : styles.paid}>{outstanding > 0 ? (paid > 0 ? "Dalam Proses" : "Pengajuan") : "Closed"}</span>
                 </div>
                 <p className={styles.recipient}>{doc.recipient_name}</p>
                 <div className={styles.amountGrid}>
@@ -161,7 +159,7 @@ export default function CashierPaymentManager({
                 </div>
                 <div className={styles.cardActions}>
                   <button type="button" className={styles.secondary} onClick={() => openPayment(doc)}>Lihat Riwayat</button>
-                  {canPost && outstanding > 0 && <button type="button" className={styles.primary} onClick={() => openPayment(doc)}>Catat Pembayaran</button>}
+                  {canPost && outstanding > 0 && paid <= 0 && <button type="button" className={styles.primary} onClick={() => openPayment(doc)}>Catat Pembayaran</button>}
                 </div>
               </article>;
             })}
@@ -210,20 +208,23 @@ export default function CashierPaymentManager({
               </article>;
             })}
           </div>
-          {canPost && selectedOutstanding > 0 && <div className={styles.paymentForm}>
-            <h3>Catat Pembayaran Tunai</h3>
+          {canPost && selectedOutstanding > 0 && selectedPaid <= 0 && <div className={styles.paymentForm}>
+            <h3>Pengajuan AP · Persetujuan dan Pembayaran Kasir</h3>
+            <label>Pengajuan Dana yang Diselesaikan *<select required value={fundRequestId} onChange={(e) => setFundRequestId(e.target.value)}><option value="">Pilih pengajuan dana</option>{fundRequests.filter((item) => item.project_id === selected.project_id && item.remaining_amount >= selectedOutstanding).map((item) => <option key={item.id} value={item.id}>{item.code} · Sisa {money(item.remaining_amount)}</option>)}</select></label>
+            <p className={styles.helper}>Pilih manual pengajuan dana dengan saldo yang cukup untuk membayar AP secara lunas. Sistem tidak menggunakan FIFO.</p>
             <label>Tanggal Pembayaran<input type="date" value={paymentDate} max={today} onChange={(e) => setPaymentDate(e.target.value)} /></label>
-            <label>Nominal Pembayaran (Rp)<input inputMode="numeric" value={amount ? new Intl.NumberFormat("id-ID").format(Number(amount.replace(/\D/g,""))) : ""} onChange={(e) => setAmount(e.target.value.replace(/\D/g,""))} placeholder="Masukkan nominal" /></label>
-            <p className={styles.helper}>Maksimal pembayaran saat ini: <strong>{money(selectedOutstanding)}</strong></p>
+            <label>Nominal Pembayaran (Rp)<input inputMode="numeric" value={new Intl.NumberFormat("id-ID").format(selectedOutstanding)} readOnly aria-readonly="true" /></label>
+            <p className={styles.helper}>Nominal dikunci sebesar seluruh sisa kewajiban AP. Pembayaran sebagian tidak diperbolehkan.</p>
             <label>Referensi / No. Bukti (opsional)<input maxLength={160} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Nomor kuitansi atau referensi kas" /></label>
             <label>Catatan (opsional)<textarea rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan pembayaran" /></label>
-            <label>Bukti Pembayaran (opsional, PDF/JPG/PNG · maks. 10 MB)<input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setEvidenceFile(e.target.files?.[0] ?? null)} /></label>
+            <label>Bukti Pembayaran * (wajib, PDF/JPG/PNG · maks. 10 MB)<input required type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setEvidenceFile(e.target.files?.[0] ?? null)} /></label>
             {evidenceFile && <p className={styles.helper}>File dipilih: <strong>{evidenceFile.name}</strong></p>}
             {error && <p className={styles.error} role="alert">{error}</p>}
             {success && <p className={styles.success} role="status">{success}</p>}
-            <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !amount || Number(amount.replace(/\D/g,"")) <= 0} onClick={submitPayment}>{saving ? "Menyimpan..." : "Simpan Pembayaran"}</button></div>
+            <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !fundRequestId || !evidenceFile || selectedOutstanding <= 0} onClick={submitPayment}>{saving ? "Memproses..." : "Setujui & Catat Pembayaran"}</button></div>
           </div>}
-          {(!canPost || selectedOutstanding <= 0) && <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button></div>}
+          {canPost && selectedOutstanding > 0 && selectedPaid > 0 && <p className={styles.warning}>AP ini sudah memiliki riwayat pembayaran. Sesuai aturan satu kali bayar lunas, pembayaran tambahan tidak dapat dilakukan.</p>}
+          {(!canPost || selectedOutstanding <= 0 || selectedPaid > 0) && <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button></div>}
         </section>
       </div>}
     </main>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { cancelExpense, createExpenseDraft, deleteExpenseDocument, openExpenseDocument, openExpensePaymentEvidence, payExpense, submitExpense, updateExpenseDraft, uploadExpenseDocuments, uploadExpensePaymentEvidence } from "./actions";
 import styles from "./expenses.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
@@ -29,8 +29,11 @@ export default function ExpenseManager({categories,projects,initialItems,balance
   canCreate:boolean;canPay:boolean;canViewBalances:boolean;canCancel:boolean;
 }) {
   const router=useRouter();
+  const searchParams=useSearchParams();
+  const requestedStatus=searchParams.get("status");
+  const initialStatus: Expense["status"]|"" = requestedStatus==="Menunggu Pembayaran" ? "Menunggu Pembayaran" : "";
   const [showForm,setShowForm]=useState(false),[saving,setSaving]=useState(false);
-  const [message,setMessage]=useState(""),[error,setError]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("Semua"),[selectedStatus,setSelectedStatus]=useState<Expense["status"]|"">(""),[selectedDetailId,setSelectedDetailId]=useState("");
+  const [message,setMessage]=useState(""),[error,setError]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("Semua"),[selectedStatus,setSelectedStatus]=useState<Expense["status"]|"">(initialStatus),[selectedDetailId,setSelectedDetailId]=useState("");
   const [editId,setEditId]=useState(""),[dateValue,setDateValue]=useState(new Date().toLocaleDateString("en-CA"));
   const [projectId,setProjectId]=useState(projects[0]?.id??""),[categoryId,setCategoryId]=useState("");
   const [description,setDescription]=useState(""),[amount,setAmount]=useState("");

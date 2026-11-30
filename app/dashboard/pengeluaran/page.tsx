@@ -28,7 +28,7 @@ export default async function PengeluaranPage() {
   const activeRole = actor.tenantRole === "superadmin" ? "Superadmin" : actor.activeRole;
   const canViewBalances = actor.tenantRole === "superadmin" || ["Cashier", "Finance", "Management"].includes(activeRole ?? "");
   const [{ data: rawExpenses, error: expenseError }, ledgerResult] = await Promise.all([
-    admin.from("expenses").select("id,code,expense_date,project_id,expense_category_id,description,amount,payment_method,paid_method,paid_at,paid_amount,submitted_at,status,cancellation_reason,cancelled_at,created_at,created_by,expense_categories(name),projects(code,name),expense_documents(id,file_name,mime_type,file_size,uploaded_at),expense_payment_documents(id,file_name,mime_type,file_size,uploaded_at)").eq("tenant_id", actor.tenantId)
+    admin.from("expenses").select("id,code,expense_date,project_id,expense_category_id,description,amount,payment_method,paid_method,paid_at,paid_amount,submitted_at,status,cancellation_reason,cancelled_at,created_at,created_by,expense_categories!expenses_expense_category_id_fkey(name),projects!expenses_project_id_fkey(code,name),expense_documents(id,file_name,mime_type,file_size,uploaded_at),expense_payment_documents(id,file_name,mime_type,file_size,uploaded_at)").eq("tenant_id", actor.tenantId)
       .order("created_at", { ascending: false }).limit(300),
     canViewBalances
       ? admin.from("project_cash_ledger").select("project_id,amount").eq("tenant_id", actor.tenantId).in("project_id", projects.length ? projects.map(p => p.id) : ["00000000-0000-0000-0000-000000000000"])

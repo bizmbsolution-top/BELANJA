@@ -103,11 +103,15 @@ export async function uploadApPaymentEvidence(paymentId: string, file: File): Pr
 
 export async function postApCashierPayment(input: {
   expenseId: string;
+  fundRequestId: string;
   paymentDate: string;
   amount: number;
   reference?: string;
   notes?: string;
+  evidenceFile: File;
 }): Promise<PaymentResult> {
+  let objectPath: string | null = null;
+  let storageAdmin: ReturnType<typeof createAdminClient> | null = null;
   try {
     const actor = await getAccessContext();
     if (actor.isOwner || !actor.tenantId) return { ok: false, error: "Akun ini bukan pengguna operasional perusahaan." };
@@ -121,7 +125,9 @@ export async function postApCashierPayment(input: {
       if (error) return { ok: false, error: "Izin payment.post tidak dapat diverifikasi." };
       if (data?.effect !== "allow") return { ok: false, error: "Akun ini belum memiliki izin Catat Pembayaran (payment.post)." };
     }
-    if (!UUID.test(input?.expenseId ?? "")) return { ok: false, error: "Dokumen AP tidak valid." };
+    if (!UUID.test(input?.expenseId ?? "") || !UUID.test(input?.fundRequestId ?? "")) {
+      return { ok: false, error: "Dokumen AP atau pengajuan dana tidak valid." };
+    }
     if (typeof input.paymentDate !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(input.paymentDate)) {
       return { ok: false, error: "Tanggal pembayaran tidak valid." };
     }
@@ -134,34 +140,76 @@ export async function postApCashierPayment(input: {
     if ((input.reference ?? "").length > 160 || (input.notes ?? "").length > 500) {
       return { ok: false, error: "Referensi maksimal 160 karakter dan catatan maksimal 500 karakter." };
     }
-
-    const admin = createAdminClient();
-    const { data, error } = await admin.rpc("ap_post_cashier_payment_with_audit", {
-      p_expense_id: input.expenseId,
-      p_actor_user_id: actor.userId,
-      p_tenant_id: actor.tenantId,
-      p_payment_date: input.paymentDate,
-      p_amount: input.amount,
-      p_payment_reference: (input.reference ?? "").trim() || null,
-      p_notes: (input.notes ?? "").trim() || null,
-    });
-    if (error) {
-      const msg = error.message ?? "";
-      if (msg.includes("exceeds AP outstanding")) return { ok: false, error: "Nominal melebihi sisa kewajiban AP." };
-      if (msg.includes("Insufficient project cashier")) return { ok: false, error: "Saldo Kasir Project tidak mencukupi." };
-      if (msg.includes("not awaiting payment")) return { ok: false, error: "AP tidak lagi menunggu pembayaran atau sudah lunas." };
-      if (msg.includes("outside Cashier work scope")) return { ok: false, error: "Project AP berada di luar Area Kerja akun Kasir." };
-      if (msg.includes("Cashier role")) return { ok: false, error: "Role Cashier diperlukan untuk pembayaran tunai." };
-      if (msg.includes("payment.post")) return { ok: false, error: "Izin Catat Pembayaran belum diberikan." };
-      if (msg.includes("date is invalid")) return { ok: false, error: "Tanggal pembayaran tidak valid atau berada di masa depan." };
-      return { ok: false, error: `Pembayaran ditolak database: ${msg.replace(/[\\u0000-\\u001f\\u007f]/g, " ").slice(0, 220)}` };
+    const file=input.evidenceFile;
+    if (!(file instanceof File) || file.size<=0 || file.size>MAX_EVIDENCE_BYTES) return { ok:false,error:"Bukti pembayaran wajib dipilih dan maksimal 10 MB." };
+    const mimeExt:Record<string,string>={"application/pdf":"pdf","image/jpeg":"jpg","image/png":"png"};
+    if (!mimeExt[file.type]) return {ok:false,error:"Format bukti harus PDF, JPG, atau PNG."};
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const isPdf=bytes.length>=5 && String.fromCharCode(...bytes.slice(0,5))==="%PDF-";
+    const isJpeg=bytes.length>=3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff;
+    const isPng=bytes.length>=8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+    if (!(isPdf&&file.type==="application/pdf") && !(isJpeg&&file.type==="image/jpeg") && !(isPng&&file.type==="image/png")) {
+      return {ok:false,error:"Isi file tidak sesuai dengan format yang dipilih."};
     }
-    if (typeof data !== "string" || !UUID.test(data)) return { ok: false, error: "Layanan pembayaran tidak mengembalikan nomor transaksi." };
+    const rawName=file.name.split(/[\\\\/]/).pop() ?? "bukti";
+    const safeName=rawName.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-120)||"bukti";
+    const sha256=createHash("sha256").update(bytes).digest("hex");
+    const admin=createAdminClient(); storageAdmin=admin;
+    const [{data: expenseRow,error: expenseError},{data: existingPayments,error: paymentsError}] = await Promise.all([
+      admin.from("expenses").select("amount,status").eq("id",input.expenseId).eq("tenant_id",actor.tenantId).eq("ap_version",2).maybeSingle(),
+      admin.from("expense_payments").select("amount").eq("tenant_id",actor.tenantId).eq("expense_id",input.expenseId).eq("status","Posted"),
+    ]);
+    if (expenseError || paymentsError || !expenseRow) return {ok:false,error:"Sisa kewajiban AP gagal diverifikasi."};
+    if (expenseRow.status !== "Menunggu Pembayaran") return {ok:false,error:"AP tidak lagi berstatus Menunggu Pembayaran."};
+    const alreadyPaid = (existingPayments ?? []).reduce((sum,row)=>sum+Number(row.amount),0);
+    const outstanding = Number(expenseRow.amount)-alreadyPaid;
+    if (alreadyPaid > 0) return {ok:false,error:"AP sudah memiliki riwayat pembayaran. Sistem hanya mengizinkan satu kali pembayaran lunas."};
+    if (outstanding <= 0) return {ok:false,error:"AP sudah lunas."};
+    if (input.amount !== Number(expenseRow.amount)) return {ok:false,error:"AP wajib dibayar lunas dalam satu kali pembayaran. Nominal harus sama dengan total AP."};
+    objectPath=`${actor.tenantId}/${input.expenseId}/${randomUUID()}.${mimeExt[file.type]}`;
+    const {error:uploadError}=await admin.storage.from(EVIDENCE_BUCKET).upload(objectPath,bytes,{contentType:file.type,cacheControl:"3600",upsert:false});
+    if(uploadError) return {ok:false,error:"Bukti gagal diunggah ke penyimpanan privat."};
+
+    const {data,error}=await admin.rpc("ap_post_cashier_payment_with_fund_settlement_and_audit",{
+      p_expense_id:input.expenseId,
+      p_actor_user_id:actor.userId,
+      p_tenant_id:actor.tenantId,
+      p_fund_request_id:input.fundRequestId,
+      p_payment_date:input.paymentDate,
+      p_amount:input.amount,
+      p_payment_reference:(input.reference??"").trim()||null,
+      p_notes:(input.notes??"").trim()||null,
+      p_evidence_path:objectPath,
+      p_evidence_file_name:safeName,
+      p_evidence_mime_type:file.type,
+      p_evidence_byte_size:bytes.byteLength,
+      p_evidence_sha256:sha256,
+    });
+    if(error) {
+      await admin.storage.from(EVIDENCE_BUCKET).remove([objectPath]); objectPath=null;
+      const msg=error.message??"";
+      if(msg.includes("AP already has a payment")) return {ok:false,error:"AP sudah memiliki riwayat pembayaran. Sistem hanya mengizinkan satu kali pembayaran lunas."};
+      if(msg.includes("must equal full AP amount")) return {ok:false,error:"Nominal harus sama dengan total AP. Pembayaran sebagian tidak diperbolehkan."};
+      if(msg.includes("exceeds AP outstanding")) return {ok:false,error:"Nominal melebihi sisa kewajiban AP."};
+      if(msg.includes("Insufficient project cashier")) return {ok:false,error:"Saldo Kasir Project tidak mencukupi."};
+      if(msg.includes("Selected fund request")) return {ok:false,error:"Pengajuan dana yang dipilih tidak sesuai atau saldonya tidak mencukupi."};
+      if(msg.includes("exceeds selected fund request")) return {ok:false,error:"Nominal melebihi sisa dana pada pengajuan yang dipilih."};
+      if(msg.includes("not awaiting payment")) return {ok:false,error:"AP tidak lagi menunggu pembayaran atau sudah lunas."};
+      if(msg.includes("outside Cashier work scope")) return {ok:false,error:"Project AP berada di luar Area Kerja akun Kasir."};
+      if(msg.includes("payment.post")) return {ok:false,error:"Izin Catat Pembayaran belum diberikan."};
+      return {ok:false,error:`Pembayaran ditolak database: ${msg.replace(/[\\u0000-\\u001f\\u007f]/g," ").slice(0,220)}`};
+    }
+    if(typeof data!=="string"||!UUID.test(data)) {
+      if(objectPath) await admin.storage.from(EVIDENCE_BUCKET).remove([objectPath]);
+      return {ok:false,error:"Layanan pembayaran tidak mengembalikan nomor transaksi."};
+    }
+    objectPath=null;
     revalidatePath("/dashboard/kas-pembayaran");
     revalidatePath("/dashboard/ap");
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
-    return { ok: true, paymentId: data };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Pembayaran gagal diproses." };
+    return {ok:true,paymentId:data};
+  } catch(error) {
+    if(objectPath&&storageAdmin) { try { await storageAdmin.storage.from(EVIDENCE_BUCKET).remove([objectPath]); } catch {} }
+    return {ok:false,error:error instanceof Error?error.message:"Pembayaran gagal diproses."};
   }
 }

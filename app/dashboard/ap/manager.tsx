@@ -152,7 +152,7 @@ export default function ApManager({
           <p>{documents.length ? "Ubah kata pencarian atau filter status." : "Gunakan tombol “Tambah Pengeluaran” untuk mencatat kewajiban pembayaran kepada Supplier."}</p>
         </div> : <div className={styles.tableWrap}><table><thead><tr><th>No. Pengeluaran</th><th>Tanggal</th><th>Dibayarkan Kepada</th><th>Project</th><th>Total</th><th>Status</th></tr></thead>
           <tbody>{visible.map((item) => <tr key={item.id} className={selected === item.id ? styles.selected : ""} onClick={() => { setSelected(selected === item.id ? "" : item.id); setActionError(""); }}>
-            <td><strong>{item.code}</strong></td><td>{date(item.expense_date)}</td><td>{item.recipient_name}</td><td>{item.project}</td><td className={styles.amount}>{money(Number(item.amount))}</td><td><span className={styles.status}>{item.status}</span></td>
+            <td><strong>{item.code}</strong></td><td>{date(item.expense_date)}</td><td>{item.recipient_name}</td><td>{item.project}</td><td className={styles.amount}>{money(Number(item.amount))}</td><td><span className={styles.status}>{item.status === "Menunggu Pembayaran" ? "Pengajuan" : item.status === "Dibayar" ? "Closed" : item.status === "Partial" ? "Dalam Proses" : item.status}</span></td>
           </tr>)}</tbody></table></div>}
       </section>
       {selectedDoc && <section className={styles.detail}>

@@ -23,7 +23,7 @@ export default async function SalesExpenseReportPage() {
   const projectIds = projects.map(project => project.id);
   const fallbackId = "00000000-0000-0000-0000-000000000000";
   const [{ data: orders, error: orderError }, { data: customers }, { data: items, error: itemError }, { data: expenses, error: expenseError }, { data: closings, error: closingError }, { data: apRows, error: apError }] = await Promise.all([
-    admin.from("sales_orders").select("id,code,customer_id,project_id,ba_number,ba_date,received_weight_kg,final_amount,status").eq("tenant_id", actor.tenantId).eq("status","Selesai").in("project_id", projectIds.length ? projectIds : [fallbackId]).not("ba_date","is",null).order("ba_date",{ascending:false}).limit(1500),
+    admin.from("sales_orders").select("id,code,customer_id,project_id,ba_number,ba_date,received_weight_kg,final_grade_value,final_amount,status").eq("tenant_id", actor.tenantId).eq("status","Selesai").in("project_id", projectIds.length ? projectIds : [fallbackId]).not("ba_date","is",null).order("ba_date",{ascending:false}).limit(1500),
     admin.from("customers").select("id,name").eq("tenant_id", actor.tenantId),
     admin.from("sales_order_expense_items").select("id,sales_order_id,master_code_snapshot,master_name_snapshot,expense_type,final_amount,recipient_name_snapshot,status").eq("tenant_id", actor.tenantId).limit(5000),
     admin.from("expenses").select("id,code,status,amount,paid_amount,paid_at,paid_method,sales_order_expense_item_id").eq("tenant_id", actor.tenantId).eq("ap_version",1).not("sales_order_expense_item_id","is",null).limit(5000),

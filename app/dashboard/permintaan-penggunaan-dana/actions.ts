@@ -50,7 +50,7 @@ export async function uploadFundRequestDocuments(requestId: string, formData: Fo
     const admin = createAdminClient();
     const { data: request } = await admin.from("fund_requests").select("id,project_id,status").eq("tenant_id",actor.tenantId).eq("id", requestId).maybeSingle();
     if (!request || request.status !== "Menunggu Eksekusi") return { ok: false, error: "Bukti hanya dapat ditambahkan sebelum eksekusi selesai." };
-    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin" || actor.roles.includes("Finance"), actor.tenantId);
+    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.tenantId);
     const files = formData.getAll("files").filter((v): v is File => v instanceof File && v.size > 0);
     if (!files.length) return { ok: false, error: "Pilih minimal satu file." };
     if (files.length > 10 || files.reduce((n, f) => n + f.size, 0) > 20 * 1024 * 1024) return { ok: false, error: "Maksimal 10 file dan total 20 MB per unggahan." };
@@ -88,7 +88,7 @@ export async function openFundRequestDocument(documentId: string): Promise<Resul
     if (!doc) return { ok: false, error: "Dokumen tidak ditemukan." };
     const { data: request } = await admin.from("fund_requests").select("project_id").eq("tenant_id",actor.tenantId).eq("id", doc.fund_request_id).maybeSingle();
     if (!request) return { ok: false, error: "Permintaan dana tidak ditemukan." };
-    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin" || actor.roles.includes("Finance") || actor.roles.includes("Management"), actor.tenantId);
+    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.tenantId);
     const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(doc.storage_path, 60);
     if (error || !data?.signedUrl) return { ok: false, error: "Bukti gagal dibuka." };
     return { ok: true, url: data.signedUrl };
@@ -111,8 +111,11 @@ export async function executeFundRequest(input: { requestId: string; amount: str
     const admin = createAdminClient();
     const { data: request } = await admin.from("fund_requests").select("project_id,request_amount,status").eq("tenant_id",actor.tenantId).eq("id", requestId).maybeSingle();
     if (!request || request.status !== "Menunggu Eksekusi") return { ok: false, error: "Permintaan tidak ditemukan atau sudah dieksekusi." };
-    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin" || actor.roles.includes("Finance"), actor.tenantId);
-    if (amount < Number(request.request_amount)) return { ok: false, error: "Nominal aktual tidak boleh kurang dari nominal yang diminta." };
+    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.tenantId);
+    const { count: evidenceCount, error: evidenceError } = await admin.from("fund_request_documents")
+      .select("id", { count: "exact", head: true }).eq("tenant_id", actor.tenantId).eq("fund_request_id", requestId);
+    if (evidenceError || !evidenceCount) return { ok: false, error: "Bukti transfer atau penyerahan wajib tercatat sebelum dana dieksekusi." };
+    if (amount > Number(request.request_amount)) return { ok: false, error: "Nominal aktual tidak boleh melebihi nominal permintaan dana." };
     const { error } = await admin.rpc("execute_fund_request_with_audit", {
       p_fund_request_id: requestId, p_actor_user_id: actor.userId, p_executed_amount: amount,
       p_payment_method: method, p_execution_note: note || null,

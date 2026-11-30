@@ -1,6 +1,6 @@
 import { guardPage, requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-import CashierPaymentManager, { type CashierAp, type CashierPayment, type CashierEvidence } from "./manager";
+import CashierPaymentManager, { type CashierAp, type CashierPayment, type CashierEvidence, type CashierFundRequest } from "./manager";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -46,7 +46,7 @@ export default async function KasPembayaranPage() {
   const [paymentResult, ledgerResult] = await Promise.all([
     expenseIds.length
       ? admin.from("expense_payments")
-          .select("id,expense_id,payment_date,amount,payment_reference,notes,created_at")
+          .select("id,expense_id,fund_request_id,payment_date,amount,payment_reference,notes,created_at")
           .eq("tenant_id", actor.tenantId).in("expense_id", expenseIds).eq("status", "Posted")
           .order("payment_date", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
@@ -58,6 +58,30 @@ export default async function KasPembayaranPage() {
   if (paymentResult.error || ledgerResult.error) throw new Error("Riwayat pembayaran atau saldo Kasir gagal dimuat.");
 
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+  const { data: fundRows, error: fundError } = projectIds.length
+    ? await admin.from("fund_requests")
+        .select("id,code,project_id,executed_amount,requested_at,purpose")
+        .eq("tenant_id", actor.tenantId).eq("status", "Selesai")
+        .in("project_id", projectIds).order("executed_at", { ascending: false }).limit(500)
+    : { data: [], error: null };
+  if (fundError) throw new Error("Daftar pengajuan dana untuk settlement gagal dimuat.");
+  const fundIds = (fundRows ?? []).map((row) => row.id);
+  const { data: fundPaymentRows, error: fundPaymentError } = fundIds.length
+    ? await admin.from("expense_payments").select("fund_request_id,amount").eq("tenant_id", actor.tenantId)
+        .eq("status", "Posted").in("fund_request_id", fundIds).limit(10000)
+    : { data: [], error: null };
+  if (fundPaymentError) throw new Error("Alokasi settlement pengajuan dana gagal dimuat.");
+  const allocated: Record<string, number> = {};
+  for (const payment of fundPaymentRows ?? []) {
+    if (payment.fund_request_id) allocated[payment.fund_request_id] = (allocated[payment.fund_request_id] ?? 0) + Number(payment.amount);
+  }
+  const fundRequests = (fundRows ?? []).map((row) => ({
+    ...row,
+    project_name: projectNames.get(row.project_id) ?? "Project",
+    allocated_amount: allocated[row.id] ?? 0,
+    remaining_amount: Math.max(0, Number(row.executed_amount ?? 0) - (allocated[row.id] ?? 0)),
+  }));
+
   const documents: CashierAp[] = (rows ?? []).map((row) => ({
     ...row,
     project_name: projectNames.get(row.project_id) ?? "Project",
@@ -82,6 +106,7 @@ export default async function KasPembayaranPage() {
     documents={documents}
     payments={payments}
     evidence={evidence}
+    fundRequests={fundRequests as CashierFundRequest[]}
     balances={balances}
     canPost={canPost}
     today={new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" })}
