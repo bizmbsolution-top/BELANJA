@@ -22,7 +22,7 @@ Status: approved business-rule alignment; documentation only. No application cod
   - `Royalti Fee Kemitraan` — `company_payable`
   - `Biaya Keamanan` — `company_payable`
   - `Fee Keamanan` — `company_payable`
-- SCF being present in the invoice deduction master does not mean an SCF company-payable AP category is already configured. Confirm the tenant category master; add/configure it only through an explicitly authorized category-master change if absent.
+- SCF being present in the invoice deduction master does not mean an SCF company-payable AP category is already configured. A read-only production query found no SCF-named row in `expense_categories`. The MBS tenant has active `Royalti Fee Kemitraan` and `Biaya Keamanan` company-payable categories, but no SCF category. Add/configure the SCF company-payable category as a separate, explicitly authorized category-master change before AP users need it.
 - AP's BA reference is at document/header level. One AP document can be linked to one BA; line items inherit that document relationship for BA reporting.
 
 ## Approved business rules
