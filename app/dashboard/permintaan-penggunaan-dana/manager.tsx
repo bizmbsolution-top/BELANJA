@@ -16,11 +16,16 @@ export type FundRequest = {
 const money = (v: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
 const amountInput = (v: string) => v.replace(/\D/g, "").slice(0, 16).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const dateTime = (v: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(v));
+export type PendingExpense = {
+  id: string; code: string; expense_date: string; recipient_name: string | null; description: string;
+  amount: number; project_id: string; status: string; submitted_at: string | null;
+  project: { id: string; code: string; name: string } | null;
+};
 type CashierSummary = { cashierBalance:number; executedAmount:number; executedCount:number; pendingApAmount:number; pendingApCount:number; waitingFundCount:number; pendingExpenseAmount:number; pendingExpenseCount:number };
 const size = (v: number) => v < 1048576 ? `${Math.max(1, Math.round(v / 1024))} KB` : `${(v / 1048576).toFixed(1)} MB`;
 
-export default function FundRequestManager({ projects, requestProjects, initialRequests, balances, summary, canRequest, canExecute }: {
-  projects: ProjectOption[]; requestProjects: ProjectOption[]; initialRequests: FundRequest[]; balances: Record<string, number>; summary: CashierSummary;
+export default function FundRequestManager({ projects, requestProjects, initialRequests, pendingExpenses, balances, summary, canRequest, canExecute }: {
+  projects: ProjectOption[]; requestProjects: ProjectOption[]; initialRequests: FundRequest[]; pendingExpenses: PendingExpense[]; balances: Record<string, number>; summary: CashierSummary;
   canRequest: boolean; canExecute: boolean;
 }) {
   const router = useRouter();
@@ -117,10 +122,23 @@ export default function FundRequestManager({ projects, requestProjects, initialR
       <p>Silakan lanjutkan ke halaman Kas & Bank untuk melihat dan memproses pengajuan AP.</p>
       <button className={styles.primary} type="button" onClick={() => router.push("/dashboard/kas-pembayaran")}>Buka Kas & Bank</button>
     </section>}
-    {activeWidget === "expenses" && <section className={styles.selectionPrompt}>
-      <strong>Expenses Menunggu Pembayaran</strong>
-      <p>Voucher Expenses yang sudah diajukan staf menunggu tindakan Kasir. Saldo baru berkurang setelah pembayaran berhasil.</p>
-      <button className={styles.primary} type="button" onClick={() => router.push("/dashboard/pengeluaran")}>Buka Antrean Expenses</button>
+    {activeWidget === "expenses" && <section className={styles.panel}>
+      <div className={styles.listHead}><div><h2>Antrean Expenses Menunggu Pembayaran</h2><p>{pendingExpenses.length} voucher ditampilkan · maksimal 5.000 terbaru</p></div>
+        <button className={styles.primary} type="button" onClick={() => router.push("/dashboard/pengeluaran")}>Buka Halaman Expenses</button>
+      </div>
+      {!pendingExpenses.length ? <div className={styles.empty}><h3>Tidak ada Expenses menunggu pembayaran</h3><p>Voucher yang sudah disubmit dan belum dibayar akan tampil di sini.</p></div> :
+        <div className={styles.list}>{pendingExpenses.map((expense) => <article className={styles.item} key={expense.id}>
+          <div className={styles.itemTop}><div><strong className={styles.code}>{expense.code}</strong><span className={styles.pending}>{expense.status}</span></div>
+            <time>{expense.submitted_at ? dateTime(expense.submitted_at) : expense.expense_date}</time>
+          </div>
+          <div className={styles.details}>
+            <div><small>PROJECT</small><strong>{expense.project ? `${expense.project.code} · ${expense.project.name}` : "Project tidak ditemukan"}</strong></div>
+            <div><small>PENERIMA</small><strong>{expense.recipient_name || "—"}</strong></div>
+            <div><small>NOMINAL</small><strong>{money(expense.amount)}</strong></div>
+          </div>
+          <p className={styles.purpose}>{expense.description}</p>
+        </article>)}</div>}
+      <p className={styles.footnote}>Daftar ini hanya menampilkan voucher Expenses yang sudah disubmit dan belum dibayar. Untuk memproses pembayaran, buka halaman Expenses.</p>
     </section>}
     {(activeWidget === "executed" || activeWidget === "waiting") && (
     <section className={styles.panel}><div className={styles.listHead}><div><h2>{activeWidget === "executed" ? "Riwayat Dana Sudah Dieksekusi" : "Pengajuan Dana Menunggu Eksekusi"}</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Selesai">Telah Dieksekusi</option></select></div></div>
