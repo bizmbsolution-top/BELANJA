@@ -24,7 +24,7 @@ export default function SettlementManager({orders,components,settlements,deducti
   if(!r.ok){setError(r.error);return;}setMessage("Settlement BA berhasil dicatat. Nilai net penerimaan tersimpan.");setSelected("");setFile(null);router.refresh();
  }
  return <main className={styles.page} style={{maxWidth:1100,margin:"0 auto",padding:"26px 18px 56px",color:"var(--ink,#172b4d)"}}>
-  <header style={{marginBottom:18}}><p style={{fontSize:11,fontWeight:800,color:"#155eef",letterSpacing:".12em"}}>FINANCE · PENERIMAAN PENJUALAN</p><h1 style={{fontSize:30,margin:"4px 0"}}>Penerimaan Pembayaran BA</h1><p style={{fontSize:13,color:"#64748b"}}>Catat realisasi pembayaran pembeli dan biaya lain yang melekat pada BA secara terpisah.</p></header>
+  <header style={{marginBottom:18}}><p style={{fontSize:11,fontWeight:800,color:"#155eef",letterSpacing:".12em"}}>FINANCE · PENERIMAAN PENJUALAN</p><h1 style={{fontSize:30,margin:"4px 0"}}>Penerimaan Pembayaran BA</h1><p style={{fontSize:13,color:"#64748b"}}>Catat penerimaan pembeli. Biaya perusahaan yang terkait BA dicatat terpisah melalui AP.</p></header>
   {message&&<p style={notice}>{message}</p>}{error&&<p style={{...notice,color:"#b42318",background:"var(--danger-bg,#fff1f0)"}}>{error}</p>}
   <section style={panel}><h2 style={h2}>BA Menunggu Settlement</h2>{orders.filter(o=>!o.settled).length===0?<p style={muted}>Semua BA yang tersedia sudah memiliki settlement.</p>:orders.filter(o=>!o.settled).map(o=><article key={o.id} style={row}><div><b>{o.code} · BA {o.ba_number}</b><div style={muted}>{o.customer_name} · {o.project_label} · {date(o.ba_date)}</div><b style={{display:"block",marginTop:5}}>{money(Number(o.final_amount))}</b></div><button style={primary} onClick={()=>choose(o.id)}>{selected===o.id?"Dipilih":"Catat Penerimaan"}</button></article>)}</section>
   {order&&<section style={panel}><h2 style={h2}>Settlement BA · {order.code} / BA {order.ba_number}</h2><p style={muted}>{order.customer_name} · Berat final {thousands(order.received_weight_kg)} kg · Kadar {order.final_grade_value} {order.final_grade_unit} · {date(order.ba_date)}</p>
@@ -32,7 +32,7 @@ export default function SettlementManager({orders,components,settlements,deducti
     <section style={{border:"1px solid var(--line,#cbd5e1)",borderRadius:11,padding:13,display:"grid",gap:9}}>
      <div><b style={{fontSize:14}}>Kelompok A · Realisasi Pembayaran BA</b><p style={muted}>Potongan yang benar-benar mengurangi transfer atau pembayaran dari pelanggan.</p></div>
      <div style={summary}><span>Nilai Invoice / BA</span><b>{money(gross)}</b></div>
-     <div><b style={{fontSize:13}}>Potongan Invoice</b><p style={muted}>Contoh PPH dan SCF. Tambahkan hanya komponen yang tercantum pada invoice aktual.</p>
+     <div><b style={{fontSize:13}}>Potongan Invoice</b><p style={muted}>Gunakan hanya potongan yang benar-benar mengurangi pembayaran pembeli. Biaya SCF dicatat terpisah sebagai AP perusahaan.</p>
       <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:10}}>
        <select style={{...control,flex:1,minWidth:200}} value={componentToAdd} onChange={e=>setComponentToAdd(e.target.value)}><option value="">Pilih komponen potongan...</option>{applicable.filter(c=>!included.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><button type="button" style={secondary} disabled={!componentToAdd} onClick={addComponent}>+ Tambah Potongan</button>
       </div>
