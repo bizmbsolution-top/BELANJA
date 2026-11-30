@@ -108,6 +108,14 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
       orderCost+=n(voucher?.amount??item.final_amount);
     }
     for(const doc of linkedAp){if(doc.sales_order_id===order.id)orderCost+=n(doc.amount);}
+    // Direct Expenses explicitly assigned to this BA are margin deductions.
+    // Exclude AP v2 (already counted in linkedAp) and voucher-backed rows
+    // (already counted through sales_order_expense_items) to prevent duplication.
+    for(const expense of allOrdinaryExpenses){
+      if(expense.sales_order_id===order.id&&expense.ap_version!==2&&!expense.sales_order_expense_item_id&&expense.status!=="Dibatalkan"){
+        orderCost+=n(expense.amount);
+      }
+    }
     baCost+=orderCost;
     const grade=n(order.final_grade_value),unit=order.final_grade_unit||"%",key=grade+"|"+unit;
     const g=gradeMap.get(key)??{grade,unit,revenue:0,cost:0,count:0};g.revenue+=sale;g.cost+=orderCost;g.count++;gradeMap.set(key,g);
@@ -132,7 +140,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const metrics:ManagementMetric[]=[
     {title:"Finance",value:financeTotal===null?"Saldo awal belum ditetapkan":money(financeTotal),subtitle:"Finance + Kas Project terpilih",detail:"Posisi saldo berdasarkan ledger Finance dan Kas Project. Saldo awal Finance wajib ditetapkan sebelum total konsolidasi dinyatakan final.",href:"/dashboard/laporan-keuangan",tone:"blue",secondary:`Saldo Kas Project: ${money(projectCash)}${financeBalance===null?" · Saldo awal Finance belum ditetapkan atau dibatasi Scope":""}`},
     {title:"Stok",value:`${kg(stockKg)}`,subtitle:`Nilai persediaan ${money(stockValue)}`,detail:"Stok tersedia dihitung dari saldo pergerakan lot yang masih aktif dan berada dalam Scope Project/Warehouse.",href:"/dashboard/persediaan",tone:"green",secondary:`${visibleLots.length} lot terbaca`},
-    {title:"Margin",value:money(margin),subtitle:`${marginPct.toFixed(2)}% · tertimbang`,detail:"Margin laporan = nilai penjualan BA selesai dikurangi biaya BA perusahaan dan AP yang tertaut ke BA. Biaya umum tidak dimasukkan di sini.",href:"/dashboard/laporan-biaya-penjualan",tone:"purple",secondary:`${money(revenue)} penjualan · ${money(baCost)} biaya BA`},
+    {title:"Margin",value:money(margin),subtitle:`${marginPct.toFixed(2)}% · tertimbang`,detail:"Margin bersih BA = penjualan dikurangi komponen biaya BA (termasuk PPh, SCF, AP-Fee, royalti, keamanan), AP tertaut, dan Expenses yang secara eksplisit memilih BA. Expenses umum tanpa BA tidak mengurangi margin. Setiap biaya dihitung satu kali.",href:"/dashboard/laporan-biaya-penjualan",tone:"purple",secondary:`${money(revenue)} penjualan · ${money(baCost)} biaya BA`},
     {title:"Penjualan",value:money(salesOutstanding),subtitle:"Outstanding piutang penjualan",detail:"Sisa piutang BA selesai berdasarkan snapshot initial_ar_amount dikurangi penerimaan yang tercatat pada sales_order_receipts.",href:"/dashboard/laporan-penjualan",tone:"cyan",secondary:"Termasuk di widget Piutang; jangan dijumlahkan dua kali."},
     {title:"Pengeluaran",value:money(expenseTotal),subtitle:"Biaya BA + pengeluaran umum",detail:"Biaya BA ditambah AP manual umum dan pengeluaran langsung non-BA. Biaya BA dan AP tertaut tidak dijumlahkan ulang.",href:"/dashboard/laporan-biaya-penjualan",tone:"orange",secondary:`BA: ${money(baCost)} · Umum: ${money(apGeneral+ordinaryGeneral)}`},
     {title:"Hutang Piutang",value:`Hutang ${money(supplierDebt)}`,subtitle:`Piutang ${money(totalReceivable)}`,detail:"Hutang dihitung dari sisa purchase payment request supplier. Piutang dihitung dari BA yang memiliki snapshot AR. Penjualan Outstanding merupakan bagian dari Piutang.",href:"/dashboard/pembelian",tone:"rose",secondary:"Hutang supplier dan piutang pelanggan dihitung terpisah; Penjualan Outstanding merupakan bagian dari Piutang.",secondaryHref:"/dashboard/laporan-penjualan",secondaryLinkLabel:"Buka laporan piutang"},
