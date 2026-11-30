@@ -36,6 +36,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   const [method, setMethod] = useState("Transfer");
   const [note, setNote] = useState("");
   const [filter, setFilter] = useState("Semua");
+  const [activeWidget, setActiveWidget] = useState<"saldo" | "settlement" | "ap" | "waiting" | null>(null);
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => initialRequests.filter(r => {
     const q = query.trim().toLowerCase();
@@ -75,21 +76,23 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     <header className={styles.header}><div><p className={styles.eyebrow}>KAS & OPERASIONAL</p><h1>Permintaan Dana Kasir</h1><p>Kasir mengajukan dana berdasarkan Project. Finance mencatat penyerahan dan menambah saldo Project.</p></div>
       {canRequest && <button className={styles.primary} type="button" onClick={() => setShowForm(v => !v)}>{showForm ? "Tutup Form" : "+ Ajukan Dana"}</button>}
     </header>
+    {activeWidget === "saldo" && (
     <section className={styles.balances}><div className={styles.balanceTitle}><h2>Saldo Kasir per Project</h2><span>Saldo bertambah setelah Finance mengeksekusi penyerahan dana.</span></div>
       {projects.length ? <div className={styles.balanceGrid}>{projects.map(p => <article key={p.id}><small>{p.code}</small><strong>{money(balances[p.id] ?? 0)}</strong><span>{p.name}</span></article>)}</div> : <p className={styles.empty}>Belum ada Project aktif yang menjadi area kerja akun ini.</p>}
     </section>
+    )}
     {message && <p className={styles.success} role="status">{message}</p>}{error && <p className={styles.error} role="alert">{error}</p>}
     <section className={styles.summaryGrid} aria-label="Ringkasan Dana Kasir">
-      <button type="button" className={styles.summaryCard} onClick={() => router.push("/dashboard/kas-pembayaran")}>
+      <button type="button" className={styles.summaryCard} onClick={() => setActiveWidget("saldo")}>
         <span>Saldo Kasir Konsolidasi</span><strong>{money(summary.cashierBalance)}</strong><small>Gabungan seluruh Project dalam area kerja</small>
       </button>
-      <button type="button" className={styles.summaryCard} onClick={() => setFilter("Belum Settlement")}>
+      <button type="button" className={styles.summaryCard} onClick={() => { setActiveWidget("settlement"); setFilter("Belum Settlement"); }}>
         <span>Dana Belum Settlement</span><strong>{money(summary.pendingSettlementAmount)}</strong><small>{summary.pendingSettlementCount} pengajuan masih memiliki sisa</small>
       </button>
       <button type="button" className={styles.summaryCard} onClick={() => router.push("/dashboard/kas-pembayaran")}>
         <span>AP Belum Settlement</span><strong>{money(summary.pendingApAmount)}</strong><small>{summary.pendingApCount} AP menunggu pelunasan</small>
       </button>
-      <button type="button" className={styles.summaryCard} onClick={() => setFilter("Menunggu Eksekusi")}>
+      <button type="button" className={styles.summaryCard} onClick={() => { setActiveWidget("waiting"); setFilter("Menunggu Eksekusi"); }}>
         <span>Pengajuan Dana Menunggu</span><strong>{summary.waitingFundCount}</strong><small>Menunggu penyerahan dana oleh Finance</small>
       </button>
     </section>
@@ -102,6 +105,16 @@ export default function FundRequestManager({ projects, requestProjects, initialR
         <div className={styles.wide}><button className={styles.primary} disabled={busy === "new" || !requestProjects.length}>{busy === "new" ? "Mengirim..." : "Kirim Permintaan ke Finance"}</button></div>
       </form>
     </section>}
+    {activeWidget === null && <section className={styles.selectionPrompt}>
+      <strong>Pilih widget untuk melihat rincian</strong>
+      <p>Data detail akan ditampilkan setelah Anda memilih salah satu ringkasan di atas.</p>
+    </section>}
+    {activeWidget === "ap" && <section className={styles.selectionPrompt}>
+      <strong>AP Belum Settlement</strong>
+      <p>Silakan lanjutkan ke halaman Kas & Bank untuk melihat dan memproses pengajuan AP.</p>
+      <button className={styles.primary} type="button" onClick={() => router.push("/dashboard/kas-pembayaran")}>Buka Kas & Bank</button>
+    </section>}
+    {(activeWidget === "settlement" || activeWidget === "waiting") && (
     <section className={styles.panel}><div className={styles.listHead}><div><h2>Riwayat Permintaan Dana</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Belum Settlement">Belum Settlement</option><option value="Selesai">Telah Dieksekusi</option></select></div></div>
       {!filtered.length ? <div className={styles.empty}><h3>Belum ada permintaan dana</h3><p>Permintaan yang diajukan Kasir akan tampil di sini.</p></div> :
       <div className={styles.list}>{filtered.map(r => <article className={styles.item} key={r.id}>
@@ -124,6 +137,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
         </form> : <div className={styles.actions}><button className={styles.primary} type="button" onClick={() => {setExecuteId(r.id);setActualAmount(String(r.request_amount));setError("");}}>Eksekusi / Serahkan Dana</button></div>}</div>}
       </article>)}</div>}
     </section>
+    )}
     <p className={styles.footnote}>Saldo Kasir adalah saldo bersama per Project, bukan saldo pribadi per user. Penambahan saldo dicatat saat Finance mengonfirmasi dana benar-benar diserahkan. Bukti tersimpan secara privat dan hanya dapat dibuka oleh pengguna yang berwenang.</p>
   </main>;
 }
