@@ -100,6 +100,7 @@ export default async function KasPembayaranPage() {
     documents={documents}
     payments={payments}
     evidence={evidence}
+    fundRequests={fundRequests as CashierFundRequest[]}
     balances={balances}
     canPost={canPost}
     today={new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" })}
