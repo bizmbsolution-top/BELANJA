@@ -43,7 +43,6 @@ export default async function FundRequestPage() {
       .in("status", ["Menunggu Pembayaran", "Partial"]).in("project_id", projectFilter).limit(5000),
   ]);
   if (fundsError || apError) throw new Error("Ringkasan settlement Kasir gagal dimuat.");
-  const fundIds = (disbursedFunds ?? []).map((r) => r.id);
   const apIds = (apRows ?? []).map((r) => r.id);
   const { data: apPayments, error: apPaymentError } = apIds.length
     ? await admin.from("expense_payments").select("expense_id,amount").eq("tenant_id", actor.tenantId)
