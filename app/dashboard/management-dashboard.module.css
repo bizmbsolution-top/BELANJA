@@ -76,3 +76,8 @@
 .gradeButton{width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:inherit;cursor:pointer;border-radius:9px}
 .gradeButton:hover .barFill{filter:brightness(1.12)}
 .gradeButton:focus-visible{outline:3px solid #70a2ff;outline-offset:5px}
+
+.detailLinks{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+.secondaryLink{background:var(--panel);color:var(--ink,#172b4d);border:1px solid var(--line)}
+.secondaryLink:hover{background:var(--line)}
+[data-theme="dark"] .secondaryLink{background:#1b2b42;color:#e6eef9;border-color:#34465f}
