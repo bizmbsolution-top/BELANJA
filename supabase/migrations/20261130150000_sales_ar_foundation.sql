@@ -82,6 +82,7 @@ begin
   end if;
   if not exists (
     select 1 from public.tenant_memberships m
+    join public.tenants t on t.id=m.tenant_id and t.status='active'
     where m.tenant_id=v_order.tenant_id and m.user_id=p_actor_user_id and m.is_active=true
       and (
         m.tenant_role='superadmin'
@@ -170,6 +171,7 @@ begin
   if not found then raise exception 'Sales order not found'; end if;
   if not exists (
     select 1 from public.tenant_memberships m
+    join public.tenants t on t.id=m.tenant_id and t.status='active'
     where m.tenant_id=v_order.tenant_id and m.user_id=p_actor_user_id and m.is_active=true
       and (
         m.tenant_role='superadmin'
