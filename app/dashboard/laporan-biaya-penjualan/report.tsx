@@ -6,7 +6,7 @@ import Link from "next/link";
 import { closeSalesExpensePeriod } from "./actions";
 import styles from "./report.module.css";
 
-export type ReportBA = { id:string; code:string; customer_id:string; customer_name:string; project_id:string; ba_number:string; ba_date:string; received_weight_kg:number; final_amount:number };
+export type ReportBA = { id:string; code:string; customer_id:string; customer_name:string; project_id:string; ba_number:string; ba_date:string; received_weight_kg:number; final_grade_value:number|string|null; final_amount:number };
 export type ReportItem = { id:string; sales_order_id:string; master_code_snapshot:string; master_name_snapshot:string; expense_type:string; final_amount:number; recipient_name_snapshot:string|null; status:string };
 export type ReportExpense = { id:string; code:string; status:string; amount:number; paid_amount:number|null; paid_at:string|null; paid_method:string|null; sales_order_expense_item_id:string };
 export type ReportApDocument = { id:string; code:string; expense_date:string; project_id:string; project:string; sales_order_id:string|null; ba_code:string|null; ba_number:string|null; recipient_name:string; description:string; amount:number; status:string; paid_amount:number|null; paid_at:string|null; paid_method:string|null; created_at:string };
@@ -26,9 +26,15 @@ const statusClass=(status:string)=>status==="Dibayar"?styles.paid:status==="Diba
 export default function SalesExpenseReport({orders,items,expenses,apDocuments,apLines,apPayments,settlements,projects,closings,canClose,viewerIsCashier}:{orders:ReportBA[];items:ReportItem[];expenses:ReportExpense[];apDocuments:ReportApDocument[];apLines:ReportApLine[];apPayments:ReportApPayment[];settlements:ReportSettlement[];projects:ReportProject[];closings:ReportClosing[];canClose:boolean;viewerIsCashier:boolean}){
  const router=useRouter();
  const months=useMemo(()=>Array.from(new Set([...orders.map(order=>monthOf(order.ba_date)),...apDocuments.map(doc=>monthOf(doc.expense_date))])).sort(),[orders,apDocuments]);
- const [fromMonth,setFromMonth]=useState(months[months.length-1]??"");
- const [toMonth,setToMonth]=useState(months[months.length-1]??"");
+ const latestMonth=months[months.length-1]??new Date().toISOString().slice(0,7);
+ const [periodType,setPeriodType]=useState<"monthly"|"quarterly"|"yearly">("monthly");
+ const [selectedMonth,setSelectedMonth]=useState(latestMonth);
+ const [selectedQuarter,setSelectedQuarter]=useState(String(Math.floor((Number(latestMonth.slice(5,7))-1)/3)+1));
+ const [selectedYear,setSelectedYear]=useState(latestMonth.slice(0,4));
  const [projectFilter,setProjectFilter]=useState("all");
+ const fromMonth=periodType==="monthly"?selectedMonth:periodType==="quarterly"?selectedYear+"-"+String((Number(selectedQuarter)-1)*3+1).padStart(2,"0"):selectedYear+"-01";
+ const toMonth=periodType==="monthly"?selectedMonth:periodType==="quarterly"?selectedYear+"-"+String(Number(selectedQuarter)*3).padStart(2,"0"):selectedYear+"-12";
+ const availableYears=Array.from(new Set(months.map(value=>value.slice(0,4)))).sort();
  const [busy,setBusy]=useState("");
  const [message,setMessage]=useState("");
  const [error,setError]=useState("");
@@ -62,6 +68,36 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
   acc.total+=amount;acc.paid+=paid;acc.outstanding+=Math.max(0,amount-paid);return acc;
  },{total:0,paid:0,outstanding:0});
  const totals={total:baTotals.total+apTotals.total,paid:baTotals.paid+apTotals.paid,outstanding:baTotals.outstanding+apTotals.outstanding};
+ const revenueTotal=filteredOrders.reduce((sum,order)=>sum+Number(order.final_amount??0),0);
+ const orderCost=(orderId:string)=>{
+  const baCost=(itemsByOrder.get(orderId)??[]).filter(item=>item.expense_type==="company_payable"&&item.status!=="Dibatalkan"&&expenseByItem.get(item.id)?.status!=="Dibatalkan").reduce((sum,item)=>sum+Number(expenseByItem.get(item.id)?.amount??item.final_amount),0);
+  const apCost=activeApDocuments.filter(doc=>doc.sales_order_id===orderId).reduce((sum,doc)=>sum+Number(doc.amount),0);
+  return baCost+apCost;
+ };
+ const gradeMap=new Map<string,{grade:string;count:number;weight:number;revenue:number;cost:number;margin:number}>();
+ for(const order of filteredOrders){
+  const grade=order.final_grade_value===null||order.final_grade_value===undefined||String(order.final_grade_value).trim()===""?"Tidak diisi":String(order.final_grade_value);
+  const row=gradeMap.get(grade)??{grade,count:0,weight:0,revenue:0,cost:0,margin:0};
+  row.count++;row.weight+=Number(order.received_weight_kg??0);row.revenue+=Number(order.final_amount??0);row.cost+=orderCost(order.id);row.margin=row.revenue-row.cost;gradeMap.set(grade,row);
+ }
+ const gradeRows=[...gradeMap.values()].sort((a,b)=>a.grade.localeCompare(b.grade,"id",{numeric:true}));
+ const periodTitle=periodType==="monthly"?monthLabel(selectedMonth):periodType==="quarterly"?"Q"+selectedQuarter+" "+selectedYear:selectedYear;
+ const detailRows=filteredOrders.map(order=>({order,grade:order.final_grade_value===null||order.final_grade_value===undefined||String(order.final_grade_value).trim()===""?"Tidak diisi":String(order.final_grade_value),cost:orderCost(order.id)}));
+ const xmlEscape=(value:unknown)=>String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+ function exportExcel(){
+  const rows:unknown[][]=[["PRODUCT VALUE PROFITABILITY ANALYSIS"],["Periode",periodTitle],["Project",projectFilter==="all"?"Semua Project":projectById.get(projectFilter)?.name??""],[],["RINGKASAN PER KADAR"],["Kadar / Value","Jumlah BA","Volume (kg)","Pendapatan","Total Biaya","Margin","Margin %"],...gradeRows.map(row=>[row.grade,row.count,row.weight,row.revenue,row.cost,row.margin,row.revenue?row.margin/row.revenue*100:0]),[],["DETAIL TRANSAKSI BA"],["Kode BA","Nomor BA","Tanggal BA","Project","Pelanggan","Kadar / Value","Volume (kg)","Pendapatan","Total Biaya","Margin","Margin %"],...detailRows.map(({order,grade,cost})=>[order.code,order.ba_number,dateLabel(order.ba_date),projectById.get(order.project_id)?.name??"",order.customer_name,grade,Number(order.received_weight_kg),Number(order.final_amount),cost,Number(order.final_amount)-cost,Number(order.final_amount)?(Number(order.final_amount)-cost)/Number(order.final_amount)*100:0])];
+  const table=rows.map(row=>"<Row>"+row.map(value=>'<Cell><Data ss:Type="'+(typeof value==="number"?"Number":"String")+'">'+xmlEscape(value)+"</Data></Cell>").join("")+"</Row>").join("");
+  const workbook='<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Profitabilitas"><Table>'+table+"</Table></Worksheet></Workbook>";
+  const blob=new Blob([workbook],{type:"application/vnd.ms-excel;charset=utf-8"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="profitabilitas-kadar-"+periodTitle.replace(/[^a-z0-9]+/gi,"-")+".xls";link.click();URL.revokeObjectURL(url);
+ }
+ function exportPdf(){
+  const popup=window.open("","_blank");if(!popup){setError("Popup diblokir browser. Izinkan popup untuk mengunduh PDF.");return;}
+  const gradeHtml=gradeRows.map(row=>"<tr><td>"+xmlEscape(row.grade)+"</td><td>"+row.count+"</td><td>"+row.weight.toLocaleString("id-ID")+"</td><td>"+money(row.revenue)+"</td><td>"+money(row.cost)+"</td><td>"+money(row.margin)+"</td><td>"+(row.revenue?(row.margin/row.revenue*100).toFixed(2)+"%":"—")+"</td></tr>").join("");
+  const detailHtml=detailRows.map(({order,grade,cost})=>"<tr><td>"+xmlEscape(order.code)+"</td><td>"+xmlEscape(order.ba_number)+"</td><td>"+dateLabel(order.ba_date)+"</td><td>"+xmlEscape(grade)+"</td><td>"+Number(order.received_weight_kg).toLocaleString("id-ID")+"</td><td>"+money(Number(order.final_amount))+"</td><td>"+money(cost)+"</td><td>"+money(Number(order.final_amount)-cost)+"</td></tr>").join("");
+  const html='<!doctype html><html><head><title>Profitabilitas Kadar - '+xmlEscape(periodTitle)+'</title><style>body{font:12px Arial,sans-serif;color:#172b4d;padding:28px}h1{font-size:20px}h2{font-size:15px;margin-top:28px}p{color:#53647b}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #d8e0eb;padding:7px;text-align:left;font-size:10px}th{background:#f0f4f9}.summary{display:flex;gap:28px;margin:18px 0}.summary b{display:block;font-size:15px;margin-top:4px}@media print{body{padding:0}thead{display:table-header-group}}</style></head><body><h1>Product Value Profitability Analysis</h1><p>Periode: '+xmlEscape(periodTitle)+' · Project: '+xmlEscape(projectFilter==="all"?"Semua Project":projectById.get(projectFilter)?.name??"")+'</p><div class="summary"><div>Total Pendapatan<b>'+money(revenueTotal)+'</b></div><div>Total Biaya<b>'+money(totals.total)+'</b></div><div>Total Margin<b>'+money(revenueTotal-totals.total)+'</b></div></div><h2>Ringkasan per Kadar</h2><table><thead><tr><th>Kadar</th><th>BA</th><th>Volume kg</th><th>Pendapatan</th><th>Biaya</th><th>Margin</th><th>Margin %</th></tr></thead><tbody>'+gradeHtml+'</tbody></table><h2>Detail Transaksi BA</h2><table><thead><tr><th>Kode BA</th><th>Nomor BA</th><th>Tanggal</th><th>Kadar</th><th>Volume kg</th><th>Pendapatan</th><th>Biaya</th><th>Margin</th></tr></thead><tbody>'+detailHtml+'</tbody></table><script>window.onload=function(){window.print()}</script></body></html>';
+  popup.document.write(html);popup.document.close();
+ }
+
  const monthGroups=new Map<string,{project:ReportProject;month:string;orders:ReportBA[];items:ReportItem[];apDocs:ReportApDocument[]}>();
  for(const order of filteredOrders){const month=monthOf(order.ba_date),key=order.project_id+"|"+month,group=monthGroups.get(key)??{project:projectById.get(order.project_id)!,month,orders:[],items:[],apDocs:[]};group.orders.push(order);group.items.push(...(itemsByOrder.get(order.id)??[]).filter(item=>item.expense_type==="company_payable"));monthGroups.set(key,group);}
  for(const doc of activeApDocuments){const month=monthOf(doc.expense_date),key=doc.project_id+"|"+month,group=monthGroups.get(key)??{project:projectById.get(doc.project_id)!,month,orders:[],items:[],apDocs:[]};group.apDocs.push(doc);monthGroups.set(key,group);}
@@ -76,14 +112,22 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
   <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN FINANCE · KASIR PROJECT</p><h1>Laporan Biaya Penjualan</h1><p>Rincian biaya BA lama dan AP manual, penerima pembayaran, status, serta closing bulanan per Project.</p></div></header>
   {message&&<p className={styles.success}>{message}</p>}{error&&<p className={styles.error}>{error}</p>}
   <section className={styles.filters}>
-   <label>Bulan dari<select value={fromMonth} onChange={event=>setFromMonth(event.target.value)}><option value="">Semua</option>{months.map(month=><option key={month} value={month}>{monthLabel(month)}</option>)}</select></label>
-   <label>Sampai bulan<select value={toMonth} onChange={event=>setToMonth(event.target.value)}><option value="">Semua</option>{months.map(month=><option key={month} value={month}>{monthLabel(month)}</option>)}</select></label>
+   <label>Jenis periode<select value={periodType} onChange={event=>setPeriodType(event.target.value as "monthly"|"quarterly"|"yearly")}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label>
+   {periodType==="monthly"?<label>Bulan transaksi<select value={selectedMonth} onChange={event=>setSelectedMonth(event.target.value)}>{months.map(month=><option key={month} value={month}>{monthLabel(month)}</option>)}</select></label>:<label>Tahun<select value={selectedYear} onChange={event=>setSelectedYear(event.target.value)}>{availableYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label>}
+   {periodType==="quarterly"&&<label>Kuartal<select value={selectedQuarter} onChange={event=>setSelectedQuarter(event.target.value)}><option value="1">Q1 · Jan–Mar</option><option value="2">Q2 · Apr–Jun</option><option value="3">Q3 · Jul–Sep</option><option value="4">Q4 · Okt–Des</option></select></label>}
    <label>Project<select value={projectFilter} onChange={event=>setProjectFilter(event.target.value)}><option value="all">Semua Project</option>{projects.map(project=><option key={project.id} value={project.id}>{project.code} · {project.name}</option>)}</select></label>
   </section>
   <section className={styles.metrics}>
-   <article><span>Total biaya aktif · BA + AP</span><b>{money(totals.total)}</b></article>
-   <article><span>Paid</span><b>{money(totals.paid)}</b></article>
-   <article><span>Outstanding</span><b>{money(totals.outstanding)}</b></article>
+   <article><span>Total pendapatan</span><b>{money(revenueTotal)}</b></article>
+   <article><span>Total biaya BA + AP</span><b>{money(totals.total)}</b></article>
+   <article><span>Total margin</span><b>{money(revenueTotal-totals.total)}</b></article>
+   <article><span>Margin periode</span><b>{revenueTotal>0?((revenueTotal-totals.total)/revenueTotal*100).toFixed(2).replace(".",",")+"%":"—"}</b></article>
+   <article><span>Biaya sudah dibayar</span><b>{money(totals.paid)}</b></article>
+   <article><span>Biaya outstanding</span><b>{money(totals.outstanding)}</b></article>
+  </section>
+  <section className={styles.panel}>
+   <div className={styles.exportBar}><div><h2>Profitabilitas per Kadar Produk</h2><p className={styles.muted}>Kadar menjadi kelompok analisis utama. BA menjadi referensi transaksi.</p></div><div className={styles.exportButtons}><button type="button" onClick={exportExcel}>Export Excel</button><button type="button" onClick={exportPdf}>Export PDF</button></div></div>
+   <div className={styles.tableWrap}><table><thead><tr><th>Kadar / Value</th><th>Jumlah BA</th><th>Volume (kg)</th><th>Pendapatan</th><th>Total Biaya</th><th>Margin</th><th>Margin %</th></tr></thead><tbody>{gradeRows.map(row=><tr key={row.grade}><td><b>{row.grade}</b></td><td>{row.count}</td><td>{row.weight.toLocaleString("id-ID")}</td><td>{money(row.revenue)}</td><td>{money(row.cost)}</td><td><b>{money(row.margin)}</b></td><td>{row.revenue>0?(row.margin/row.revenue*100).toFixed(2).replace(".",",")+"%":"—"}</td></tr>)}{!gradeRows.length&&<tr><td colSpan={7}>Tidak ada transaksi pada periode ini.</td></tr>}</tbody></table></div>
   </section>
   <section className={styles.panel}>
    <div className={styles.sectionHeading}><div><h2>Biaya per Berita Acara</h2><p className={styles.muted}>{filteredOrders.length} BA · Pilih card untuk melihat rincian biaya dan pembayaran.</p></div><span className={styles.sectionCount}>{filteredOrders.length} BA</span></div>
