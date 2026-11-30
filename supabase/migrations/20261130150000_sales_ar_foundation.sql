@@ -10,6 +10,9 @@ alter table public.sales_orders
   add column if not exists due_date date;
 
 alter table public.sales_orders
+  add constraint sales_orders_tenant_id_id_key unique (tenant_id,id);
+
+alter table public.sales_orders
   add constraint sales_orders_payment_terms_days_check
   check (payment_terms_days is null or payment_terms_days between 0 and 3650),
   add constraint sales_orders_ar_amounts_check
