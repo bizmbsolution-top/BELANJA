@@ -65,12 +65,12 @@ export default async function SalesReportPage({searchParams}:{searchParams:Promi
   </section>
 
   <section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>AR Aging</h2><p>Pengelompokan sisa piutang berdasarkan umur keterlambatan dari tanggal jatuh tempo</p></div></div>
-   <div className={styles.agingGrid}>{aging.map(a=><article key={a.label}><span>{a.label}</span><b>{money(a.value)}</b></article>)}</div>
+   <div className={styles.agingGrid}>{aging.map((a,i)=><a className={styles.agingLink} key={a.label} href={`?detail=aging-${i}`}><span>{a.label}</span><b>{money(a.value)}</b><small>View Details</small></a>)}</div>
   </section>
   {detail&&<section className={styles.tableCard}><div className={styles.tableHeading}><div><h2>Daftar Piutang per BA</h2><p>{rows.length} BA ditampilkan · Pembayaran parsial dihitung kumulatif</p></div><a href="/dashboard/laporan-penjualan">Kembali ke Ringkasan</a></div>
    {!rows.length?<div className={styles.empty}>Belum ada BA final yang membentuk piutang.</div>:<div className={styles.tableScroll}><table>
     <thead><tr><th>BA / Pembeli</th><th>Project</th><th>Tanggal BA</th><th>TOP</th><th>Jatuh Tempo</th><th>Nilai Bruto</th><th>PPh</th><th>AR Awal</th><th>Sudah Diterima</th><th>Outstanding</th><th>Status</th><th>Riwayat Penerimaan</th></tr></thead>
-    <tbody>{rows.filter(r=>detail==="outstanding"?r.outstanding!==null&&r.outstanding>0:detail==="not-due"?r.status==="Belum Jatuh Tempo":detail==="due-today"?r.status==="Jatuh Tempo":detail==="overdue"?r.status==="Terlambat":false).map(r=><tr key={r.id}>
+    <tbody>{rows.filter(r=>detail==="outstanding"?r.outstanding!==null&&r.outstanding>0:detail==="not-due"?r.status==="Belum Jatuh Tempo":detail==="due-today"?r.status==="Jatuh Tempo":detail==="overdue"?r.status==="Terlambat":detail==="aging-0"?r.status==="Belum Jatuh Tempo":detail==="aging-1"?r.overdueDays>=1&&r.overdueDays<=30:detail==="aging-2"?r.overdueDays>=31&&r.overdueDays<=60:detail==="aging-3"?r.overdueDays>=61&&r.overdueDays<=90:detail==="aging-4"?r.overdueDays>90:false).map(r=><tr key={r.id}>
      <td><b>{r.ba_number??r.code}</b><small>{customerMap.get(r.customer_id)??"Pembeli"}</small></td>
      <td>{projectMap.get(r.project_id)??"—"}</td><td>{date(r.ba_date)}</td><td>{r.payment_terms_days??"—"} hari</td><td>{date(r.due)}</td>
      <td>{money(Number(r.final_amount??0))}</td><td>{money(Number(r.pph_amount??0))}<small>{Number(r.pph_rate??0)}%</small></td>
