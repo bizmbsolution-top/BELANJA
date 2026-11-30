@@ -125,10 +125,14 @@ begin
     v_order.ba_number,'sales_order_receipt',v_receipt_id,p_actor_user_id
   );
 
+  -- Reuse the established audit action/entity pair. The tenant-isolation trigger
+  -- resolves tenant_id for entity_type='sales_order'; new entity types require
+  -- an explicit trigger-map migration and must not be introduced implicitly.
   insert into public.audit_logs(actor_user_id,action,entity_type,entity_id,before_data,after_data)
-  values(p_actor_user_id,'sales.ar_receipt_recorded','sales_order_receipt',v_receipt_id::text,
+  values(p_actor_user_id,'sales.settlement_received','sales_order',v_order.id::text,
     jsonb_build_object('outstanding_before',v_outstanding),
-    jsonb_build_object('sales_order_id',v_order.id,'amount',round(p_amount,2),'received_at',p_received_at,'outstanding_after',round(v_outstanding-p_amount,2)));
+    jsonb_build_object('receipt_id',v_receipt_id,'amount',round(p_amount,2),
+      'received_at',p_received_at,'outstanding_after',round(v_outstanding-p_amount,2)));
   return v_receipt_id;
 end;
 $function$;
