@@ -11,10 +11,11 @@ export async function setFinanceOpeningBalance(formData: FormData) {
 
   const openingDate = String(formData.get("openingDate") ?? "");
   const amountText = String(formData.get("amount") ?? "").trim();
+  const normalizedAmount = amountText.replace(/\D/g, "");
   const notes = String(formData.get("notes") ?? "").trim();
-  const amount = Number(amountText);
+  const amount = Number(normalizedAmount);
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(openingDate) || !amountText || !Number.isFinite(amount) || amount < 0) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(openingDate) || !normalizedAmount || !Number.isSafeInteger(amount) || !Number.isFinite(amount) || amount < 0) {
     redirect("/dashboard/laporan-keuangan?openingError=Periksa%20tanggal%20dan%20nominal%20saldo%20awal.");
   }
 
