@@ -36,13 +36,15 @@ export default async function FundRequestPage() {
   ]);
   if (requestError || ledgerError) throw new Error("Data permintaan atau saldo dana gagal dimuat.");
   const projectFilter = visibleIds.length ? visibleIds : ["00000000-0000-0000-0000-000000000000"];
-  const [{ data: disbursedFunds, error: fundsError }, { data: apRows, error: apError }] = await Promise.all([
+  const [{ data: disbursedFunds, error: fundsError }, { data: apRows, error: apError }, { data: expenseRows, error: expenseError }] = await Promise.all([
     admin.from("fund_requests").select("id,executed_amount").eq("tenant_id", actor.tenantId)
       .eq("status", "Selesai").in("project_id", projectFilter).limit(5000),
     admin.from("expenses").select("id,amount,project_id").eq("tenant_id", actor.tenantId).eq("ap_version", 2)
       .in("status", ["Menunggu Pembayaran", "Partial"]).in("project_id", projectFilter).limit(5000),
+    admin.from("expenses").select("id,amount,project_id").eq("tenant_id", actor.tenantId).eq("ap_version", 1)
+      .eq("status", "Menunggu Pembayaran").in("project_id", projectFilter).limit(5000),
   ]);
-  if (fundsError || apError) throw new Error("Ringkasan settlement Kasir gagal dimuat.");
+  if (fundsError || apError || expenseError) throw new Error("Ringkasan settlement Kasir gagal dimuat.");
   const apIds = (apRows ?? []).map((r) => r.id);
   const { data: apPayments, error: apPaymentError } = apIds.length
     ? await admin.from("expense_payments").select("expense_id,amount").eq("tenant_id", actor.tenantId)
@@ -62,6 +64,8 @@ export default async function FundRequestPage() {
     pendingApAmount,
     pendingApCount: (apRows ?? []).filter((ap) => Number(ap.amount) - (paidByAp[ap.id] ?? 0) > 0).length,
     waitingFundCount: (requests ?? []).filter((r) => r.status === "Menunggu Eksekusi").length,
+    pendingExpenseAmount: (expenseRows ?? []).reduce((sum, expense) => sum + Number(expense.amount ?? 0), 0),
+    pendingExpenseCount: (expenseRows ?? []).length,
   };
   return <FundRequestManager projects={visibleProjects} requestProjects={requestProjects}
     initialRequests={(requests ?? []) as unknown as FundRequest[]} balances={balances} summary={summary}
