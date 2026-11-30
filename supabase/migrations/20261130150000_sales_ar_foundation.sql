@@ -33,9 +33,9 @@ alter table public.sales_orders
 
 create table if not exists public.sales_order_receipts (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
   sales_order_id uuid not null references public.sales_orders(id),
-  amount numeric(18,2) not null check (amount > 0),
+  amount numeric(18,2) not null check (amount > 0 and amount = round(amount, 2)),
   received_at timestamptz not null,
   payment_method text not null check (payment_method in ('Transfer','Tunai')),
   payment_reference text,
@@ -116,10 +116,11 @@ begin
   ) then raise exception 'Active Finance membership and payment.post permission are required'; end if;
   if p_amount is null or p_amount <= 0 or p_amount<>round(p_amount,2) then raise exception 'Receipt amount must be positive and have at most two decimals'; end if;
   if p_received_at is null then raise exception 'Receipt date is required'; end if;
-  if p_payment_method not in ('Transfer','Tunai') then raise exception 'Invalid payment method'; end if;
+  if p_payment_method is null or p_payment_method not in ('Transfer','Tunai') then raise exception 'Invalid payment method'; end if;
   if p_evidence_storage_path is null
      or p_evidence_storage_path not like v_order.tenant_id::text||'/'||v_order.id::text||'/%'
-     or p_evidence_file_name is null or length(p_evidence_file_name)>255 then
+     or p_evidence_file_name is null or length(btrim(p_evidence_file_name))=0
+     or length(p_evidence_file_name)>255 then
     raise exception 'Valid receipt evidence is required';
   end if;
 
