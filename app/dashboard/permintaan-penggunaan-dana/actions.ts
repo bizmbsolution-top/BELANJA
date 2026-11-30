@@ -111,7 +111,7 @@ export async function executeFundRequest(input: { requestId: string; amount: str
     const admin = createAdminClient();
     const { data: request } = await admin.from("fund_requests").select("project_id,request_amount,status").eq("tenant_id",actor.tenantId).eq("id", requestId).maybeSingle();
     if (!request || request.status !== "Menunggu Eksekusi") return { ok: false, error: "Permintaan tidak ditemukan atau sudah dieksekusi." };
-    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin" || actor.roles.includes("Finance"), actor.tenantId);
+    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.tenantId);
     const { count: evidenceCount, error: evidenceError } = await admin.from("fund_request_documents")
       .select("id", { count: "exact", head: true }).eq("tenant_id", actor.tenantId).eq("fund_request_id", requestId);
     if (evidenceError || !evidenceCount) return { ok: false, error: "Bukti transfer atau penyerahan wajib tercatat sebelum dana dieksekusi." };
