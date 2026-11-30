@@ -46,6 +46,7 @@ export default function ExpenseCategoryManager({initialItems,formulaConfigReady=
   setError("");setMessage("");setOpen(true);
  }
  function add(){setEditingId(null);setForm(EMPTY);setError("");setMessage("");setOpen(true);}
+ async function addScfCategory(){setSaving(true);setError("");setMessage("");const result=await createExpenseCategory({name:"Biaya SCF",description:"Biaya fasilitas SCF yang benar-benar digunakan. Dicatat sebagai AP perusahaan dan tidak mengurangi AR.",isActive:true,costClassification:"direct_cost",expenseType:"company_payable",calculationMethod:"manual",calculationRate:""});setSaving(false);if(!result.ok){setError(result.error);return;}setMessage("Kategori Biaya SCF berhasil ditambahkan sebagai kewajiban perusahaan.");router.refresh();}
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();setSaving(true);setError("");
   const result=editingId?await updateExpenseCategory(editingId,form):await createExpenseCategory(form);
@@ -57,7 +58,7 @@ export default function ExpenseCategoryManager({initialItems,formulaConfigReady=
  return <main className={styles.page}>
   <header className={styles.header}>
    <div><p className={styles.eyebrow}>DATA MASTER · KEUANGAN</p><h1>Master Kategori Pengeluaran</h1><p>Kelola kategori pengeluaran perusahaan. Gunakan klasifikasi untuk membedakan biaya langsung dan biaya umum.</p></div>
-   <button className={styles.primaryButton} onClick={add} type="button">+ Tambah Kategori</button>
+   <button className={styles.primaryButton} onClick={add} type="button">+ Tambah Kategori</button>{!initialItems.some(x=>x.name.trim().toLowerCase()==="biaya scf")&&<button className={styles.secondaryButton} onClick={addScfCategory} type="button" disabled={saving}>+ Tambahkan Biaya SCF</button>}
   </header>
   <section className={styles.summary}>
    <div><strong>{direct}</strong><span>Direct Cost</span></div>
