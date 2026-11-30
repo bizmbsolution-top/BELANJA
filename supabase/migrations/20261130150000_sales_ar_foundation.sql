@@ -16,7 +16,7 @@ alter table public.sales_orders
   check (
     (
       initial_ar_amount is null and pph_component_id is null and pph_rate is null
-      and pph_amount is null and due_date is null
+      and pph_amount is null and due_date is null and payment_terms_days is null
     )
     or
     (
