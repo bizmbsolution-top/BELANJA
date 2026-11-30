@@ -83,16 +83,16 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     )}
     {message && <p className={styles.success} role="status">{message}</p>}{error && <p className={styles.error} role="alert">{error}</p>}
     <section className={styles.summaryGrid} aria-label="Ringkasan Dana Kasir">
-      <button type="button" className={styles.summaryCard} onClick={() => setActiveWidget("saldo")}>
+      <button type="button" className={`${styles.summaryCard} ${activeWidget === "saldo" ? styles.summaryCardActive : ""}`} onClick={() => setActiveWidget("saldo")}>
         <span>Saldo Kasir Konsolidasi</span><strong>{money(summary.cashierBalance)}</strong><small>Gabungan seluruh Project dalam area kerja</small>
       </button>
-      <button type="button" className={styles.summaryCard} onClick={() => { setActiveWidget("settlement"); setFilter("Belum Settlement"); }}>
+      <button type="button" className={`${styles.summaryCard} ${activeWidget === "settlement" ? styles.summaryCardActive : ""}`} onClick={() => { setActiveWidget("settlement"); setFilter("Belum Settlement"); }}>
         <span>Dana Belum Settlement</span><strong>{money(summary.pendingSettlementAmount)}</strong><small>{summary.pendingSettlementCount} pengajuan masih memiliki sisa</small>
       </button>
-      <button type="button" className={styles.summaryCard} onClick={() => router.push("/dashboard/kas-pembayaran")}>
+      <button type="button" className={`${styles.summaryCard} ${activeWidget === "ap" ? styles.summaryCardActive : ""}`} onClick={() => setActiveWidget("ap")}>
         <span>AP Belum Settlement</span><strong>{money(summary.pendingApAmount)}</strong><small>{summary.pendingApCount} AP menunggu pelunasan</small>
       </button>
-      <button type="button" className={styles.summaryCard} onClick={() => { setActiveWidget("waiting"); setFilter("Menunggu Eksekusi"); }}>
+      <button type="button" className={`${styles.summaryCard} ${activeWidget === "waiting" ? styles.summaryCardActive : ""}`} onClick={() => { setActiveWidget("waiting"); setFilter("Menunggu Eksekusi"); }}>
         <span>Pengajuan Dana Menunggu</span><strong>{summary.waitingFundCount}</strong><small>Menunggu penyerahan dana oleh Finance</small>
       </button>
     </section>
