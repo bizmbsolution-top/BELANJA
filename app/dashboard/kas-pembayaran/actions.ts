@@ -155,6 +155,16 @@ export async function postApCashierPayment(input: {
     const safeName=rawName.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-120)||"bukti";
     const sha256=createHash("sha256").update(bytes).digest("hex");
     const admin=createAdminClient(); storageAdmin=admin;
+    const [{data: expenseRow,error: expenseError},{data: existingPayments,error: paymentsError}] = await Promise.all([
+      admin.from("expenses").select("amount,status").eq("id",input.expenseId).eq("tenant_id",actor.tenantId).eq("ap_version",2).maybeSingle(),
+      admin.from("expense_payments").select("amount").eq("tenant_id",actor.tenantId).eq("expense_id",input.expenseId).eq("status","Posted"),
+    ]);
+    if (expenseError || paymentsError || !expenseRow) return {ok:false,error:"Sisa kewajiban AP gagal diverifikasi."};
+    if (!["Menunggu Pembayaran","Partial"].includes(expenseRow.status)) return {ok:false,error:"AP tidak lagi menunggu pembayaran."};
+    const alreadyPaid = (existingPayments ?? []).reduce((sum,row)=>sum+Number(row.amount),0);
+    const outstanding = Number(expenseRow.amount)-alreadyPaid;
+    if (outstanding <= 0) return {ok:false,error:"AP sudah lunas."};
+    if (input.amount !== outstanding) return {ok:false,error:"AP wajib dibayar lunas dalam satu kali pembayaran. Nominal harus sama dengan sisa kewajiban."};
     objectPath=`${actor.tenantId}/${input.expenseId}/${randomUUID()}.${mimeExt[file.type]}`;
     const {error:uploadError}=await admin.storage.from(EVIDENCE_BUCKET).upload(objectPath,bytes,{contentType:file.type,cacheControl:"3600",upsert:false});
     if(uploadError) return {ok:false,error:"Bukti gagal diunggah ke penyimpanan privat."};
