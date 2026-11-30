@@ -51,7 +51,7 @@ export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:
   const actor=await requireAnyRole(["Finance"]);
   if(!uuid(input.salesOrderId))return{ok:false,error:"BA piutang tidak valid."};
   const amount=Number(input.amount);
-  if(!Number.isFinite(amount)||amount<=0)return{ok:false,error:"Nominal penerimaan harus lebih besar dari nol."};
+  if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100)return{ok:false,error:"Nominal penerimaan harus lebih besar dari nol dan maksimal dua angka desimal."};
   if(!["Transfer","Tunai"].includes(input.paymentMethod))return{ok:false,error:"Metode penerimaan tidak valid."};
   if(!input.receivedAt||Number.isNaN(Date.parse(input.receivedAt)))return{ok:false,error:"Tanggal penerimaan wajib diisi."};
   if(input.paymentReference.length>120||input.notes.length>500)return{ok:false,error:"Referensi atau catatan terlalu panjang."};
