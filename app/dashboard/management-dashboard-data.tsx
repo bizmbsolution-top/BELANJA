@@ -155,5 +155,18 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
     {title:"Pengeluaran",value:money(expenseTotal),subtitle:"Biaya BA + pengeluaran umum",detail:"Biaya BA ditambah AP manual umum dan pengeluaran langsung non-BA. Biaya BA dan AP tertaut tidak dijumlahkan ulang.",href:"/dashboard/laporan-biaya-penjualan",tone:"orange",secondary:`BA: ${money(baCost)} · Umum: ${money(apGeneral+ordinaryGeneral)}`},
     {title:"Hutang Piutang",value:`Hutang ${money(supplierDebt)}`,subtitle:`Piutang ${money(totalReceivable)}`,detail:"Hutang dihitung dari sisa purchase payment request supplier. Piutang dihitung dari BA yang memiliki snapshot AR. Penjualan Outstanding merupakan bagian dari Piutang.",href:"/dashboard/pembelian",tone:"rose",secondary:"Hutang supplier dan piutang pelanggan dihitung terpisah; Penjualan Outstanding merupakan bagian dari Piutang.",secondaryHref:"/dashboard/laporan-penjualan",secondaryLinkLabel:"Buka laporan piutang"},
   ];
-  return <ManagementDashboard companyName={companyName} metrics={metrics} grades={grades} period={period} periodLabel={range.label} selectedProject={selectedProject} projectLabel={projectLabel} projects={scopedProjects.map(p=>({id:p.id,code:p.code,name:p.name}))}/>;
+  const isSuperadmin = access.tenantRole === "superadmin";
+  const role = isSuperadmin ? "Superadmin" : access.activeRole ?? "Operasional";
+  const roleWidgets: Record<string, string[]> = {
+    Management: ["Finance", "Stok", "Margin", "Penjualan", "Pengeluaran", "Hutang Piutang"],
+    Finance: ["Finance", "Margin", "Penjualan", "Pengeluaran", "Hutang Piutang"],
+    Cashier: ["Finance", "Pengeluaran", "Hutang Piutang"],
+    Sales: ["Stok", "Margin", "Penjualan", "Hutang Piutang"],
+    Procurement: ["Stok", "Pengeluaran", "Hutang Piutang"],
+    Warehouse: ["Stok"],
+  };
+  const allowedWidgets = new Set(isSuperadmin ? roleWidgets.Management : (roleWidgets[role] ?? []));
+  const visibleMetrics = metrics.filter(metric => allowedWidgets.has(metric.title));
+  const showGradeChart = isSuperadmin || role === "Management" || role === "Finance" || role === "Sales";
+  return <ManagementDashboard companyName={companyName} roleLabel={role} metrics={visibleMetrics} grades={grades} showGradeChart={showGradeChart} period={period} periodLabel={range.label} selectedProject={selectedProject} projectLabel={projectLabel} projects={scopedProjects.map(p=>({id:p.id,code:p.code,name:p.name}))}/>;
 }
