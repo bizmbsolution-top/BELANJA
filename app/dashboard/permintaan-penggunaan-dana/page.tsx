@@ -36,16 +36,13 @@ export default async function FundRequestPage() {
   ]);
   if (requestError || ledgerError) throw new Error("Data permintaan atau saldo dana gagal dimuat.");
   const projectFilter = visibleIds.length ? visibleIds : ["00000000-0000-0000-0000-000000000000"];
-  const [{ data: disbursedFunds, error: fundsError }, { data: allocatedPayments, error: allocatedError },
-    { data: apRows, error: apError }] = await Promise.all([
+  const [{ data: disbursedFunds, error: fundsError }, { data: apRows, error: apError }] = await Promise.all([
     admin.from("fund_requests").select("id,executed_amount").eq("tenant_id", actor.tenantId)
       .eq("status", "Selesai").in("project_id", projectFilter).limit(5000),
-    admin.from("expense_payments").select("fund_request_id,amount").eq("tenant_id", actor.tenantId)
-      .eq("status", "Posted").not("fund_request_id", "is", null).limit(10000),
     admin.from("expenses").select("id,amount,project_id").eq("tenant_id", actor.tenantId).eq("ap_version", 2)
       .in("status", ["Menunggu Pembayaran", "Partial"]).in("project_id", projectFilter).limit(5000),
   ]);
-  if (fundsError || allocatedError || apError) throw new Error("Ringkasan settlement Kasir gagal dimuat.");
+  if (fundsError || apError) throw new Error("Ringkasan settlement Kasir gagal dimuat.");
   const fundIds = (disbursedFunds ?? []).map((r) => r.id);
   const apIds = (apRows ?? []).map((r) => r.id);
   const [{ data: allFundPayments, error: fundPaymentError }, { data: apPayments, error: apPaymentError }] = await Promise.all([
