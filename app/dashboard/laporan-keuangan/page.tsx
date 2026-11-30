@@ -1,27 +1,54 @@
 import { requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-import FinancialReport, { type FinancialOrder, type FinancialProject, type FinancialExpenseItem, type FinancialVoucher, type FinancialSettlement, type FinancialDeduction, type FinancialApDocument } from "./report";
+import CashFlowReport, { type FinanceLedgerRow, type ProjectCashRow, type CashProject } from "./cash-report";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-export default async function FinancialReportPage() {
+
+type PageProps = { searchParams: Promise<{ openingError?: string; openingSaved?: string }> };
+
+export default async function FinancialReportPage({ searchParams }: PageProps) {
   const context = await requireAnyRole(["Finance", "Management"]);
+  if (!context.tenantId) throw new Error("Tenant aktif tidak ditemukan.");
+
   const db = createAdminClient();
-  const [{ data: orders, error }, { data: projects }, { data: customers }, { data: settlements }, { data: items, error: itemError }, { data: apDocuments, error: apError }] = await Promise.all([
-    db.from("sales_orders").select("id,code,customer_id,project_id,status,dispatched_weight_kg,received_weight_kg,final_amount,dispatched_purchase_cost,ba_number,ba_date").eq("tenant_id", context.tenantId).eq("status", "Selesai").not("ba_date", "is", null).order("ba_date", { ascending: false }).limit(1500),
-    db.from("projects").select("id,code,name").eq("tenant_id", context.tenantId), db.from("customers").select("id,name").eq("tenant_id", context.tenantId),
-    db.from("sales_order_settlements").select("id,sales_order_id,gross_amount,total_deductions,amount,payment_method,received_at").eq("tenant_id", context.tenantId),
-    db.from("sales_order_expense_items").select("id,sales_order_id,master_code_snapshot,master_name_snapshot,expense_type,final_amount,recipient_name_snapshot").eq("tenant_id", context.tenantId).limit(10000),
-    db.from("expenses").select("id,code,expense_date,project_id,sales_order_id,recipient_name,description,amount,status,paid_amount,paid_at,paid_method").eq("tenant_id", context.tenantId).eq("ap_version", 2).order("expense_date", { ascending: false }).limit(5000),
+  const [
+    { data: financeRows, error: financeError },
+    { data: projectRows, error: projectError },
+    { data: projects, error: projectsError },
+  ] = await Promise.all([
+    db.from("finance_cash_ledger")
+      .select("id,entry_type,amount,transaction_at,description,reference_code,source_type,created_by")
+      .eq("tenant_id", context.tenantId)
+      .order("transaction_at", { ascending: true })
+      .order("created_at", { ascending: true })
+      .limit(20000),
+    db.from("project_cash_ledger")
+      .select("id,project_id,entry_type,amount,description,created_at,created_by,fund_request_id,expense_id,purchase_payment_request_id,expense_payment_id")
+      .eq("tenant_id", context.tenantId)
+      .order("created_at", { ascending: true })
+      .limit(20000),
+    db.from("projects")
+      .select("id,code,name,is_active")
+      .eq("tenant_id", context.tenantId)
+      .order("code", { ascending: true }),
   ]);
-  if (error || itemError || apError) throw new Error("Data laporan keuangan gagal dimuat.");
-  const orderRows = orders ?? [];
-  const orderIds = orderRows.map(row => row.id);
-  const itemIds = (items ?? []).filter(item => orderIds.includes(item.sales_order_id)).map(item => item.id);
-  const [{ data: vouchers, error: voucherError }, { data: deductions, error: deductionError }] = await Promise.all([
-    itemIds.length ? db.from("expenses").select("id,code,status,amount,paid_amount,sales_order_expense_item_id").eq("tenant_id", context.tenantId).in("sales_order_expense_item_id", itemIds).limit(10000) : Promise.resolve({ data: [], error: null }),
-    db.from("sales_order_settlement_deductions").select("settlement_id,component_code,component_name,deduction_amount").eq("tenant_id", context.tenantId).limit(10000),
-  ]);
-  if (voucherError || deductionError) throw new Error("Rincian biaya atau potongan settlement gagal dimuat.");
-  const customerMap = new Map((customers ?? []).map(row => [row.id, row.name]));
-  return <FinancialReport orders={orderRows.map(row => ({ ...row, customer_name: customerMap.get(row.customer_id) ?? "Pembeli" })) as FinancialOrder[]} projects={(projects ?? []) as FinancialProject[]} expenseItems={(items ?? []).filter(item => orderIds.includes(item.sales_order_id)) as FinancialExpenseItem[]} apDocuments={(apDocuments ?? []) as FinancialApDocument[]} vouchers={(vouchers ?? []) as FinancialVoucher[]} settlements={(settlements ?? []) as FinancialSettlement[]} deductions={(deductions ?? []) as FinancialDeduction[]} />;
+
+  if (financeError || projectError || projectsError) {
+    throw new Error("Data arus kas Finance atau Kas Project gagal dimuat.");
+  }
+
+  const params = await searchParams;
+  const canSetOpening = context.tenantRole === "superadmin" || context.roles.includes("Finance");
+
+  return (
+    <CashFlowReport
+      financeRows={(financeRows ?? []) as FinanceLedgerRow[]}
+      projectRows={(projectRows ?? []) as ProjectCashRow[]}
+      projects={(projects ?? []) as CashProject[]}
+      canSetOpening={canSetOpening}
+      openingError={params.openingError ?? null}
+      openingSaved={params.openingSaved === "1"}
+    />
+  );
 }
