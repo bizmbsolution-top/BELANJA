@@ -38,7 +38,7 @@ export default function ManagementDashboard({companyName,metrics,grades,period,p
      <div className={styles.gradeLabel}><b>{g.grade.toLocaleString("id-ID")} {g.unit}</b><small>{g.count} BA · Penjualan {money(g.revenue)}</small></div>
      <div className={styles.barTrack}><div className={styles.barFill} style={{width:`${Math.max(2,Math.abs(g.margin)/maxMargin*100)}%`}}/></div>
      <div className={styles.gradeValue}><b>{g.marginPct.toFixed(1)}%</b><small>{money(g.margin)}</small></div>
-    </div>)}
+    </button>)}
    </div>}
   </section>
   {active&&<div className={styles.overlay} role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setActive(null);}}>
