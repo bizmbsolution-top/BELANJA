@@ -20,8 +20,10 @@ alter table public.sales_orders
     )
     or
     (
-      initial_ar_amount >= 0 and pph_component_id is not null
-      and pph_rate between 0 and 100 and pph_amount >= 0
+      initial_ar_amount is not null and initial_ar_amount >= 0
+      and pph_component_id is not null
+      and pph_rate is not null and pph_rate between 0 and 100
+      and pph_amount is not null and pph_amount >= 0
       and final_amount is not null and pph_amount <= final_amount
       and initial_ar_amount = round(final_amount - pph_amount, 2)
       and pph_amount = round(final_amount * pph_rate / 100, 2)
@@ -34,7 +36,7 @@ alter table public.sales_orders
 create table if not exists public.sales_order_receipts (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
-  sales_order_id uuid not null references public.sales_orders(id),
+  sales_order_id uuid not null,
   amount numeric(18,2) not null check (amount > 0 and amount = round(amount, 2)),
   received_at timestamptz not null,
   payment_method text not null check (payment_method in ('Transfer','Tunai')),
@@ -43,7 +45,10 @@ create table if not exists public.sales_order_receipts (
   evidence_storage_path text,
   evidence_file_name text,
   created_by uuid not null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint sales_order_receipts_tenant_order_fkey
+    foreign key (tenant_id,sales_order_id)
+    references public.sales_orders(tenant_id,id) on delete cascade
 );
 create index if not exists sales_order_receipts_tenant_order_time_idx
   on public.sales_order_receipts(tenant_id,sales_order_id,received_at desc);
