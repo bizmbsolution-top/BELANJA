@@ -124,7 +124,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     </section>}
     {activeWidget === "expenses" && <section className={styles.panel}>
       <div className={styles.listHead}><div><h2>Antrean Expenses Menunggu Pembayaran</h2><p>{pendingExpenses.length} voucher ditampilkan · maksimal 5.000 terbaru</p></div>
-        <button className={styles.primary} type="button" onClick={() => router.push("/dashboard/pengeluaran")}>Buka Halaman Expenses</button>
+        <button className={styles.primary} type="button" onClick={() => router.push("/dashboard/pengeluaran?status=Menunggu%20Pembayaran")}>Buka Halaman Expenses</button>
       </div>
       {!pendingExpenses.length ? <div className={styles.empty}><h3>Tidak ada Expenses menunggu pembayaran</h3><p>Voucher yang sudah disubmit dan belum dibayar akan tampil di sini.</p></div> :
         <div className={styles.list}>{pendingExpenses.map((expense) => <article className={styles.item} key={expense.id}>
