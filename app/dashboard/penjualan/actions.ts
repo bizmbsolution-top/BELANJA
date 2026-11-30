@@ -104,7 +104,7 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
    p_sales_order_id:order.id,p_actor_user_id:actor.userId,p_received_weight_kg:weight,
    p_final_grade_value:grade,p_final_grade_unit:input.finalGradeUnit.trim(),
    p_final_price_per_kg:price,p_ba_number:input.baNumber.trim(),p_ba_date:input.baDate,
-   p_discrepancy_notes:input.discrepancyNotes.trim()||null
+   p_discrepancy_notes:input.discrepancyNotes.trim()||null,p_payment_terms_days:paymentTermsDays
   });
   if(error||!data)throw new Error(error?.message??"Finalisasi penjualan gagal.");
   revalidatePath("/dashboard/penjualan");revalidatePath("/dashboard/persediaan");
