@@ -67,6 +67,7 @@ export default function ExpenseCategoryManager({initialItems,formulaConfigReady=
   </section>
   {!formulaConfigReady&&<p className={styles.footnote}>Pengaturan formula belum aktif pada database. Pilihan metode di formulir akan berfungsi setelah migration formula diterapkan.</p>}
   {message&&<p className={styles.success} role="status">{message}</p>}
+  {error&&!open&&<p className={styles.error} role="alert">{error}</p>}
   {open&&<section className={styles.formCard}>
    <div className={styles.formHeading}><div><h2>{editingId?"Ubah Kategori":"Tambah Kategori"}</h2><p>Kode kategori dibuat otomatis saat data disimpan.</p></div><button className={styles.closeButton} type="button" onClick={()=>setOpen(false)}>×</button></div>
    <form className={styles.form} onSubmit={submit}>
