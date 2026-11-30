@@ -10,7 +10,7 @@ export type CashierAp = {
   project_id: string; project_name: string; amount: number; status: string;
 };
 export type CashierPayment = {
-  id: string; expense_id: string; payment_date: string; amount: number;
+  id: string; expense_id: string; fund_request_id: string | null; payment_date: string; amount: number;
   payment_reference: string | null; notes: string | null; created_at: string;
 };
 export type CashierFundRequest = {
