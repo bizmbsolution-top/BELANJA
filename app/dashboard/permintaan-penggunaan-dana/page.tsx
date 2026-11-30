@@ -41,8 +41,8 @@ export default async function FundRequestPage() {
       .eq("status", "Selesai").in("project_id", projectFilter).limit(5000),
     admin.from("expenses").select("id,amount,project_id").eq("tenant_id", actor.tenantId).eq("ap_version", 2)
       .in("status", ["Menunggu Pembayaran", "Partial"]).in("project_id", projectFilter).limit(5000),
-    admin.from("expenses").select("id,amount,project_id").eq("tenant_id", actor.tenantId).eq("ap_version", 1)
-      .eq("status", "Menunggu Pembayaran").in("project_id", projectFilter).limit(5000),
+    admin.from("expenses").select("id,code,expense_date,recipient_name,description,amount,project_id,status,submitted_at").eq("tenant_id", actor.tenantId).eq("ap_version", 1)
+      .eq("status", "Menunggu Pembayaran").in("project_id", projectFilter).order("submitted_at", { ascending: false }).limit(5000),
   ]);
   if (fundsError || apError || expenseError) throw new Error("Ringkasan settlement Kasir gagal dimuat.");
   const apIds = (apRows ?? []).map((r) => r.id);
@@ -67,8 +67,15 @@ export default async function FundRequestPage() {
     pendingExpenseAmount: (expenseRows ?? []).reduce((sum, expense) => sum + Number(expense.amount ?? 0), 0),
     pendingExpenseCount: (expenseRows ?? []).length,
   };
+  const projectById = new Map(allProjects.map((project) => [project.id, project]));
+  const pendingExpenses = (expenseRows ?? []).map((expense) => ({
+    ...expense,
+    amount: Number(expense.amount ?? 0),
+    project: projectById.get(expense.project_id) ?? null,
+  }));
   return <FundRequestManager projects={visibleProjects} requestProjects={requestProjects}
-    initialRequests={(requests ?? []) as unknown as FundRequest[]} balances={balances} summary={summary}
+    initialRequests={(requests ?? []) as unknown as FundRequest[]} pendingExpenses={pendingExpenses}
+    balances={balances} summary={summary}
     canRequest={actor.tenantRole === "superadmin" || (actor.roles.includes("Cashier") && requestProjects.length > 0)}
     canExecute={actor.tenantRole === "superadmin" || actor.roles.includes("Finance")} />;
 }
