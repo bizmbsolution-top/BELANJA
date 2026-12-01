@@ -18,6 +18,8 @@ The Production schema export supplied for this task is a schema-only dump (542,1
 
 The dump does not include Supabase-managed Storage schema/bucket records, Storage objects, or the `ensure_rls` event trigger. It also does not contain business rows or Auth credentials.
 
+Current Development was rechecked read-only: 0 public tables, 0 Storage buckets, no migration records, one existing Auth user `sentralogis@gmail.com`, and an enabled `ensure_rls` event trigger. The Development trigger function ACL is currently too broad (it allows `anon` and `authenticated` to execute it); Production denies those roles and grants execution only to `service_role` and `postgres`. The overlay corrects this drift.
+
 ## Files
 
 - `supabase/baselines/20261201_development_rebuild_overlay.sql`
@@ -66,10 +68,15 @@ The Development Auth user `sentralogis@gmail.com` already exists. The minimum bo
 
 Do not copy Production tenant, user, or business rows. Do not hardcode a generated tenant UUID. Resolve the Auth user by email at seed time and use the created tenant ID in dependent inserts. Before writing this seed, verify all app bootstrap queries and any required work-scope rows against the current application source.
 
-## Required validation before applying to Development
+## Required restore order and validation before applying to Development
 
-1. Restore the schema export into a clean local Supabase database using the user's local Supabase CLI + Podman environment.
-2. Resolve any missing extensions, unsupported dump statements, dependency-order issues, and role/ownership statements locally.
+Use the supplied `production-schema.sql` as a local-only input; it is not committed in this branch. Do not run the historical `supabase/migrations` folder against the empty Development project.
+
+1. Restore the public schema export into a clean local Supabase database using the user's local Supabase CLI + Podman environment.
+2. Apply `20261201_development_rebuild_overlay.sql`.
+3. Apply `20261201_development_storage_buckets.sql`.
+4. Apply `20261201_development_platform_owner_bootstrap.sql` after confirming the Development Auth identity exists.
+5. Resolve any missing extensions, unsupported dump statements, dependency-order issues, and role/ownership statements locally.
 3. Apply the overlay and verify:
    - all 56 tables have RLS enabled;
    - all policies, constraints, indexes, triggers, functions, grants, and sequences are present;
