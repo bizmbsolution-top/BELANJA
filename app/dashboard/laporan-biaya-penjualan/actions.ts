@@ -14,6 +14,11 @@ export async function closeSalesExpensePeriod(input: { projectId: string; period
       return { ok: false, error: "Project atau periode closing tidak valid." };
     }
 
+    const [year, month] = input.periodMonth.split("-").map(Number);
+    if (month < 1 || month > 12) {
+      return { ok: false, error: "Project atau periode closing tidak valid." };
+    }
+
     const tenantId = actor.tenantId;
     if (!tenantId) return { ok: false, error: "Tenant akun tidak valid. Silakan login kembali." };
 
@@ -46,7 +51,6 @@ export async function closeSalesExpensePeriod(input: { projectId: string; period
       }
     }
 
-    const [year, month] = input.periodMonth.split("-").map(Number);
     const nextMonth = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
     const { count: activeApCount, error: apCheckError } = await admin
       .from("expenses").select("id", { count: "exact", head: true })
