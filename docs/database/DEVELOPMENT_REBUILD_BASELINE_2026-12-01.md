@@ -26,6 +26,12 @@ The dump does not include Supabase-managed Storage schema/bucket records, Storag
   - Corrects Fund Request execution to allow `0 < executed_amount <= request_amount`, in both the table constraint and RPC.
   - Must run only after the public schema baseline has been restored in Development.
   - Must not be applied to Production.
+- `supabase/baselines/20261201_development_storage_buckets.sql`
+  - Creates or aligns the nine bucket metadata records only; it does not copy any objects.
+  - Keeps eight evidence buckets private and the tenant logo bucket public.
+- `supabase/baselines/20261201_development_platform_owner_bootstrap.sql`
+  - Links the existing Development Auth identity `sentralogis@gmail.com` to `platform_owners` and creates the required active `user_access_profiles` row with an empty operational-role list.
+  - Does not create a tenant or a tenant Superadmin. The Platform Owner console creates MBSolutions and then a separate tenant Superadmin account.
 
 ## Fund Request rule correction
 
