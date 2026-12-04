@@ -984,3 +984,21 @@ begin
   execute v_def;
 end
 $pr8_final_validation$;
+
+-- Final PR #8 Supplier Credit hardening.
+-- The application now calls complete_purchase_receipt_with_credit_split_audit.
+-- Retire the legacy RPC so browser roles and the service backend cannot invoke
+-- its weaker tenant-scoped implementation.
+revoke all on function
+  public.complete_purchase_receipt_with_supplier_credit_and_split_with_a(
+    uuid, uuid, numeric, numeric, text, uuid
+  )
+  from public, anon, authenticated, service_role;
+
+-- Enforce the upper bound for all new/updated credit rows immediately.
+-- NOT VALID avoids blocking deployment if historical rows need a separate audit;
+-- PostgreSQL still enforces this CHECK on every subsequent insert or update.
+alter table public.purchase_return_supplier_credits
+  add constraint purchase_return_supplier_credits_remaining_lte_credit_check
+  check (remaining_amount <= credit_amount)
+  not valid;
