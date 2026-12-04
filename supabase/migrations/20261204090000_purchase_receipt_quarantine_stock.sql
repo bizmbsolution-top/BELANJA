@@ -154,6 +154,9 @@ $$;
 revoke all on function public.complete_purchase_receipt_with_supplier_credit_and_split_with_audit(uuid,uuid,numeric,numeric,text,uuid) from public,anon,authenticated;
 grant execute on function public.complete_purchase_receipt_with_supplier_credit_and_split_with_audit(uuid,uuid,numeric,numeric,text,uuid) to service_role;
 
+-- Disable the legacy direct Lot Return RPC; all returns must originate from quarantine.
+revoke all on function public.return_purchase_lot_with_audit(uuid,uuid,numeric,text) from public,anon,authenticated,service_role;
+
 -- Enforce quarantine exclusion inside the privileged Sales RPCs, not only in the UI.
 do $$
 declare
