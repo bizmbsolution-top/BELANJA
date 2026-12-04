@@ -447,11 +447,8 @@ begin
 
   -- A receipt with quarantine history must not be cancelled while leaving
   -- orphaned quarantine records attached to a cancelled Lot.
-  v_old := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') or exists(select 1 from public.inventory_lot_quarantines where lot_id=v_lot.id and tenant_id=v_receipt.tenant_id) then raise exception ''Lot sudah memiliki pergerakan stok keluar atau riwayat Karantina dan tidak dapat dibatalkan''; end if;';
-  v_new := v_old || E'
-  if exists(select 1 from public.inventory_lot_quarantines where lot_id=v_lot.id and tenant_id=v_receipt.tenant_id) then
-    raise exception ''Lot sudah memiliki riwayat Karantina dan tidak dapat dibatalkan melalui jalur ini'';
-  end if;';
+  v_old := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') then';
+  v_new := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') or exists(select 1 from public.inventory_lot_quarantines where lot_id=v_lot.id and tenant_id=v_receipt.tenant_id) then';
   if position(v_old in v_def)=0 then
     raise exception 'Purchase cancellation quarantine guard insertion point changed; migration stopped';
   end if;
@@ -475,7 +472,6 @@ begin
 
   v_old := 'movement_type=''sale_dispatch''';
   v_new := 'movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'')';
-  v_new := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'')) then raise exception ''Lot sudah memiliki pergerakan stok keluar dan tidak dapat dibatalkan''; end if;';
   if position(v_old in v_def)=0 then
     raise exception 'Purchase cancellation outbound-movement guard signature changed; migration stopped';
   end if;
