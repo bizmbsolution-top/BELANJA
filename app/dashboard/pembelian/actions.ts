@@ -96,7 +96,7 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
     const valueUnit = String(formData.get("valueUnit") ?? "%").trim(), weight = Number(formData.get("weight"));
     const weightUnit = String(formData.get("weightUnit") ?? "kg"), notes = String(formData.get("notes") ?? "").trim();
     const normalInput=Number(formData.get("acceptedWeight")??0),quarantineInput=Number(formData.get("rejectedWeight")??0),reason=String(formData.get("reason")??"").trim();
-    const unitFactor=weightUnit==="ton"?1000:1,acceptedWeightKg=normalInput*unitFactor,rejectedWeightKg=quarantineInput*unitFactor,totalWeightKg=weight*unitFactor;
+    const unitFactor=weightUnit==="ton"?1000:1,acceptedWeightKg=normalInput,rejectedWeightKg=quarantineInput,totalWeightKg=weight*unitFactor;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(receiptDate) || !Number.isFinite(value) || value < 0 ||
       !valueUnit || valueUnit.length > 20 || !Number.isFinite(weight) || weight <= 0 ||
       !["kg","ton"].includes(weightUnit) || !Number.isFinite(normalInput) || normalInput < 0 ||
