@@ -312,8 +312,10 @@ export async function returnPurchaseLot(_input: { lotId: string; weightKg: strin
 export async function quarantineInventoryLot(formData: FormData): Promise<Result> {
   const uploadedPaths: string[] = [];
   let quarantineCreated = false;
+  let cleanupTenantId: string | null = null;
   try {
     const actor = await requireAnyRole(["Procurement"]);
+    cleanupTenantId = actor.tenantId;
     if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement") return { ok:false,error:"Pilih Mode Kerja Pembelian untuk mengarantina barang." };
     if (!(await hasPermission(actor.userId,"transaction.post_recognition",actor.tenantRole === "superadmin",actor.tenantId))) return { ok:false,error:"Permission Pembelian belum diberikan." };
     const lotId=String(formData.get("lotId")??"");
@@ -345,7 +347,19 @@ export async function quarantineInventoryLot(formData: FormData): Promise<Result
     revalidatePath("/dashboard/pembelian");revalidatePath("/dashboard/persediaan");revalidatePath("/dashboard/penjualan");
     return{ok:true,id:quarantineId as string};
   }catch(error){
-    if(uploadedPaths.length&&!quarantineCreated)await createAdminClient().storage.from("inventory-lot-quarantine-evidence").remove(uploadedPaths);
+    if(uploadedPaths.length&&!quarantineCreated){
+      const admin=createAdminClient();
+      // The quarantine RPC may commit even if its response is lost. Only remove
+      // uploaded files after the database confirms no evidence row references them.
+      const {data:documents,error:documentCheckError}=await admin
+        .from("inventory_lot_quarantine_documents")
+        .select("storage_path")
+        .eq("tenant_id",cleanupTenantId)
+        .in("storage_path",uploadedPaths);
+      if(!documentCheckError&&!documents?.length){
+        await admin.storage.from("inventory-lot-quarantine-evidence").remove(uploadedPaths);
+      }
+    }
     return{ok:false,error:error instanceof Error?error.message:"Karantina gagal dicatat."};
   }
 }
