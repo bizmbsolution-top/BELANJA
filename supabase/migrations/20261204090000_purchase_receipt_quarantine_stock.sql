@@ -16,7 +16,7 @@ alter table public.inventory_movements
 -- The rejected/quarantined portion remains in the Lot and is blocked from Sales.
 -- Supplier payable is based on the full received weight; only Posted Return creates credit.
 
-create or replace function public.complete_purchase_receipt_with_supplier_credit_and_split_with_audit(
+create or replace function public.complete_purchase_receipt_with_credit_split_audit(
   p_receipt_id uuid,
   p_actor_user_id uuid,
   p_accepted_weight_kg numeric,
@@ -204,8 +204,8 @@ begin
 end;
 $$;
 
-revoke all on function public.complete_purchase_receipt_with_supplier_credit_and_split_with_audit(uuid,uuid,numeric,numeric,text,uuid) from public,anon,authenticated;
-grant execute on function public.complete_purchase_receipt_with_supplier_credit_and_split_with_audit(uuid,uuid,numeric,numeric,text,uuid) to service_role;
+revoke all on function public.complete_purchase_receipt_with_credit_split_audit(uuid,uuid,numeric,numeric,text,uuid) from public,anon,authenticated;
+grant execute on function public.complete_purchase_receipt_with_credit_split_audit(uuid,uuid,numeric,numeric,text,uuid) to service_role;
 
 -- Disable the legacy direct Lot Return RPC; all returns must originate from quarantine.
 revoke all on function public.return_purchase_lot_with_audit(uuid,uuid,numeric,text) from public,anon,authenticated,service_role;
@@ -447,7 +447,7 @@ begin
 
   -- A receipt with quarantine history must not be cancelled while leaving
   -- orphaned quarantine records attached to a cancelled Lot.
-  v_old := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') then raise exception ''Lot sudah pernah dikirim untuk penjualan dan tidak dapat dibatalkan''; end if;';
+  v_old := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') or exists(select 1 from public.inventory_lot_quarantines where lot_id=v_lot.id and tenant_id=v_receipt.tenant_id) then raise exception ''Lot sudah memiliki pergerakan stok keluar atau riwayat Karantina dan tidak dapat dibatalkan''; end if;';
   v_new := v_old || E'
   if exists(select 1 from public.inventory_lot_quarantines where lot_id=v_lot.id and tenant_id=v_receipt.tenant_id) then
     raise exception ''Lot sudah memiliki riwayat Karantina dan tidak dapat dibatalkan melalui jalur ini'';
@@ -473,7 +473,8 @@ begin
     'public.cancel_received_purchase_with_audit(uuid,uuid,text)'::regprocedure
   ) into v_def;
 
-  v_old := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') then raise exception ''Lot sudah pernah dikirim untuk penjualan dan tidak dapat dibatalkan''; end if;';
+  v_old := 'movement_type=''sale_dispatch''';
+  v_new := 'movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'')';
   v_new := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'')) then raise exception ''Lot sudah memiliki pergerakan stok keluar dan tidak dapat dibatalkan''; end if;';
   if position(v_old in v_def)=0 then
     raise exception 'Purchase cancellation outbound-movement guard signature changed; migration stopped';
