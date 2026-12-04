@@ -825,3 +825,119 @@ begin
   execute v_def;
 end
 $tenant_isolation_audit$;
+
+
+-- Final cancellation hardening: explicitly tenant-scope every linked read/write
+-- and attach tenant_id to all cancellation audit records.
+do $cancel_tenant_scope$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  select pg_get_functiondef(
+    'public.cancel_received_purchase_with_audit(uuid,uuid,text)'::regprocedure
+  ) into v_def;
+
+  v_old := 'where lot_id=v_lot.id and movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'')';
+  v_new := 'where lot_id=v_lot.id and tenant_id=v_receipt.tenant_id and movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'')';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation movement tenant guard signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=v_credit.id;';
+  v_new := 'where id=v_credit.id and tenant_id=v_receipt.tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation Supplier Credit update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'update public.purchase_payment_requests set status=''Dibatalkan'' where id=v_payment.id;';
+  v_new := 'update public.purchase_payment_requests set status=''Dibatalkan'' where id=v_payment.id and tenant_id=v_receipt.tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation payment update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=v_receipt.id;';
+  v_new := 'where id=v_receipt.id and tenant_id=v_receipt.tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation receipt update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=v_request.id;';
+  v_new := 'where id=v_request.id and tenant_id=v_receipt.tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation request update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=v_lot.id;';
+  v_new := 'where id=v_lot.id and tenant_id=v_receipt.tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation Lot update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  -- Add tenant_id to each of the four cancellation audit rows.
+  v_old := 'insert into public.audit_logs(actor_user_id,action,entity_type,entity_id,before_data,after_data)';
+  v_new := 'insert into public.audit_logs(actor_user_id,action,entity_type,entity_id,before_data,after_data,tenant_id)';
+  if length(v_def)-length(replace(v_def,v_old,'')) <> 4*length(v_old) then
+    raise exception 'Cancellation audit insert count changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'jsonb_build_object(''supplier_credit_id'',v_credit.id,''amount'',v_allocation.amount,''is_reversed'',true,''reason'',left(btrim(p_reason),1000)));';
+  v_new := 'jsonb_build_object(''supplier_credit_id'',v_credit.id,''amount'',v_allocation.amount,''is_reversed'',true,''reason'',left(btrim(p_reason),1000)),v_receipt.tenant_id);';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation credit-reversal audit tenant signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'jsonb_build_object(''receipt_status'',''Dibatalkan'',''payment_status'',''Dibatalkan'',''request_status'',''Dibatalkan'',''lot_id'',v_lot.id,''lot_code'',v_lot.code,''reason'',left(btrim(p_reason),1000)));';
+  v_new := 'jsonb_build_object(''receipt_status'',''Dibatalkan'',''payment_status'',''Dibatalkan'',''request_status'',''Dibatalkan'',''lot_id'',v_lot.id,''lot_code'',v_lot.code,''reason'',left(btrim(p_reason),1000)),v_receipt.tenant_id);';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation receipt audit tenant signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'jsonb_build_object(''status'',''Dibatalkan'',''amount'',v_payment.amount,''reason'',left(btrim(p_reason),1000)));';
+  v_new := 'jsonb_build_object(''status'',''Dibatalkan'',''amount'',v_payment.amount,''reason'',left(btrim(p_reason),1000)),v_receipt.tenant_id);';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation payment audit tenant signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'jsonb_build_object(''is_cancelled'',true,''reason'',left(btrim(p_reason),1000),''source_receipt_id'',v_receipt.id));';
+  v_new := 'jsonb_build_object(''is_cancelled'',true,''reason'',left(btrim(p_reason),1000),''source_receipt_id'',v_receipt.id),v_receipt.tenant_id);';
+  if position(v_old in v_def)=0 then
+    raise exception 'Cancellation Lot audit tenant signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  execute v_def;
+end
+$cancel_tenant_scope$;
+
+-- Receipt evidence is also constrained to the same tenant as its parent receipt.
+do $receipt_evidence_scope$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  select pg_get_functiondef(
+    'public.complete_purchase_receipt_with_credit_split_audit(uuid,uuid,numeric,numeric,text,uuid)'::regprocedure
+  ) into v_def;
+
+  v_old := 'where receipt_id=p_receipt_id and evidence_type=';
+  v_new := 'where receipt_id=p_receipt_id and tenant_id=v_receipt.tenant_id and evidence_type=';
+  if length(v_def)-length(replace(v_def,v_old,'')) <> 2*length(v_old) then
+    raise exception 'Receipt evidence tenant lookup signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+end
+$receipt_evidence_scope$;
