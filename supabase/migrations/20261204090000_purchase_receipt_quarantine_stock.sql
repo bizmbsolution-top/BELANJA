@@ -543,6 +543,7 @@ begin
        or d.file_name is null
        or length(d.file_name) < 1
        or length(d.file_name) > 255
+       or d.mime_type is null
        or d.mime_type not in ('image/jpeg','image/png','image/webp')
        or d.file_size is null
        or d.file_size <= 0
