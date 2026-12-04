@@ -157,6 +157,22 @@ grant execute on function public.complete_purchase_receipt_with_supplier_credit_
 -- Disable the legacy direct Lot Return RPC; all returns must originate from quarantine.
 revoke all on function public.return_purchase_lot_with_audit(uuid,uuid,numeric,text) from public,anon,authenticated,service_role;
 
+-- Keep quarantine and Return physical-stock calculations aligned with inventory movements.
+do $
+declare
+  v_def text;
+  v_old text := 'movement_type in (''sale_dispatch'',''purchase_return'')';
+  v_new text := 'movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'')';
+begin
+  select pg_get_functiondef('public.quarantine_inventory_lot_with_audit(uuid,uuid,numeric,text)'::regprocedure) into v_def;
+  if position(v_old in v_def)=0 then raise exception 'Quarantine stock calculation signature changed; migration stopped'; end if;
+  execute replace(v_def,v_old,v_new);
+
+  select pg_get_functiondef('public.post_purchase_return_with_audit(uuid,uuid,uuid)'::regprocedure) into v_def;
+  if position(v_old in v_def)=0 then raise exception 'Purchase Return stock calculation signature changed; migration stopped'; end if;
+  execute replace(v_def,v_old,v_new);
+end $;
+
 -- Enforce quarantine exclusion inside the privileged Sales RPCs, not only in the UI.
 do $$
 declare
