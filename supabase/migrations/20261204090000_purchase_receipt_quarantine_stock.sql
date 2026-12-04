@@ -188,7 +188,7 @@ begin
 
   select pg_get_functiondef('public.confirm_sales_dispatch_with_audit(uuid,uuid)'::regprocedure) into v_def;
   v_old := 'if v_alloc.allocated_weight_kg>v_available then';
-  v_new := 'if v_alloc.allocated_weight_kg > v_available - (select coalesce(sum(q.quarantined_weight_kg-q.returned_weight_kg-q.released_weight_kg),0) from public.inventory_lot_quarantines q where q.lot_id=v_alloc.lot_id and q.status=''Active'') then';
+  v_new := 'if v_alloc.allocated_weight_kg > v_available - (select coalesce(sum(q.quarantined_weight_kg-q.returned_weight_kg-q.released_weight_kg),0) from public.inventory_lot_quarantines q where q.lot_id=v_alloc.lot_id and q.tenant_id=(select l2.tenant_id from public.inventory_lots l2 where l2.id=v_alloc.lot_id) and q.status=''Active'') then';
   if position(v_old in v_def)=0 then raise exception 'Sales dispatch stock validation signature changed; migration stopped'; end if;
   execute replace(v_def,v_old,v_new);
 end $$;
