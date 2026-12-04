@@ -1,0 +1,175 @@
+-- Treat every physically received kilogram as stock.
+-- The rejected/quarantined portion remains in the Lot and is blocked from Sales.
+-- Supplier payable is based on the full received weight; only Posted Return creates credit.
+
+create or replace function public.complete_purchase_receipt_with_supplier_credit_and_split_with_audit(
+  p_receipt_id uuid,
+  p_actor_user_id uuid,
+  p_accepted_weight_kg numeric,
+  p_rejected_weight_kg numeric,
+  p_rejection_reason text,
+  p_supplier_credit_id uuid default null
+) returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_receipt public.purchase_receipts%rowtype;
+  v_request public.purchase_requests%rowtype;
+  v_credit public.purchase_return_supplier_credits%rowtype;
+  v_payment_id uuid;
+  v_lot_id uuid;
+  v_lot_code text;
+  v_total_weight numeric;
+  v_gross_cost numeric;
+  v_credit_applied numeric := 0;
+  v_net_cost numeric;
+  v_quarantine_id uuid;
+  v_reason text := left(btrim(coalesce(p_rejection_reason,'')),1000);
+begin
+  select * into v_receipt from public.purchase_receipts where id=p_receipt_id for update;
+  if not found or v_receipt.status<>'Draft' then raise exception 'Receipt is not editable'; end if;
+  if not exists(select 1 from public.purchase_receipt_documents where receipt_id=p_receipt_id and evidence_type='weight') then raise exception 'Weight evidence required'; end if;
+  if not exists(select 1 from public.purchase_receipt_documents where receipt_id=p_receipt_id and evidence_type='value') then raise exception 'Value evidence required'; end if;
+  select * into v_request from public.purchase_requests where id=v_receipt.purchase_request_id for update;
+  if not found or v_request.status<>'Menunggu Barang' then raise exception 'Purchase request is not open'; end if;
+
+  v_total_weight:=case when v_receipt.weight_unit='ton' then v_receipt.weight*1000 else v_receipt.weight end;
+  if p_accepted_weight_kg is null or p_rejected_weight_kg is null
+    or p_accepted_weight_kg<0 or p_rejected_weight_kg<0
+    or abs(v_total_weight-p_accepted_weight_kg-p_rejected_weight_kg)>0.0001
+    or p_accepted_weight_kg+p_rejected_weight_kg<=0 then
+    raise exception 'Berat Stock Normal dan Karantina harus sama dengan berat aktual';
+  end if;
+  if p_rejected_weight_kg>0 and length(v_reason)<3 then
+    raise exception 'Alasan Karantina wajib diisi';
+  end if;
+
+  -- Every physically received receipt is accepted into inventory; rejected_weight is the quarantined portion.
+  update public.purchase_receipts set
+    status='Diterima',
+    decision_reason=null,
+    received_weight_kg=v_total_weight,
+    accepted_weight_kg=p_accepted_weight_kg,
+    rejected_weight_kg=p_rejected_weight_kg,
+    rejection_reason=case when p_rejected_weight_kg>0 then v_reason else null end,
+    completed_at=now(),completed_by=p_actor_user_id,updated_at=now(),updated_by=p_actor_user_id
+  where id=p_receipt_id;
+
+  v_gross_cost:=round(v_total_weight*v_request.price_per_kg,2);
+  if p_supplier_credit_id is not null then
+    select * into v_credit
+    from public.purchase_return_supplier_credits
+    where id=p_supplier_credit_id and tenant_id=v_receipt.tenant_id
+    for update;
+    if not found or v_credit.decision<>'replacement'
+      or v_credit.status not in ('available','partially_used')
+      or v_credit.remaining_amount<=0 then
+      raise exception 'Kredit Return tidak tersedia untuk Penggantian Barang';
+    end if;
+    if v_credit.supplier_id<>v_request.supplier_id then
+      raise exception 'Kredit Return hanya dapat digunakan untuk Supplier yang sama';
+    end if;
+    v_credit_applied:=least(v_credit.remaining_amount,v_gross_cost);
+  end if;
+  v_net_cost:=v_gross_cost-v_credit_applied;
+
+  update public.purchase_requests set status='Selesai',updated_at=now(),updated_by=p_actor_user_id where id=v_request.id;
+
+  insert into public.inventory_lots(
+    source_receipt_id,purchase_request_id,supplier_id,inbound_date,project_id,warehouse_id,category_id,
+    initial_weight_kg,grade_value,grade_unit,purchase_price_per_kg,total_purchase_cost,created_by
+  ) values(
+    p_receipt_id,v_request.id,v_request.supplier_id,v_receipt.receipt_date,v_request.project_id,v_request.warehouse_id,v_request.category_id,
+    v_total_weight,v_receipt.value,v_receipt.value_unit,v_request.price_per_kg,v_gross_cost,p_actor_user_id
+  ) returning id,code into v_lot_id,v_lot_code;
+
+  insert into public.inventory_movements(movement_type,receipt_id,lot_id,project_id,warehouse_id,category_id,weight_kg,value,value_unit,created_by)
+    values('receipt',p_receipt_id,v_lot_id,v_request.project_id,v_request.warehouse_id,v_request.category_id,v_total_weight,v_receipt.value,v_receipt.value_unit,p_actor_user_id);
+
+  if p_rejected_weight_kg>0 then
+    v_quarantine_id:=public.quarantine_inventory_lot_with_audit(v_lot_id,p_actor_user_id,p_rejected_weight_kg,v_reason);
+  end if;
+
+  insert into public.purchase_payment_requests(
+    receipt_id,amount,status,requested_by,paid_amount,paid_at,paid_by,payment_method,payment_note,tenant_id
+  ) values(
+    p_receipt_id,v_net_cost,
+    case when v_net_cost=0 then 'Lunas' else 'Menunggu Pembayaran' end,
+    p_actor_user_id,
+    case when v_net_cost=0 then 0 else null end,
+    case when v_net_cost=0 then now() else null end,
+    case when v_net_cost=0 then p_actor_user_id else null end,
+    case when v_net_cost=0 then 'Supplier Credit' else null end,
+    case when v_net_cost=0 then 'Dilunasi menggunakan kredit Return Supplier' else null end,
+    v_receipt.tenant_id
+  ) returning id into v_payment_id;
+
+  update public.purchase_receipts set
+    gross_purchase_amount=v_gross_cost,
+    supplier_credit_amount=v_credit_applied,
+    net_purchase_amount=v_net_cost
+  where id=p_receipt_id;
+
+  if v_credit_applied>0 then
+    insert into public.purchase_receipt_credit_allocations(tenant_id,receipt_id,supplier_credit_id,amount,created_by)
+      values(v_receipt.tenant_id,p_receipt_id,v_credit.id,v_credit_applied,p_actor_user_id);
+    update public.purchase_return_supplier_credits
+    set remaining_amount=remaining_amount-v_credit_applied,
+        status=case when remaining_amount-v_credit_applied<=0.0001 then 'used' else 'partially_used' end
+    where id=v_credit.id;
+    insert into public.audit_logs(actor_user_id,action,entity_type,entity_id,after_data,tenant_id)
+      values(p_actor_user_id,'purchase_receipt.credit_applied','purchase_receipt',p_receipt_id::text,
+        jsonb_build_object('supplier_credit_id',v_credit.id,'gross_amount',v_gross_cost,
+          'credit_applied',v_credit_applied,'net_amount',v_net_cost),v_receipt.tenant_id);
+  end if;
+
+  insert into public.audit_logs(actor_user_id,action,entity_type,entity_id,after_data,tenant_id)
+    values(p_actor_user_id,'lot.created','inventory_lot',v_lot_id::text,
+      jsonb_build_object('code',v_lot_code,'source_receipt_id',p_receipt_id,'initial_weight_kg',v_total_weight,
+        'normal_stock_kg',p_accepted_weight_kg,'quarantined_stock_kg',p_rejected_weight_kg,
+        'quarantine_id',v_quarantine_id,'grade_value',v_receipt.value,'grade_unit',v_receipt.value_unit,
+        'purchase_price_per_kg',v_request.price_per_kg,'total_purchase_cost',v_gross_cost),v_receipt.tenant_id);
+
+  insert into public.audit_logs(actor_user_id,action,entity_type,entity_id,after_data,tenant_id)
+    values(p_actor_user_id,
+      case when v_net_cost=0 then 'purchase_payment.paid' else 'purchase_payment.requested' end,
+      'purchase_payment_request',v_payment_id::text,
+      jsonb_build_object('receipt_id',p_receipt_id,'gross_amount',v_gross_cost,
+        'supplier_credit_amount',v_credit_applied,'amount',v_net_cost),v_receipt.tenant_id);
+
+  insert into public.audit_logs(actor_user_id,action,entity_type,entity_id,after_data,tenant_id)
+    values(p_actor_user_id,'purchase_receipt.inspected','purchase_receipt',p_receipt_id::text,
+      jsonb_build_object('received_weight_kg',v_total_weight,'accepted_weight_kg',p_accepted_weight_kg,
+        'rejected_weight_kg',p_rejected_weight_kg,'rejection_reason',case when p_rejected_weight_kg>0 then v_reason else null end,
+        'lot_id',v_lot_id,'quarantine_id',v_quarantine_id,'payment_request_id',v_payment_id,
+        'gross_purchase_amount',v_gross_cost,'supplier_credit_amount',v_credit_applied,'net_purchase_amount',v_net_cost),
+      v_receipt.tenant_id);
+
+  return v_payment_id;
+end;
+$$;
+
+revoke all on function public.complete_purchase_receipt_with_supplier_credit_and_split_with_audit(uuid,uuid,numeric,numeric,text,uuid) from public,anon,authenticated;
+grant execute on function public.complete_purchase_receipt_with_supplier_credit_and_split_with_audit(uuid,uuid,numeric,numeric,text,uuid) to service_role;
+
+-- Enforce quarantine exclusion inside the privileged Sales RPCs, not only in the UI.
+do $$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  select pg_get_functiondef('public.create_sales_draft_with_audit(uuid,uuid,uuid,text,numeric,text,jsonb)'::regprocedure) into v_def;
+  v_old := 'if v_alloc.weight_kg>v_available then raise exception ''Allocated weight exceeds available Lot stock''; end if;';
+  v_new := 'if v_alloc.weight_kg > v_available - (select coalesce(sum(q.quarantined_weight_kg-q.returned_weight_kg-q.released_weight_kg),0) from public.inventory_lot_quarantines q where q.lot_id=v_lot.id and q.tenant_id=v_lot.tenant_id and q.status=''Active'') then raise exception ''Allocated weight exceeds available non-quarantined Lot stock''; end if;';
+  if position(v_old in v_def)=0 then raise exception 'Sales draft stock validation signature changed; migration stopped'; end if;
+  execute replace(v_def,v_old,v_new);
+
+  select pg_get_functiondef('public.confirm_sales_dispatch_with_audit(uuid,uuid)'::regprocedure) into v_def;
+  v_old := 'if v_alloc.allocated_weight_kg>v_available then';
+  v_new := 'if v_alloc.allocated_weight_kg > v_available - (select coalesce(sum(q.quarantined_weight_kg-q.returned_weight_kg-q.released_weight_kg),0) from public.inventory_lot_quarantines q where q.lot_id=v_alloc.lot_id and q.tenant_id=v_alloc.tenant_id and q.status=''Active'') then';
+  if position(v_old in v_def)=0 then raise exception 'Sales dispatch stock validation signature changed; migration stopped'; end if;
+  execute replace(v_def,v_old,v_new);
+end $$;
