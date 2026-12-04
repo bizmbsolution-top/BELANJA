@@ -492,3 +492,105 @@ begin
   execute v_def;
 end
 $$;
+
+
+-- Record the quarantine case and its evidence metadata in one database transaction.
+-- Files are uploaded to private Storage first; this RPC commits the quarantine
+-- and all document rows together, so metadata failure rolls back the quarantine.
+create or replace function public.quarantine_inventory_lot_with_documents_and_audit(
+  p_lot_id uuid,
+  p_actor_user_id uuid,
+  p_weight_kg numeric,
+  p_reason text,
+  p_documents jsonb
+) returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_tenant_id uuid;
+  v_quarantine_id uuid;
+  v_document_count integer;
+begin
+  if p_documents is null
+     or jsonb_typeof(p_documents) is distinct from 'array'
+     or jsonb_array_length(p_documents) < 1
+     or jsonb_array_length(p_documents) > 15 then
+    raise exception 'Quarantine evidence must contain between 1 and 15 documents';
+  end if;
+
+  select l.tenant_id
+    into v_tenant_id
+  from public.inventory_lots l
+  where l.id = p_lot_id
+  for update;
+
+  if not found or v_tenant_id is null then
+    raise exception 'Purchase Lot tidak ditemukan';
+  end if;
+
+  -- Reject malformed metadata and paths outside this tenant/Lot's evidence prefix.
+  if exists (
+    select 1
+    from jsonb_to_recordset(p_documents) as d(
+      storage_path text,
+      file_name text,
+      mime_type text,
+      file_size bigint
+    )
+    where d.storage_path is null
+       or d.file_name is null
+       or length(d.file_name) < 1
+       or length(d.file_name) > 255
+       or d.mime_type not in ('image/jpeg','image/png','image/webp')
+       or d.file_size is null
+       or d.file_size <= 0
+       or d.file_size > 10485760
+       or left(d.storage_path, length(v_tenant_id::text || '/' || p_lot_id::text || '/'))
+          <> v_tenant_id::text || '/' || p_lot_id::text || '/'
+  ) then
+    raise exception 'Invalid quarantine evidence metadata';
+  end if;
+
+  select count(*) into v_document_count
+  from jsonb_to_recordset(p_documents) as d(
+    storage_path text,
+    file_name text,
+    mime_type text,
+    file_size bigint
+  );
+
+  if v_document_count <> jsonb_array_length(p_documents) then
+    raise exception 'Invalid quarantine evidence document payload';
+  end if;
+
+  v_quarantine_id := public.quarantine_inventory_lot_with_audit(
+    p_lot_id, p_actor_user_id, p_weight_kg, p_reason
+  );
+
+  insert into public.inventory_lot_quarantine_documents(
+    tenant_id, quarantine_id, storage_path, file_name, mime_type, file_size, created_by
+  )
+  select
+    v_tenant_id, v_quarantine_id, d.storage_path, d.file_name, d.mime_type, d.file_size, p_actor_user_id
+  from jsonb_to_recordset(p_documents) as d(
+    storage_path text,
+    file_name text,
+    mime_type text,
+    file_size bigint
+  );
+
+  get diagnostics v_document_count = row_count;
+  if v_document_count <> jsonb_array_length(p_documents) then
+    raise exception 'Not all quarantine evidence metadata rows were saved';
+  end if;
+
+  return v_quarantine_id;
+end;
+$$;
+
+revoke all on function public.quarantine_inventory_lot_with_documents_and_audit(uuid,uuid,numeric,text,jsonb)
+  from public, anon, authenticated;
+grant execute on function public.quarantine_inventory_lot_with_documents_and_audit(uuid,uuid,numeric,text,jsonb)
+  to service_role;
