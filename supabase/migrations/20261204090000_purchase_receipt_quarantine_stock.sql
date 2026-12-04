@@ -459,7 +459,7 @@ begin
 
   execute v_def;
 end
-$;
+$$;
 
 -- Keep Lot return-state and receipt-cancellation guards aligned with every
 -- outbound inventory movement, not only Sales dispatch and Purchase Return.
