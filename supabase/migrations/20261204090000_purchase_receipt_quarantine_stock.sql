@@ -1,3 +1,17 @@
+-- Keep the movement constraint aligned with stock calculations and existing
+-- inventory movement semantics. issue and transfer_out are valid outbound movements.
+alter table public.inventory_movements
+  drop constraint if exists inventory_movements_movement_type_check;
+alter table public.inventory_movements
+  add constraint inventory_movements_movement_type_check
+  check (movement_type = any (array[
+    'receipt'::text,
+    'sale_dispatch'::text,
+    'issue'::text,
+    'transfer_out'::text,
+    'purchase_return'::text
+  ]));
+
 -- Treat every physically received kilogram as stock.
 -- The rejected/quarantined portion remains in the Lot and is blocked from Sales.
 -- Supplier payable is based on the full received weight; only Posted Return creates credit.
