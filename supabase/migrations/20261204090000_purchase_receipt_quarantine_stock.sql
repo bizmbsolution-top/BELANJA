@@ -463,7 +463,7 @@ $;
 
 -- Keep Lot return-state and receipt-cancellation guards aligned with every
 -- outbound inventory movement, not only Sales dispatch and Purchase Return.
-do $
+do $$
 declare
   v_def text;
   v_old text;
@@ -491,7 +491,7 @@ begin
   end if;
   execute replace(v_def,v_old,v_new);
 end
-$;
+$$;
 
 revoke all on function public.create_purchase_return_supplier_credits_after_post()
   from public, anon, authenticated;
