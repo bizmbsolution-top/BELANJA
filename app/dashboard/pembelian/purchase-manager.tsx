@@ -304,7 +304,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const project = lookup(data.projects, request.project_id), supplier = lookup(data.suppliers, request.supplier_id);
           const warehouse = lookup(data.warehouses, request.warehouse_id), category = lookup(data.categories, request.category_id);
           const receipts = data.receipts.filter(r => r.purchase_request_id === request.id);
-          const receivedKg = receipts.reduce((sum,r) => sum + Number(r.received_weight_kg ?? (r.status === "Diterima" ? Number(r.weight) * (r.weight_unit === "ton" ? 1000 : 1) : 0)),0);
+          const receivedKg = receipts.reduce((sum,r) => sum + Number(r.received_weight_kg ?? r.accepted_weight_kg ?? (r.status === "Diterima" ? Number(r.weight) * (r.weight_unit === "ton" ? 1000 : 1) : 0)),0);
           return <article className={styles.requestCard} key={request.id}>
             <div className={styles.cardTop}><div><span className={styles.code}>{request.code}</span><span className={styles.pending}>{request.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div>{isProcurement && request.status === "Menunggu Barang" && <button type="button" className={styles.secondary} onClick={() => { setError(""); setReceiptFor(request); }}>+ Catat Penerimaan</button>}</div>
             <div className={styles.cardQuickFacts}><span><small>Estimasi Berat</small><b>{Number(request.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Estimasi Kadar</small><b>{request.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Tanggal</small><b>{dateLabel(request.request_date)}</b></span></div>
