@@ -463,3 +463,32 @@ $$;
 
 revoke all on function public.create_purchase_return_supplier_credits_after_post()
   from public, anon, authenticated;
+-- Scope Supplier Credit reversal reads and writes to the receipt tenant.
+
+do $$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  select pg_get_functiondef(
+    'public.cancel_received_purchase_with_audit(uuid,uuid,text)'::regprocedure
+  ) into v_def;
+
+  v_old := 'select * into v_allocation from public.purchase_receipt_credit_allocations where receipt_id=v_receipt.id and is_reversed=false for update;';
+  v_new := 'select * into v_allocation from public.purchase_receipt_credit_allocations where receipt_id=v_receipt.id and tenant_id=v_receipt.tenant_id and is_reversed=false for update;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Supplier Credit allocation lookup signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=v_allocation.id;';
+  v_new := 'where id=v_allocation.id and tenant_id=v_receipt.tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Supplier Credit allocation update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  execute v_def;
+end
+$$;
