@@ -725,3 +725,103 @@ begin
   execute v_def;
 end
 $tenant_scope$;
+
+
+-- Final tenant-isolation hardening based on isolated test8 function-definition audit.
+-- Every replacement is exact and fail-closed: schema drift aborts the migration.
+do $tenant_isolation_audit$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  -- Receipt completion: tenant-scope every row mutation after the receipt tenant is established.
+  select pg_get_functiondef(
+    'public.complete_purchase_receipt_with_credit_split_audit(uuid,uuid,numeric,numeric,text,uuid)'::regprocedure
+  ) into v_def;
+
+  v_old := 'where id=p_receipt_id;';
+  v_new := 'where id=p_receipt_id and tenant_id=v_receipt.tenant_id;';
+  if length(v_def)-length(replace(v_def,v_old,'')) <> 2*length(v_old) then
+    raise exception 'Receipt completion tenant update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=v_request.id;';
+  v_new := 'where id=v_request.id and tenant_id=v_receipt.tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Purchase request tenant update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=v_credit.id;';
+  v_new := 'where id=v_credit.id and tenant_id=v_receipt.tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Supplier Credit tenant update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+
+  -- Quarantine: all stock, quarantine, and Sales reservation reads stay in the Lot tenant.
+  select pg_get_functiondef(
+    'public.quarantine_inventory_lot_with_audit(uuid,uuid,numeric,text)'::regprocedure
+  ) into v_def;
+
+  v_old := 'where lot_id=p_lot_id;';
+  v_new := 'where lot_id=p_lot_id and tenant_id=v_lot.tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Quarantine movement tenant lookup signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where lot_id=p_lot_id and status=''Active'';';
+  v_new := 'where lot_id=p_lot_id and tenant_id=v_lot.tenant_id and status=''Active'';';
+  if position(v_old in v_def)=0 then
+    raise exception 'Quarantine balance tenant lookup signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where a.lot_id=p_lot_id and s.status=''Draft''';
+  v_new := 'where a.lot_id=p_lot_id and a.tenant_id=v_lot.tenant_id and s.tenant_id=v_lot.tenant_id and s.status=''Draft''';
+  if position(v_old in v_def)=0 then
+    raise exception 'Quarantine Sales reservation tenant lookup signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+
+  -- Posting: scope the item loop, source Lot, remaining-stock calculation,
+  -- and audit snapshot to the supplied tenant.
+  select pg_get_functiondef(
+    'public.post_purchase_return_with_audit(uuid,uuid,uuid)'::regprocedure
+  ) into v_def;
+
+  v_old := 'where purchase_return_id=p_return_id order by quarantine_id';
+  v_new := 'where purchase_return_id=p_return_id and tenant_id=p_tenant_id order by quarantine_id';
+  if position(v_old in v_def)=0 then
+    raise exception 'Return item loop tenant signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where l.id=v_item.lot_id;';
+  v_new := 'where l.id=v_item.lot_id and l.tenant_id=p_tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Return movement source Lot tenant signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where m.lot_id=l.id';
+  v_new := 'where m.lot_id=l.id and m.tenant_id=p_tenant_id';
+  if position(v_old in v_def)=0 then
+    raise exception 'Return remaining stock tenant signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'from public.purchase_return_items where purchase_return_id=p_return_id))';
+  v_new := 'from public.purchase_return_items where purchase_return_id=p_return_id and tenant_id=p_tenant_id))';
+  if position(v_old in v_def)=0 then
+    raise exception 'Return audit item snapshot tenant signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+end
+$tenant_isolation_audit$;
