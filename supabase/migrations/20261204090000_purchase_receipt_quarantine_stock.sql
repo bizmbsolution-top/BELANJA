@@ -226,6 +226,25 @@ begin
   execute replace(v_def,v_old,v_new);
 end $block$;
 
+-- Keep allocation-trigger stock calculations aligned with the Sales RPCs.
+do $block$
+declare
+  v_def text;
+  v_old text := 'movement_type in (''sale_dispatch'',''purchase_return'')';
+  v_new text := 'movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'')';
+begin
+  select pg_get_functiondef(
+    'public.enforce_sales_allocation_excludes_quarantine()'::regprocedure
+  ) into v_def;
+
+  if position(v_old in v_def)=0 then
+    raise exception 'Sales allocation quarantine guard signature changed; migration stopped';
+  end if;
+
+  execute replace(v_def,v_old,v_new);
+end
+$block$;
+
 -- Enforce quarantine exclusion inside the privileged Sales RPCs, not only in the UI.
 do $$
 declare
