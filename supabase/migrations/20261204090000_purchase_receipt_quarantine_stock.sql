@@ -70,6 +70,14 @@ begin
     where m.user_id=p_actor_user_id
       and m.tenant_id=v_receipt.tenant_id
       and m.is_active=true
+      and not exists (
+        select 1
+        from public.tenant_user_permission_overrides denied
+        where denied.tenant_id=m.tenant_id
+          and denied.user_id=m.user_id
+          and denied.permission_key='transaction.post_recognition'
+          and denied.effect='deny'
+      )
       and (
         m.tenant_role='superadmin'
         or (
@@ -81,14 +89,6 @@ begin
               and o.user_id=m.user_id
               and o.permission_key='transaction.post_recognition'
               and o.effect='allow'
-          )
-          and not exists (
-            select 1
-            from public.tenant_user_permission_overrides denied
-            where denied.tenant_id=m.tenant_id
-              and denied.user_id=m.user_id
-              and denied.permission_key='transaction.post_recognition'
-              and denied.effect='deny'
           )
         )
       )
@@ -319,6 +319,14 @@ begin
     where m.user_id = p_actor_user_id
       and m.tenant_id = p_tenant_id
       and m.is_active = true
+      and not exists (
+        select 1
+        from public.tenant_user_permission_overrides denied
+        where denied.tenant_id = m.tenant_id
+          and denied.user_id = m.user_id
+          and denied.permission_key = 'transaction.post_recognition'
+          and denied.effect = 'deny'
+      )
       and (
         m.tenant_role = 'superadmin'
         or (
@@ -330,14 +338,6 @@ begin
               and o.user_id = m.user_id
               and o.permission_key = 'transaction.post_recognition'
               and o.effect = 'allow'
-          )
-          and not exists (
-            select 1
-            from public.tenant_user_permission_overrides denied
-            where denied.tenant_id = m.tenant_id
-              and denied.user_id = m.user_id
-              and denied.permission_key = 'transaction.post_recognition'
-              and denied.effect = 'deny'
           )
         )
       )
@@ -668,3 +668,60 @@ revoke all on function public.post_purchase_return_with_audit(uuid,uuid,uuid)
   from public, anon, authenticated;
 grant execute on function public.post_purchase_return_with_audit(uuid,uuid,uuid)
   to service_role;
+
+
+-- Defense-in-depth: scope purchase-return child reads and writes by tenant.
+-- These replacements intentionally fail closed if the legacy RPC signatures drift.
+do $tenant_scope$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  select pg_get_functiondef('public.create_purchase_return_draft_with_audit(uuid,uuid,date,text,text,jsonb)'::regprocedure) into v_def;
+  v_old := 'where i.quarantine_id=v_q.id and r.status=''Draft'';';
+  v_new := 'where i.quarantine_id=v_q.id and i.tenant_id=p_tenant_id and r.tenant_id=p_tenant_id and r.status=''Draft'';';
+  if position(v_old in v_def)=0 then raise exception 'Return draft reservation tenant guard signature changed'; end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+
+  select pg_get_functiondef('public.post_purchase_return_with_audit(uuid,uuid,uuid)'::regprocedure) into v_def;
+  v_old := 'where i.quarantine_id=v_q.id and r.status=''Draft'' and r.id<>p_return_id;';
+  v_new := 'where i.quarantine_id=v_q.id and i.tenant_id=p_tenant_id and r.tenant_id=p_tenant_id and r.status=''Draft'' and r.id<>p_return_id;';
+  if position(v_old in v_def)=0 then raise exception 'Return posting reservation tenant guard signature changed'; end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where lot_id=v_item.lot_id;';
+  v_new := 'where lot_id=v_item.lot_id and tenant_id=p_tenant_id;';
+  if position(v_old in v_def)=0 then raise exception 'Return posting stock lookup tenant guard signature changed'; end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=v_q.id;';
+  v_new := 'where id=v_q.id and tenant_id=p_tenant_id;';
+  if position(v_old in v_def)=0 then raise exception 'Return posting quarantine update tenant guard signature changed'; end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where l.id=v_item.lot_id and not exists(';
+  v_new := 'where l.id=v_item.lot_id and l.tenant_id=p_tenant_id and not exists(';
+  if position(v_old in v_def)=0 then raise exception 'Return posting Lot update tenant guard signature changed'; end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=p_return_id;';
+  v_new := 'where id=p_return_id and tenant_id=p_tenant_id;';
+  if position(v_old in v_def)=0 then raise exception 'Return posting header update tenant guard signature changed'; end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+
+  select pg_get_functiondef('public.set_purchase_return_supplier_credit_decision_with_audit(uuid,text,uuid,uuid)'::regprocedure) into v_def;
+  v_old := 'where a.supplier_credit_id=v_credit.id and a.is_reversed=false';
+  v_new := 'where a.supplier_credit_id=v_credit.id and a.tenant_id=p_tenant_id and a.is_reversed=false';
+  if position(v_old in v_def)=0 then raise exception 'Supplier Credit allocation tenant guard signature changed'; end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  v_old := 'where id=v_credit.id;';
+  v_new := 'where id=v_credit.id and tenant_id=p_tenant_id;';
+  if position(v_old in v_def)=0 then raise exception 'Supplier Credit update tenant guard signature changed'; end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+end
+$tenant_scope$;
