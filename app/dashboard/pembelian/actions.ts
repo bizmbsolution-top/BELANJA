@@ -102,7 +102,7 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
       !["kg","ton"].includes(weightUnit) || !Number.isFinite(acceptedInput) || acceptedInput < 0 ||
       !Number.isFinite(rejectedInput) || rejectedInput < 0 || Math.abs(totalWeightKg-acceptedWeightKg-rejectedWeightKg)>0.0001 ||
       acceptedWeightKg+rejectedWeightKg<=0 || notes.length > 1000 || (rejectedWeightKg>0 && reason.length < 3)) return { ok: false, error: "Pastikan Stock Normal + Stock Karantina sama dengan berat aktual. Alasan wajib jika ada barang masuk Karantina." };
-    if (supplierCreditId && acceptedWeightKg <= 0) return { ok: false, error: "Kredit Return hanya dapat digunakan jika ada barang yang diterima." };
+    if (supplierCreditId && totalWeightKg <= 0) return { ok: false, error: "Kredit Return hanya dapat digunakan jika ada barang yang diterima." };
     const weightFiles = formData.getAll("weightFiles").filter((v): v is File => v instanceof File && v.size > 0);
     const valueFiles = formData.getAll("valueFiles").filter((v): v is File => v instanceof File && v.size > 0);
     const files = [...weightFiles, ...valueFiles];
@@ -286,6 +286,8 @@ export async function cancelReceivedPurchase(paymentRequestId: string, reason: s
 
 
 export async function returnPurchaseLot(input: { lotId: string; weightKg: string; reason: string }): Promise<Result> {
+  return { ok: false, error: "Return langsung dari Lot sudah dinonaktifkan. Semua Return wajib melalui Karantina pada menu Return Pembelian." };
+  /* Legacy implementation retained temporarily for source compatibility; unreachable. */
   try {
     const actor = await requireAnyRole(["Procurement"]);
     if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement") {
