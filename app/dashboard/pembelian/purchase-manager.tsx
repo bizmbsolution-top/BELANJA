@@ -66,9 +66,9 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setReceiptAcceptedInput("");
   }, [receiptFor?.id]);
 
-  const calculateAcceptedWeight = (actual: string, rejected: string) => {
+  const calculateAcceptedWeight = (actual: string, rejected: string, unit: "kg" | "ton" = receiptWeightUnit) => {
     if (actual.trim() === "") return "";
-    const actualNumber = Number(actual) * (receiptWeightUnit === "ton" ? 1000 : 1);
+    const actualNumber = Number(actual) * (unit === "ton" ? 1000 : 1);
     const rejectedNumber = rejected.trim() === "" ? 0 : Number(rejected);
     if (!Number.isFinite(actualNumber) || !Number.isFinite(rejectedNumber)) return "";
     return Math.max(0, Math.round((actualNumber - rejectedNumber) * 1000) / 1000).toString();
@@ -277,7 +277,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <label>Value<input name="value" type="number" min="0" step="0.0001" required placeholder="Contoh: 72.5" /></label>
           <label>Satuan Value<input name="valueUnit" defaultValue="%" maxLength={20} required /></label>
           <label>Berat Aktual Datang<input name="weight" type="number" min="0.001" step="0.001" required placeholder="Total berat saat ditimbang" value={receiptWeightInput} onChange={event => { const next = event.target.value; setReceiptWeightInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(next, receiptRejectedInput)); }} /></label>
-          <label>Satuan Berat<select name="weightUnit" value={receiptWeightUnit} onChange={event => { const next = event.target.value as "kg" | "ton"; setReceiptWeightUnit(next); setReceiptAcceptedInput(calculateAcceptedWeight(receiptWeightInput, receiptRejectedInput)); }}><option value="kg">kg</option><option value="ton">ton</option></select></label>
+          <label>Satuan Berat<select name="weightUnit" value={receiptWeightUnit} onChange={event => { const next = event.target.value as "kg" | "ton"; setReceiptWeightUnit(next); setReceiptAcceptedInput(calculateAcceptedWeight(receiptWeightInput, receiptRejectedInput, next)); }}><option value="kg">kg</option><option value="ton">ton</option></select></label>
           <label className={styles.wide}>Keterangan<textarea name="notes" rows={2} maxLength={1000} placeholder="Keterangan hasil pemeriksaan" /></label>
           <div className={styles.wide}><PhotoEvidenceInput name="weightFiles" label="Foto Timbangan · Wajib" multiple required /></div>
           <div className={styles.wide}><PhotoEvidenceInput name="valueFiles" label="Foto Hasil Pengukuran · Wajib" multiple required /></div>
