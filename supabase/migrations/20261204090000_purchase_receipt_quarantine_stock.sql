@@ -941,3 +941,46 @@ begin
   execute v_def;
 end
 $receipt_evidence_scope$;
+
+-- Final RPC input and tenant-scope guards found during isolated test10 review.
+-- Keep these changes in the migration so fresh databases receive the same fixes.
+do $pr8_final_validation$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  select pg_get_functiondef(
+    'public.create_purchase_return_draft_with_audit(uuid,uuid,date,text,text,jsonb)'::regprocedure
+  ) into v_def;
+  v_old := 'jsonb_typeof(p_items)<>''array''';
+  v_new := 'p_items is null or jsonb_typeof(p_items) is distinct from ''array''';
+  if position(v_old in v_def)=0 then
+    raise exception 'Return Draft NULL-array validation signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+
+  select pg_get_functiondef(
+    'public.cancel_purchase_return_draft_with_audit(uuid,uuid,uuid)'::regprocedure
+  ) into v_def;
+  v_old := 'where id=p_return_id;';
+  v_new := 'where id=p_return_id and tenant_id=p_tenant_id;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Return Draft cancellation tenant update signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+
+  select pg_get_functiondef(
+    'public.set_purchase_return_supplier_credit_decision_with_audit(uuid,text,uuid,uuid)'::regprocedure
+  ) into v_def;
+  v_old := 'if p_decision not in (''replacement'',''refund'') then';
+  v_new := 'if p_decision is null or p_decision not in (''replacement'',''refund'') then';
+  if position(v_old in v_def)=0 then
+    raise exception 'Supplier Credit decision NULL validation signature changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+  execute v_def;
+end
+$pr8_final_validation$;
