@@ -459,7 +459,39 @@ begin
 
   execute v_def;
 end
-$$;
+$;
+
+-- Keep Lot return-state and receipt-cancellation guards aligned with every
+-- outbound inventory movement, not only Sales dispatch and Purchase Return.
+do $
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  select pg_get_functiondef(
+    'public.post_purchase_return_with_audit(uuid,uuid,uuid)'::regprocedure
+  ) into v_def;
+
+  v_old := 'case when movement_type in (''sale_dispatch'',''purchase_return'') then -weight_kg else weight_kg end';
+  v_new := 'case when movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'') then -weight_kg else weight_kg end';
+  if position(v_old in v_def)=0 then
+    raise exception 'Purchase Return Lot-status calculation signature changed; migration stopped';
+  end if;
+  execute replace(v_def,v_old,v_new);
+
+  select pg_get_functiondef(
+    'public.cancel_received_purchase_with_audit(uuid,uuid,text)'::regprocedure
+  ) into v_def;
+
+  v_old := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') then raise exception ''Lot sudah pernah dikirim untuk penjualan dan tidak dapat dibatalkan''; end if;';
+  v_new := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'')) then raise exception ''Lot sudah memiliki pergerakan stok keluar dan tidak dapat dibatalkan''; end if;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Purchase cancellation outbound-movement guard signature changed; migration stopped';
+  end if;
+  execute replace(v_def,v_old,v_new);
+end
+$;
 
 revoke all on function public.create_purchase_return_supplier_credits_after_post()
   from public, anon, authenticated;
