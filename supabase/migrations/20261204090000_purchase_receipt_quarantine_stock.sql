@@ -287,3 +287,97 @@ grant select, insert, update, delete on table
   public.purchase_return_supplier_credits,
   public.purchase_receipt_credit_allocations
 to service_role;
+-- Enforce tenant membership, active Procurement role, and transaction permission
+-- inside every privileged quarantine/return RPC. Server Action checks remain in place.
+
+create or replace function public.assert_purchase_procurement_actor(
+  p_actor_user_id uuid,
+  p_tenant_id uuid
+) returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if p_actor_user_id is null or p_tenant_id is null or not exists (
+    select 1
+    from public.tenant_memberships m
+    join public.tenants t
+      on t.id = m.tenant_id and t.status = 'active'
+    join public.tenant_user_access_profiles p
+      on p.tenant_id = m.tenant_id
+     and p.user_id = m.user_id
+     and p.is_active = true
+    where m.user_id = p_actor_user_id
+      and m.tenant_id = p_tenant_id
+      and m.is_active = true
+      and (
+        m.tenant_role = 'superadmin'
+        or (
+          p.roles ? 'Procurement'
+          and exists (
+            select 1
+            from public.tenant_user_permission_overrides o
+            where o.tenant_id = m.tenant_id
+              and o.user_id = m.user_id
+              and o.permission_key = 'transaction.post_recognition'
+              and o.effect = 'allow'
+          )
+        )
+      )
+  ) then
+    raise exception 'Actor is not authorized for this tenant purchase operation';
+  end if;
+end;
+$$;
+
+revoke all on function public.assert_purchase_procurement_actor(uuid,uuid)
+  from public, anon, authenticated;
+grant execute on function public.assert_purchase_procurement_actor(uuid,uuid)
+  to service_role;
+
+-- Quarantine derives tenant from the locked Lot, then validates the actor.
+do $$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  select pg_get_functiondef(
+    'public.quarantine_inventory_lot_with_audit(uuid,uuid,numeric,text)'::regprocedure
+  ) into v_def;
+  v_old := 'if not found or v_lot.is_cancelled or v_lot.is_returned then raise exception ''Lot tidak tersedia untuk karantina''; end if;';
+  v_new := v_old || E'\n  perform public.assert_purchase_procurement_actor(p_actor_user_id,v_lot.tenant_id);';
+  if position(v_old in v_def)=0 then
+    raise exception 'Quarantine actor-validation insertion point changed; migration stopped';
+  end if;
+  execute replace(v_def,v_old,v_new);
+end
+$$;
+
+-- Return Draft creation, cancellation, posting, and credit decision each
+-- validate the supplied actor against the same tenant and permission boundary.
+do $$
+declare
+  v_signature text;
+  v_def text;
+  v_old text;
+  v_new text;
+  v_signatures text[] := array[
+    'public.create_purchase_return_draft_with_audit(uuid,uuid,date,text,text,jsonb)',
+    'public.cancel_purchase_return_draft_with_audit(uuid,uuid,uuid)',
+    'public.post_purchase_return_with_audit(uuid,uuid,uuid)',
+    'public.set_purchase_return_supplier_credit_decision_with_audit(uuid,text,uuid,uuid)'
+  ];
+begin
+  foreach v_signature in array v_signatures loop
+    execute format('select pg_get_functiondef(%L::regprocedure)',v_signature) into v_def;
+    v_old := E'begin\n';
+    v_new := E'begin\n  perform public.assert_purchase_procurement_actor(p_actor_user_id,p_tenant_id);\n';
+    if position(v_old in v_def)=0 then
+      raise exception 'Actor-validation insertion point changed for %; migration stopped',v_signature;
+    end if;
+    execute replace(v_def,v_old,v_new);
+  end loop;
+end
+$$;
