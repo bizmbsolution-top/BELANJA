@@ -32,8 +32,47 @@ begin
   if not found or v_receipt.status<>'Draft' then raise exception 'Receipt is not editable'; end if;
   if not exists(select 1 from public.purchase_receipt_documents where receipt_id=p_receipt_id and evidence_type='weight') then raise exception 'Weight evidence required'; end if;
   if not exists(select 1 from public.purchase_receipt_documents where receipt_id=p_receipt_id and evidence_type='value') then raise exception 'Value evidence required'; end if;
-  select * into v_request from public.purchase_requests where id=v_receipt.purchase_request_id for update;
-  if not found or v_request.status<>'Menunggu Barang' then raise exception 'Purchase request is not open'; end if;
+  select * into v_request
+  from public.purchase_requests
+  where id=v_receipt.purchase_request_id
+  for update;
+  if not found or v_request.status<>'Menunggu Barang' then
+    raise exception 'Purchase request is not open';
+  end if;
+
+  -- The privileged RPC independently verifies the actor and tenant.
+  -- Do not rely only on the calling Server Action because service_role bypasses RLS.
+  if v_receipt.tenant_id is null or v_request.tenant_id is distinct from v_receipt.tenant_id then
+    raise exception 'Receipt and purchase request tenant mismatch';
+  end if;
+
+  if not exists (
+    select 1
+    from public.tenant_memberships m
+    join public.tenants t
+      on t.id=m.tenant_id and t.status='active'
+    join public.tenant_user_access_profiles p
+      on p.tenant_id=m.tenant_id and p.user_id=m.user_id and p.is_active=true
+    where m.user_id=p_actor_user_id
+      and m.tenant_id=v_receipt.tenant_id
+      and m.is_active=true
+      and (
+        m.tenant_role='superadmin'
+        or (
+          p.roles ? 'Procurement'
+          and exists (
+            select 1
+            from public.tenant_user_permission_overrides o
+            where o.tenant_id=m.tenant_id
+              and o.user_id=m.user_id
+              and o.permission_key='transaction.post_recognition'
+              and o.effect='allow'
+          )
+        )
+      )
+  ) then
+    raise exception 'Actor is not authorized for this tenant purchase receipt';
+  end if;
 
   v_total_weight:=case when v_receipt.weight_unit='ton' then v_receipt.weight*1000 else v_receipt.weight end;
   if p_accepted_weight_kg is null or p_rejected_weight_kg is null
