@@ -549,7 +549,7 @@ begin
        or d.file_size <= 0
        or d.file_size > 10485760
        or left(d.storage_path, length(v_tenant_id::text || '/' || p_lot_id::text || '/'))
-          <> v_tenant_id::text || '/' || p_lot_id::text || '/'
+          <> (v_tenant_id::text || '/' || p_lot_id::text || '/')
   ) then
     raise exception 'Invalid quarantine evidence metadata';
   end if;
