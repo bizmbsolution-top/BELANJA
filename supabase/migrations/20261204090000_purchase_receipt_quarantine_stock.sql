@@ -331,6 +331,14 @@ begin
               and o.permission_key = 'transaction.post_recognition'
               and o.effect = 'allow'
           )
+          and not exists (
+            select 1
+            from public.tenant_user_permission_overrides denied
+            where denied.tenant_id = m.tenant_id
+              and denied.user_id = m.user_id
+              and denied.permission_key = 'transaction.post_recognition'
+              and denied.effect = 'deny'
+          )
         )
       )
   ) then
