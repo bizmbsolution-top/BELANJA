@@ -447,12 +447,12 @@ begin
 
   -- A receipt with quarantine history must not be cancelled while leaving
   -- orphaned quarantine records attached to a cancelled Lot.
-  v_old := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') then';
+  v_old := $re$if exists\s*\(\s*select 1 from public\.inventory_movements\s+where lot_id=v_lot\.id\s+and movement_type='sale_dispatch'\s*\)\s+then$re$;
   v_new := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') or exists(select 1 from public.inventory_lot_quarantines where lot_id=v_lot.id and tenant_id=v_receipt.tenant_id) then';
-  if position(v_old in v_def)=0 then
+  if v_def !~ v_old then
     raise exception 'Purchase cancellation quarantine guard insertion point changed; migration stopped';
   end if;
-  v_def := replace(v_def,v_old,v_new);
+  v_def := regexp_replace(v_def,v_old,v_new,'');
 
   execute v_def;
 end
