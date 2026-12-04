@@ -38,6 +38,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
   const [receiptFor, setReceiptFor] = useState<RequestRow | null>(null);
   const [receiptWeightInput, setReceiptWeightInput] = useState("");
+  const [receiptWeightUnit, setReceiptWeightUnit] = useState<"kg" | "ton">("kg");
   const [receiptRejectedInput, setReceiptRejectedInput] = useState("0");
   const [receiptAcceptedInput, setReceiptAcceptedInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -60,13 +61,14 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   useEffect(() => {
     if (!receiptFor) return;
     setReceiptWeightInput("");
+    setReceiptWeightUnit("kg");
     setReceiptRejectedInput("0");
     setReceiptAcceptedInput("");
   }, [receiptFor?.id]);
 
   const calculateAcceptedWeight = (actual: string, rejected: string) => {
     if (actual.trim() === "") return "";
-    const actualNumber = Number(actual);
+    const actualNumber = Number(actual) * (receiptWeightUnit === "ton" ? 1000 : 1);
     const rejectedNumber = rejected.trim() === "" ? 0 : Number(rejected);
     if (!Number.isFinite(actualNumber) || !Number.isFinite(rejectedNumber)) return "";
     return Math.max(0, Math.round((actualNumber - rejectedNumber) * 1000) / 1000).toString();
@@ -275,7 +277,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <label>Value<input name="value" type="number" min="0" step="0.0001" required placeholder="Contoh: 72.5" /></label>
           <label>Satuan Value<input name="valueUnit" defaultValue="%" maxLength={20} required /></label>
           <label>Berat Aktual Datang<input name="weight" type="number" min="0.001" step="0.001" required placeholder="Total berat saat ditimbang" value={receiptWeightInput} onChange={event => { const next = event.target.value; setReceiptWeightInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(next, receiptRejectedInput)); }} /></label>
-          <label>Satuan Berat<select name="weightUnit" defaultValue="kg"><option value="kg">kg</option><option value="ton">ton</option></select></label>
+          <label>Satuan Berat<select name="weightUnit" value={receiptWeightUnit} onChange={event => { const next = event.target.value as "kg" | "ton"; setReceiptWeightUnit(next); setReceiptAcceptedInput(calculateAcceptedWeight(receiptWeightInput, receiptRejectedInput)); }}><option value="kg">kg</option><option value="ton">ton</option></select></label>
           <label className={styles.wide}>Keterangan<textarea name="notes" rows={2} maxLength={1000} placeholder="Keterangan hasil pemeriksaan" /></label>
           <div className={styles.wide}><PhotoEvidenceInput name="weightFiles" label="Foto Timbangan · Wajib" multiple required /></div>
           <div className={styles.wide}><PhotoEvidenceInput name="valueFiles" label="Foto Hasil Pengukuran · Wajib" multiple required /></div>
@@ -291,7 +293,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             <small>Kredit hanya tersedia untuk Supplier yang sama. Nilainya mengurangi tagihan, bukan berat fisik yang diterima.</small>
           </label>
           <label>Stock Normal (kg)<input name="acceptedWeight" type="number" min="0" step="0.001" value={receiptAcceptedInput} readOnly required placeholder="Otomatis: berat aktual dikurangi berat Karantina" /></label>
-          <label>Stock Karantina (kg)<input name="rejectedWeight" type="number" min="0" step="0.001" max={receiptWeightInput || undefined} value={receiptRejectedInput} required placeholder="Berat yang tetap menjadi stok tetapi tidak dapat dijual" onChange={event => { const next = event.target.value; setReceiptRejectedInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(receiptWeightInput, next)); }} /></label>
+          <label>Stock Karantina (kg)<input name="rejectedWeight" type="number" min="0" step="0.001" max={receiptWeightUnit === "ton" ? (Number(receiptWeightInput || 0) * 1000 || undefined) : (Number(receiptWeightInput) || undefined)} value={receiptRejectedInput} required placeholder="Berat yang tetap menjadi stok tetapi tidak dapat dijual" onChange={event => { const next = event.target.value; setReceiptRejectedInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(receiptWeightInput, next)); }} /></label>
           <label className={styles.wide}>Alasan Karantina<textarea name="reason" rows={2} maxLength={1000} placeholder="Wajib jika ada berat Karantina" /></label>
           <p className={styles.notice}>Jumlah Stock Normal + Stock Karantina harus sama dengan Berat Aktual Datang. Seluruh berat aktual menjadi Stock/Lot dan dasar pengajuan pembayaran. Stock Karantina tetap tercatat sebagai persediaan, tetapi tidak dapat dijual sampai ada penyelesaian melalui Return.</p>
           <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setReceiptFor(null)}>Batal</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Selesaikan Penerimaan"}</button></div>
