@@ -95,14 +95,14 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
     const receiptDate = String(formData.get("receiptDate") ?? ""), value = Number(formData.get("value"));
     const valueUnit = String(formData.get("valueUnit") ?? "%").trim(), weight = Number(formData.get("weight"));
     const weightUnit = String(formData.get("weightUnit") ?? "kg"), notes = String(formData.get("notes") ?? "").trim();
-    const acceptedInput=Number(formData.get("acceptedWeight")??0),rejectedInput=Number(formData.get("rejectedWeight")??0),reason=String(formData.get("reason")??"").trim();
-    const unitFactor=weightUnit==="ton"?1000:1,acceptedWeightKg=acceptedInput*unitFactor,rejectedWeightKg=rejectedInput*unitFactor,totalWeightKg=weight*unitFactor;
+    const normalInput=Number(formData.get("acceptedWeight")??0),quarantineInput=Number(formData.get("rejectedWeight")??0),reason=String(formData.get("reason")??"").trim();
+    const unitFactor=weightUnit==="ton"?1000:1,acceptedWeightKg=normalInput,rejectedWeightKg=quarantineInput,totalWeightKg=weight*unitFactor;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(receiptDate) || !Number.isFinite(value) || value < 0 ||
       !valueUnit || valueUnit.length > 20 || !Number.isFinite(weight) || weight <= 0 ||
-      !["kg","ton"].includes(weightUnit) || !Number.isFinite(acceptedInput) || acceptedInput < 0 ||
-      !Number.isFinite(rejectedInput) || rejectedInput < 0 || Math.abs(totalWeightKg-acceptedWeightKg-rejectedWeightKg)>0.0001 ||
-      acceptedWeightKg+rejectedWeightKg<=0 || notes.length > 1000 || (rejectedWeightKg>0 && reason.length < 3)) return { ok: false, error: "Pastikan berat diterima + ditolak sama dengan berat aktual. Alasan wajib jika ada barang ditolak." };
-    if (supplierCreditId && acceptedWeightKg <= 0) return { ok: false, error: "Kredit Return hanya dapat digunakan jika ada barang yang diterima." };
+      !["kg","ton"].includes(weightUnit) || !Number.isFinite(normalInput) || normalInput < 0 ||
+      !Number.isFinite(quarantineInput) || quarantineInput < 0 || Math.abs(totalWeightKg-acceptedWeightKg-rejectedWeightKg)>0.0001 ||
+      acceptedWeightKg+rejectedWeightKg<=0 || notes.length > 1000 || (rejectedWeightKg>0 && reason.length < 3)) return { ok: false, error: "Pastikan Stock Normal + Stock Karantina sama dengan berat aktual. Alasan wajib jika ada barang masuk Karantina." };
+    if (supplierCreditId && totalWeightKg <= 0) return { ok: false, error: "Kredit Return hanya dapat digunakan jika ada barang yang diterima." };
     const weightFiles = formData.getAll("weightFiles").filter((v): v is File => v instanceof File && v.size > 0);
     const valueFiles = formData.getAll("valueFiles").filter((v): v is File => v instanceof File && v.size > 0);
     const files = [...weightFiles, ...valueFiles];
@@ -131,19 +131,38 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
         if (recordError) throw new Error("Pencatatan foto " + file.name + " gagal.");
       }
     }
-    const { error: completeError } = await admin.rpc("complete_purchase_receipt_with_supplier_credit_and_split_with_a", {
+    const { error: completeError } = await admin.rpc("complete_purchase_receipt_with_credit_split_audit", {
       p_receipt_id: receiptId, p_actor_user_id: actor.userId, p_accepted_weight_kg: acceptedWeightKg,
       p_rejected_weight_kg: rejectedWeightKg, p_rejection_reason: reason || null,
       p_supplier_credit_id: supplierCreditId || null,
     });
     if (completeError) throw new Error("Penerimaan gagal diselesaikan: " + completeError.message);
-    revalidatePath("/dashboard/pembelian"); return { ok: true, id: receiptId };
+    revalidatePath("/dashboard/pembelian"); revalidatePath("/dashboard/retur-pembelian"); revalidatePath("/dashboard/persediaan"); revalidatePath("/dashboard/penjualan"); return { ok: true, id: receiptId };
   } catch (error) {
     if (receiptId) {
       const admin = createAdminClient();
-      if (uploadedPaths.length) await admin.storage.from(RECEIPT_BUCKET).remove(uploadedPaths);
-      await admin.from("purchase_receipt_documents").delete().eq("tenant_id", cleanupContext.tenantId).eq("receipt_id",receiptId);
-      await admin.from("purchase_receipts").delete().eq("tenant_id", cleanupContext.tenantId).eq("id",receiptId).eq("status","Draft");
+      // A completion RPC can commit even if its response is lost. Preserve all
+      // evidence unless the database confirms the receipt is still a Draft.
+      const { data: receipt, error: receiptCheckError } = await admin
+        .from("purchase_receipts")
+        .select("status")
+        .eq("tenant_id", cleanupContext.tenantId)
+        .eq("id", receiptId)
+        .maybeSingle();
+      if (!receiptCheckError && receipt?.status === "Draft") {
+        await admin.from("purchase_receipt_documents")
+          .delete()
+          .eq("tenant_id", cleanupContext.tenantId)
+          .eq("receipt_id", receiptId);
+        await admin.from("purchase_receipts")
+          .delete()
+          .eq("tenant_id", cleanupContext.tenantId)
+          .eq("id", receiptId)
+          .eq("status", "Draft");
+        if (uploadedPaths.length) {
+          await admin.storage.from(RECEIPT_BUCKET).remove(uploadedPaths);
+        }
+      }
     }
     return { ok: false, error: error instanceof Error ? error.message : "Penerimaan gagal disimpan." };
   }
@@ -285,53 +304,18 @@ export async function cancelReceivedPurchase(paymentRequestId: string, reason: s
 }
 
 
-export async function returnPurchaseLot(input: { lotId: string; weightKg: string; reason: string }): Promise<Result> {
-  try {
-    const actor = await requireAnyRole(["Procurement"]);
-    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement") {
-      return { ok: false, error: "Pilih Mode Kerja Pembelian untuk melakukan Return." };
-    }
-    if (!(await hasPermission(actor.userId, "transaction.post_recognition", actor.tenantRole === "superadmin", actor.tenantId))) {
-      return { ok: false, error: "Permission Pembelian belum diberikan oleh Superadmin perusahaan." };
-    }
-    const weight = Number(input?.weightKg);
-    if (!uuid(input?.lotId ?? "") || !Number.isFinite(weight) || weight <= 0 ||
-      typeof input?.reason !== "string" || input.reason.trim().length < 3 || input.reason.trim().length > 1000) {
-      return { ok: false, error: "Lot, berat Return, dan alasan wajib diisi dengan benar." };
-    }
-    const admin = createAdminClient();
-    const { data: lot, error } = await admin.from("inventory_lots")
-      .select("id,project_id,warehouse_id,source_receipt_id,is_cancelled,is_returned")
-      .eq("tenant_id", actor.tenantId).eq("id", input.lotId).maybeSingle();
-    if (error || !lot || lot.is_cancelled || lot.is_returned) {
-      return { ok: false, error: "Purchase Lot tidak tersedia untuk Return." };
-    }
-    const { data: payment, error: paymentError } = await admin.from("purchase_payment_requests")
-      .select("id,status").eq("tenant_id", actor.tenantId).eq("receipt_id", lot.source_receipt_id).maybeSingle();
-    if (paymentError || payment?.status !== "Lunas") {
-      return { ok: false, error: "Return hanya dapat dilakukan setelah pembayaran lunas." };
-    }
-    await assertProjectAccess(actor.userId, lot.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
-    await assertWarehouseAccess(actor.userId, lot.project_id, lot.warehouse_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
-    const { error: returnError } = await admin.rpc("return_purchase_lot_with_audit", {
-      p_lot_id: lot.id, p_actor_user_id: actor.userId, p_weight_kg: weight, p_reason: input.reason.trim(),
-    });
-    if (returnError) return { ok: false, error: returnError.message || "Return Purchase Lot gagal diproses." };
-    revalidatePath("/dashboard/pembelian");
-    revalidatePath("/dashboard/penjualan");
-    revalidatePath("/dashboard/persediaan");
-    return { ok: true, id: lot.id };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Return Purchase Lot gagal diproses." };
-  }
+export async function returnPurchaseLot(_input: { lotId: string; weightKg: string; reason: string }): Promise<Result> {
+  return { ok: false, error: "Return langsung dari Lot sudah dinonaktifkan. Semua Return wajib melalui Karantina pada menu Return Pembelian." };
 }
 
 
 export async function quarantineInventoryLot(formData: FormData): Promise<Result> {
   const uploadedPaths: string[] = [];
   let quarantineCreated = false;
+  let cleanupTenantId: string | null = null;
   try {
     const actor = await requireAnyRole(["Procurement"]);
+    cleanupTenantId = actor.tenantId;
     if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement") return { ok:false,error:"Pilih Mode Kerja Pembelian untuk mengarantina barang." };
     if (!(await hasPermission(actor.userId,"transaction.post_recognition",actor.tenantRole === "superadmin",actor.tenantId))) return { ok:false,error:"Permission Pembelian belum diberikan." };
     const lotId=String(formData.get("lotId")??"");
@@ -354,16 +338,28 @@ export async function quarantineInventoryLot(formData: FormData): Promise<Result
       if(uploadError)throw new Error("Foto "+file.name+" gagal diunggah.");
       uploadedPaths.push(storagePath);
     }
-    const {data:quarantineId,error:rpcError}=await admin.rpc("quarantine_inventory_lot_with_audit",{p_lot_id:lot.id,p_actor_user_id:actor.userId,p_weight_kg:weight,p_reason:reason});
-    if(rpcError||!quarantineId)throw new Error(rpcError?.message??"Karantina gagal dicatat.");
+    const documents=files.map((file,index)=>({storage_path:uploadedPaths[index],file_name:file.name.slice(0,255),mime_type:file.type,file_size:file.size}));
+    const {data:quarantineId,error:rpcError}=await admin.rpc("quarantine_inventory_lot_with_documents_and_audit",{
+      p_lot_id:lot.id,p_actor_user_id:actor.userId,p_weight_kg:weight,p_reason:reason,p_documents:documents
+    });
+    if(rpcError||!quarantineId)throw new Error(rpcError?.message??"Karantina dan metadata foto gagal dicatat.");
     quarantineCreated = true;
-    const rows=files.map((file,index)=>({tenant_id:actor.tenantId,quarantine_id:quarantineId,storage_path:uploadedPaths[index],file_name:file.name.slice(0,255),mime_type:file.type,file_size:file.size,created_by:actor.userId}));
-    const {error:recordError}=await admin.from("inventory_lot_quarantine_documents").insert(rows);
-    if(recordError)throw new Error("Karantina tercatat, tetapi metadata foto gagal disimpan. Hubungi Superadmin sebelum mengulangi tindakan.");
     revalidatePath("/dashboard/pembelian");revalidatePath("/dashboard/persediaan");revalidatePath("/dashboard/penjualan");
     return{ok:true,id:quarantineId as string};
   }catch(error){
-    if(uploadedPaths.length&&!quarantineCreated)await createAdminClient().storage.from("inventory-lot-quarantine-evidence").remove(uploadedPaths);
+    if(uploadedPaths.length&&!quarantineCreated){
+      const admin=createAdminClient();
+      // The quarantine RPC may commit even if its response is lost. Only remove
+      // uploaded files after the database confirms no evidence row references them.
+      const {data:documents,error:documentCheckError}=await admin
+        .from("inventory_lot_quarantine_documents")
+        .select("storage_path")
+        .eq("tenant_id",cleanupTenantId)
+        .in("storage_path",uploadedPaths);
+      if(!documentCheckError&&!documents?.length){
+        await admin.storage.from("inventory-lot-quarantine-evidence").remove(uploadedPaths);
+      }
+    }
     return{ok:false,error:error instanceof Error?error.message:"Karantina gagal dicatat."};
   }
 }
@@ -441,7 +437,16 @@ export async function setPurchaseReturnCreditDecision(creditId: string, decision
     if (!uuid(creditId) || !["replacement", "refund"].includes(decision)) {
       return { ok: false, error: "Pilihan penyelesaian Return tidak valid." };
     }
-    const { data, error } = await createAdminClient().rpc("set_purchase_return_supplier_credit_decision_with_audit", {
+    const admin = createAdminClient();
+    const { data: credit, error: creditError } = await admin.from("purchase_return_supplier_credits")
+      .select("id,source_lot_id").eq("tenant_id", actor.tenantId).eq("id", creditId).maybeSingle();
+    if (creditError || !credit) return { ok: false, error: "Supplier Credit tidak ditemukan." };
+    const { data: lot, error: lotError } = await admin.from("inventory_lots")
+      .select("id,project_id,warehouse_id").eq("tenant_id", actor.tenantId).eq("id", credit.source_lot_id).maybeSingle();
+    if (lotError || !lot) return { ok: false, error: "Lot sumber Supplier Credit tidak ditemukan." };
+    await assertProjectAccess(actor.userId, lot.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    await assertWarehouseAccess(actor.userId, lot.project_id, lot.warehouse_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    const { data, error } = await admin.rpc("set_purchase_return_supplier_credit_decision_with_audit", {
       p_credit_id: creditId, p_decision: decision, p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId,
     });
     if (error || !data) return { ok: false, error: error?.message || "Keputusan penyelesaian Return gagal disimpan." };

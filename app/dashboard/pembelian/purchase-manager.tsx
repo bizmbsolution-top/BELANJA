@@ -38,6 +38,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
   const [receiptFor, setReceiptFor] = useState<RequestRow | null>(null);
   const [receiptWeightInput, setReceiptWeightInput] = useState("");
+  const [receiptWeightUnit, setReceiptWeightUnit] = useState<"kg" | "ton">("kg");
   const [receiptRejectedInput, setReceiptRejectedInput] = useState("0");
   const [receiptAcceptedInput, setReceiptAcceptedInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -60,13 +61,14 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   useEffect(() => {
     if (!receiptFor) return;
     setReceiptWeightInput("");
+    setReceiptWeightUnit("kg");
     setReceiptRejectedInput("0");
     setReceiptAcceptedInput("");
   }, [receiptFor?.id]);
 
-  const calculateAcceptedWeight = (actual: string, rejected: string) => {
+  const calculateAcceptedWeight = (actual: string, rejected: string, unit: "kg" | "ton" = receiptWeightUnit) => {
     if (actual.trim() === "") return "";
-    const actualNumber = Number(actual);
+    const actualNumber = Number(actual) * (unit === "ton" ? 1000 : 1);
     const rejectedNumber = rejected.trim() === "" ? 0 : Number(rejected);
     if (!Number.isFinite(actualNumber) || !Number.isFinite(rejectedNumber)) return "";
     return Math.max(0, Math.round((actualNumber - rejectedNumber) * 1000) / 1000).toString();
@@ -275,7 +277,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <label>Value<input name="value" type="number" min="0" step="0.0001" required placeholder="Contoh: 72.5" /></label>
           <label>Satuan Value<input name="valueUnit" defaultValue="%" maxLength={20} required /></label>
           <label>Berat Aktual Datang<input name="weight" type="number" min="0.001" step="0.001" required placeholder="Total berat saat ditimbang" value={receiptWeightInput} onChange={event => { const next = event.target.value; setReceiptWeightInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(next, receiptRejectedInput)); }} /></label>
-          <label>Satuan Berat<select name="weightUnit" defaultValue="kg"><option value="kg">kg</option><option value="ton">ton</option></select></label>
+          <label>Satuan Berat<select name="weightUnit" value={receiptWeightUnit} onChange={event => { const next = event.target.value as "kg" | "ton"; setReceiptWeightUnit(next); setReceiptAcceptedInput(calculateAcceptedWeight(receiptWeightInput, receiptRejectedInput, next)); }}><option value="kg">kg</option><option value="ton">ton</option></select></label>
           <label className={styles.wide}>Keterangan<textarea name="notes" rows={2} maxLength={1000} placeholder="Keterangan hasil pemeriksaan" /></label>
           <div className={styles.wide}><PhotoEvidenceInput name="weightFiles" label="Foto Timbangan · Wajib" multiple required /></div>
           <div className={styles.wide}><PhotoEvidenceInput name="valueFiles" label="Foto Hasil Pengukuran · Wajib" multiple required /></div>
@@ -290,10 +292,10 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             </select>
             <small>Kredit hanya tersedia untuk Supplier yang sama. Nilainya mengurangi tagihan, bukan berat fisik yang diterima.</small>
           </label>
-          <label>Berat Diterima<input name="acceptedWeight" type="number" min="0" step="0.001" value={receiptAcceptedInput} readOnly required placeholder="Otomatis: berat aktual dikurangi berat ditolak" /></label>
-          <label>Berat Ditolak<input name="rejectedWeight" type="number" min="0" step="0.001" max={receiptWeightInput || undefined} value={receiptRejectedInput} required placeholder="Berat yang tidak masuk stok" onChange={event => { const next = event.target.value; setReceiptRejectedInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(receiptWeightInput, next)); }} /></label>
-          <label className={styles.wide}>Alasan Penolakan<textarea name="reason" rows={2} maxLength={1000} placeholder="Wajib jika ada berat ditolak" /></label>
-          <p className={styles.notice}>Jumlah Berat Diterima + Berat Ditolak harus sama dengan Berat Aktual Datang. Hanya Berat Diterima yang menjadi stok dan dasar pengajuan pembayaran. Barang yang ditolak dicatat dalam riwayat penerimaan dan tidak masuk Karantina.</p>
+          <label>Stock Normal (kg)<input name="acceptedWeight" type="number" min="0" step="0.001" value={receiptAcceptedInput} readOnly required placeholder="Otomatis: berat aktual dikurangi berat Karantina" /></label>
+          <label>Stock Karantina (kg)<input name="rejectedWeight" type="number" min="0" step="0.001" max={receiptWeightUnit === "ton" ? (Number(receiptWeightInput || 0) * 1000 || undefined) : (Number(receiptWeightInput) || undefined)} value={receiptRejectedInput} required placeholder="Berat yang tetap menjadi stok tetapi tidak dapat dijual" onChange={event => { const next = event.target.value; setReceiptRejectedInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(receiptWeightInput, next)); }} /></label>
+          <label className={styles.wide}>Alasan Karantina<textarea name="reason" rows={2} maxLength={1000} placeholder="Wajib jika ada berat Karantina" /></label>
+          <p className={styles.notice}>Jumlah Stock Normal + Stock Karantina harus sama dengan Berat Aktual Datang. Seluruh berat aktual menjadi Stock/Lot dan dasar pengajuan pembayaran. Stock Karantina tetap tercatat sebagai persediaan, tetapi tidak dapat dijual sampai ada penyelesaian melalui Return.</p>
           <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setReceiptFor(null)}>Batal</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Selesaikan Penerimaan"}</button></div>
         </form>
       </section>}
@@ -304,7 +306,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const project = lookup(data.projects, request.project_id), supplier = lookup(data.suppliers, request.supplier_id);
           const warehouse = lookup(data.warehouses, request.warehouse_id), category = lookup(data.categories, request.category_id);
           const receipts = data.receipts.filter(r => r.purchase_request_id === request.id);
-          const receivedKg = receipts.reduce((sum,r) => sum + Number(r.accepted_weight_kg ?? (r.status === "Diterima" ? Number(r.weight) * (r.weight_unit === "ton" ? 1000 : 1) : 0)),0);
+          const receivedKg = receipts.reduce((sum,r) => sum + Number(r.received_weight_kg ?? r.accepted_weight_kg ?? (r.status === "Diterima" ? Number(r.weight) * (r.weight_unit === "ton" ? 1000 : 1) : 0)),0);
           return <article className={styles.requestCard} key={request.id}>
             <div className={styles.cardTop}><div><span className={styles.code}>{request.code}</span><span className={styles.pending}>{request.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div>{isProcurement && request.status === "Menunggu Barang" && <button type="button" className={styles.secondary} onClick={() => { setError(""); setReceiptFor(request); }}>+ Catat Penerimaan</button>}</div>
             <div className={styles.cardQuickFacts}><span><small>Estimasi Berat</small><b>{Number(request.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Estimasi Kadar</small><b>{request.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Tanggal</small><b>{dateLabel(request.request_date)}</b></span></div>
@@ -317,8 +319,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               return <div className={styles.receiptRow} key={receipt.id}>
                 <div><b>{receipt.code}</b><small>{dateLabel(receipt.receipt_date)} · {Number(receipt.weight).toLocaleString("id-ID")} {receipt.weight_unit} · Value {Number(receipt.value).toLocaleString("id-ID")} {receipt.value_unit}</small><span className={receipt.status === "Diterima" ? styles.good : receipt.status === "Ditolak" ? styles.bad : styles.pending}>{receipt.status}</span></div>
                 <div className={styles.docLinks}>{docs.map(doc => doc.signed_url && <a key={doc.id} href={doc.signed_url} target="_blank" rel="noreferrer">{doc.evidence_type === "weight" ? "Foto Timbangan" : "Foto Pengukuran"}: {doc.file_name}</a>)}</div>
-                {receipt.accepted_weight_kg != null && <div className={styles.paymentLine}><span>Masuk stok: <b>{Number(receipt.accepted_weight_kg).toLocaleString("id-ID")} kg</b></span><span>Ditolak: <b>{Number(receipt.rejected_weight_kg??0).toLocaleString("id-ID")} kg</b></span></div>}
-                {(receipt.rejection_reason || receipt.decision_reason) && <small className={styles.note}>Alasan penolakan: {receipt.rejection_reason || receipt.decision_reason}</small>}
+                {receipt.accepted_weight_kg != null && <div className={styles.paymentLine}><span>Stock Normal: <b>{Number(receipt.accepted_weight_kg).toLocaleString("id-ID")} kg</b></span><span>Stock Karantina: <b>{Number(receipt.rejected_weight_kg??0).toLocaleString("id-ID")} kg</b></span></div>}
+                {(receipt.rejection_reason || receipt.decision_reason) && <small className={styles.note}>Alasan Karantina: {receipt.rejection_reason || receipt.decision_reason}</small>}
                 {payment && <div className={styles.paymentLine}><b>{payment.code} · {rupiah(Number(payment.amount))}</b><span className={payment.status === "Lunas" ? styles.good : payment.status === "Dibatalkan" ? styles.bad : styles.pending}>{payment.status}</span></div>}
               </div>;
             })}</div>}
@@ -339,15 +341,15 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           return <article className={styles.paymentCard} key={payment.id}>
             <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div><strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong></div>
             {lot && <div className={styles.paymentLine}>
-              {lot.is_problematic ? <span className={styles.bad}>Karantina</span> : <span className={styles.good}>Stok aktif / dapat diperiksa di Persediaan</span>}
+              {lot.is_problematic ? <span className={styles.bad}>Bermasalah</span> : Number(receipt?.rejected_weight_kg ?? 0) > 0 ? <span className={styles.bad}>Stock Karantina: {Number(receipt?.rejected_weight_kg ?? 0).toLocaleString("id-ID")} kg · tidak dapat dijual</span> : <span className={styles.good}>Tidak ada Stock Karantina</span>}{Number(receipt?.accepted_weight_kg ?? 0) > 0 && <span className={styles.good}>Stock Normal: {Number(receipt?.accepted_weight_kg ?? 0).toLocaleString("id-ID")} kg</span>}
               {Number(lot.returned_weight_kg)>0 && <span className={styles.bad}>{lot.is_returned?"Return seluruhnya":`Return lama · ${Number(lot.returned_weight_kg).toLocaleString("id-ID")} kg`}</span>}
               {lot.is_problematic && lot.problematic_reason && <small className={styles.note}>{lot.problematic_reason}</small>}
               {isProcurement && <Link href="/dashboard/retur-pembelian" className={styles.secondary}>Kelola Karantina & Return →</Link>}
             </div>}
             <div className={styles.cardQuickFacts}>
               <span><small>Berat Aktual Datang</small><b>{receipt ? (Number(receipt.weight) * (receipt.weight_unit === "ton" ? 1000 : 1)).toLocaleString("id-ID") + " kg" : "—"}</b></span>
-              <span><small>Berat Ditolak</small><b>{receipt?.rejected_weight_kg == null ? "0 kg" : Number(receipt.rejected_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
-              <span><small>Berat Diterima (Net)</small><b>{receipt?.accepted_weight_kg == null ? "—" : Number(receipt.accepted_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
+              <span><small>Stock Karantina</small><b>{receipt?.rejected_weight_kg == null ? "0 kg" : Number(receipt.rejected_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
+              <span><small>Total Stock Fisik</small><b>{receipt?.received_weight_kg == null ? "—" : Number(receipt.received_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
               <span><small>Harga Pembelian / kg</small><b>{request?.price_per_kg == null ? "—" : rupiah(Number(request.price_per_kg))}</b></span>
               <span><small>Kadar Aktual</small><b>{receipt ? Number(receipt.value).toLocaleString("id-ID") + " " + receipt.value_unit : "—"}</b></span>
               <span><small>Estimasi Kadar</small><b>{request?.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span>
@@ -356,16 +358,16 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             {expandedPaymentId === payment.id && <>
             <div className={styles.facts}>
               <span><small>Harga Pembelian / kg</small><b>{request?.price_per_kg == null ? "—" : rupiah(Number(request.price_per_kg))}</b></span>
-              <span><small>Nilai Barang (Net kg × Harga/kg)</small><b>{receipt?.gross_purchase_amount == null ? "—" : rupiah(Number(receipt.gross_purchase_amount))}</b></span>
+              <span><small>Nilai Pembelian (Berat Aktual × Harga/kg)</small><b>{receipt?.gross_purchase_amount == null ? "—" : rupiah(Number(receipt.gross_purchase_amount))}</b></span>
               <span><small>Kredit Return</small><b>{receipt?.supplier_credit_amount ? rupiah(Number(receipt.supplier_credit_amount)) : rupiah(0)}</b></span>
               <span><small>Tagihan Bersih</small><b>{receipt?.net_purchase_amount == null ? rupiah(Number(payment.amount)) : rupiah(Number(receipt.net_purchase_amount))}</b></span>
-              <span style={{ gridColumn: "1 / -1" }}><small>Dasar Perhitungan Pembayaran</small><b>{receipt?.accepted_weight_kg == null || request?.price_per_kg == null ? "Data berat atau harga belum tersedia" : `${Number(receipt.accepted_weight_kg).toLocaleString("id-ID")} kg × ${rupiah(Number(request.price_per_kg))}/kg = ${rupiah(Number(receipt.gross_purchase_amount ?? Number(receipt.accepted_weight_kg) * Number(request.price_per_kg)))}${Number(receipt.supplier_credit_amount ?? 0) > 0 ? ` − Kredit Return ${rupiah(Number(receipt.supplier_credit_amount))}` : ""} = ${rupiah(Number(receipt.net_purchase_amount ?? payment.amount))}`}</b></span>
+              <span style={{ gridColumn: "1 / -1" }}><small>Dasar Perhitungan Pembayaran</small><b>{receipt?.received_weight_kg == null || request?.price_per_kg == null ? "Data berat atau harga belum tersedia" : `${Number(receipt.received_weight_kg).toLocaleString("id-ID")} kg × ${rupiah(Number(request.price_per_kg))}/kg = ${rupiah(Number(receipt.gross_purchase_amount ?? Number(receipt.received_weight_kg) * Number(request.price_per_kg)))}${Number(receipt.supplier_credit_amount ?? 0) > 0 ? ` − Kredit Return ${rupiah(Number(receipt.supplier_credit_amount))}` : ""} = ${rupiah(Number(receipt.net_purchase_amount ?? payment.amount))}`}</b></span>
               <span><small>Estimasi Kadar</small><b>{request?.estimated_value == null ? "Belum tersedia" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span>
               <span><small>Kadar Aktual Diterima</small><b>{receipt ? Number(receipt.value).toLocaleString("id-ID") + " " + receipt.value_unit : "Belum tersedia"}</b></span>
               <span><small>Estimasi Berat</small><b>{request ? Number(request.estimated_weight_kg).toLocaleString("id-ID") + " kg" : "—"}</b></span>
               <span><small>Berat Aktual Datang</small><b>{receipt ? (Number(receipt.weight) * (receipt.weight_unit === "ton" ? 1000 : 1)).toLocaleString("id-ID") + " kg" : "Belum tersedia"}</b></span>
-              <span><small>Berat Ditolak</small><b>{receipt?.rejected_weight_kg == null ? "0 kg" : Number(receipt.rejected_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
-              <span><small>Berat Diterima (Net)</small><b>{receipt?.accepted_weight_kg == null ? "—" : Number(receipt.accepted_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
+              <span><small>Stock Karantina</small><b>{receipt?.rejected_weight_kg == null ? "0 kg" : Number(receipt.rejected_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
+              <span><small>Stock Normal</small><b>{receipt?.accepted_weight_kg == null ? "—" : Number(receipt.accepted_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
             </div>
             {docs.map(doc => doc.signed_url && <a className={styles.proof} key={doc.id} href={doc.signed_url} target="_blank" rel="noreferrer">Bukti Transfer: {doc.file_name}</a>)}
             </>}
