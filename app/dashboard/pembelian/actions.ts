@@ -141,9 +141,28 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
   } catch (error) {
     if (receiptId) {
       const admin = createAdminClient();
-      if (uploadedPaths.length) await admin.storage.from(RECEIPT_BUCKET).remove(uploadedPaths);
-      await admin.from("purchase_receipt_documents").delete().eq("tenant_id", cleanupContext.tenantId).eq("receipt_id",receiptId);
-      await admin.from("purchase_receipts").delete().eq("tenant_id", cleanupContext.tenantId).eq("id",receiptId).eq("status","Draft");
+      // A completion RPC can commit even if its response is lost. Preserve all
+      // evidence unless the database confirms the receipt is still a Draft.
+      const { data: receipt, error: receiptCheckError } = await admin
+        .from("purchase_receipts")
+        .select("status")
+        .eq("tenant_id", cleanupContext.tenantId)
+        .eq("id", receiptId)
+        .maybeSingle();
+      if (!receiptCheckError && receipt?.status === "Draft") {
+        await admin.from("purchase_receipt_documents")
+          .delete()
+          .eq("tenant_id", cleanupContext.tenantId)
+          .eq("receipt_id", receiptId);
+        await admin.from("purchase_receipts")
+          .delete()
+          .eq("tenant_id", cleanupContext.tenantId)
+          .eq("id", receiptId)
+          .eq("status", "Draft");
+        if (uploadedPaths.length) {
+          await admin.storage.from(RECEIPT_BUCKET).remove(uploadedPaths);
+        }
+      }
     }
     return { ok: false, error: error instanceof Error ? error.message : "Penerimaan gagal disimpan." };
   }
