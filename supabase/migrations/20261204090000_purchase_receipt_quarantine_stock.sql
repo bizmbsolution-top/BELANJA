@@ -1002,3 +1002,22 @@ alter table public.purchase_return_supplier_credits
   add constraint purchase_return_supplier_credits_remaining_lte_credit_check
   check (remaining_amount <= credit_amount)
   not valid;
+
+
+-- SECURITY HARDENING:
+-- These functions are invoked only by the trusted server-side service_role.
+-- Their actor/tenant checks are enforced inside the functions; SECURITY DEFINER
+-- is required because service_role intentionally has no direct privileges on
+-- several protected tables (including audit_logs and inventory stock tables).
+-- Keep the pinned search_path already present on each function.
+alter function public.quarantine_inventory_lot_with_audit(uuid, uuid, numeric, text)
+  security definer;
+
+alter function public.create_purchase_return_draft_with_audit(uuid, uuid, date, text, text, jsonb)
+  security definer;
+
+alter function public.cancel_purchase_return_draft_with_audit(uuid, uuid, uuid)
+  security definer;
+
+alter function public.post_purchase_return_with_audit(uuid, uuid, uuid)
+  security definer;
