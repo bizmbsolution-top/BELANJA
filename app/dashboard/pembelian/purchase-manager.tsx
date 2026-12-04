@@ -347,7 +347,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             <div className={styles.cardQuickFacts}>
               <span><small>Berat Aktual Datang</small><b>{receipt ? (Number(receipt.weight) * (receipt.weight_unit === "ton" ? 1000 : 1)).toLocaleString("id-ID") + " kg" : "—"}</b></span>
               <span><small>Stock Karantina</small><b>{receipt?.rejected_weight_kg == null ? "0 kg" : Number(receipt.rejected_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
-              <span><small>Stock Normal</small><b>{receipt?.received_weight_kg == null ? "—" : Number(receipt.received_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
+              <span><small>Total Stock Fisik</small><b>{receipt?.received_weight_kg == null ? "—" : Number(receipt.received_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
               <span><small>Harga Pembelian / kg</small><b>{request?.price_per_kg == null ? "—" : rupiah(Number(request.price_per_kg))}</b></span>
               <span><small>Kadar Aktual</small><b>{receipt ? Number(receipt.value).toLocaleString("id-ID") + " " + receipt.value_unit : "—"}</b></span>
               <span><small>Estimasi Kadar</small><b>{request?.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span>
@@ -364,8 +364,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               <span><small>Kadar Aktual Diterima</small><b>{receipt ? Number(receipt.value).toLocaleString("id-ID") + " " + receipt.value_unit : "Belum tersedia"}</b></span>
               <span><small>Estimasi Berat</small><b>{request ? Number(request.estimated_weight_kg).toLocaleString("id-ID") + " kg" : "—"}</b></span>
               <span><small>Berat Aktual Datang</small><b>{receipt ? (Number(receipt.weight) * (receipt.weight_unit === "ton" ? 1000 : 1)).toLocaleString("id-ID") + " kg" : "Belum tersedia"}</b></span>
-              <span><small>Berat Ditolak</small><b>{receipt?.rejected_weight_kg == null ? "0 kg" : Number(receipt.rejected_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
-              <span><small>Berat Diterima (Net)</small><b>{receipt?.accepted_weight_kg == null ? "—" : Number(receipt.accepted_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
+              <span><small>Stock Karantina</small><b>{receipt?.rejected_weight_kg == null ? "0 kg" : Number(receipt.rejected_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
+              <span><small>Stock Normal</small><b>{receipt?.accepted_weight_kg == null ? "—" : Number(receipt.accepted_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
             </div>
             {docs.map(doc => doc.signed_url && <a className={styles.proof} key={doc.id} href={doc.signed_url} target="_blank" rel="noreferrer">Bukti Transfer: {doc.file_name}</a>)}
             </>}
