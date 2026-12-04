@@ -493,19 +493,22 @@ begin
     'public.cancel_received_purchase_with_audit(uuid,uuid,text)'::regprocedure
   ) into v_def;
 
-  v_old := 'select * into v_allocation from public.purchase_receipt_credit_allocations where receipt_id=v_receipt.id and is_reversed=false for update;';
+  -- Match SQL whitespace/newlines flexibly while still requiring the exact
+  -- allocation lookup shape before adding the receipt-tenant boundary.
+  v_old := $re$select\\s+\\*\\s+into\\s+v_allocation\\s+from\\s+public\\.purchase_receipt_credit_allocations\\s+where\\s+receipt_id\\s*=\\s*v_receipt\\.id\\s+and\\s+is_reversed\\s*=\\s*false\\s+for\\s+update;$re$;
   v_new := 'select * into v_allocation from public.purchase_receipt_credit_allocations where receipt_id=v_receipt.id and tenant_id=v_receipt.tenant_id and is_reversed=false for update;';
-  if position(v_old in v_def)=0 then
+  if v_def !~ v_old then
     raise exception 'Supplier Credit allocation lookup signature changed; migration stopped';
   end if;
-  v_def := replace(v_def,v_old,v_new);
+  v_def := regexp_replace(v_def,v_old,v_new,'');
 
-  v_old := 'where id=v_allocation.id;';
+  -- Restrict the matching allocation update to the same receipt tenant.
+  v_old := $re$where\\s+id\\s*=\\s*v_allocation\\.id\\s*;$re$;
   v_new := 'where id=v_allocation.id and tenant_id=v_receipt.tenant_id;';
-  if position(v_old in v_def)=0 then
+  if v_def !~ v_old then
     raise exception 'Supplier Credit allocation update signature changed; migration stopped';
   end if;
-  v_def := replace(v_def,v_old,v_new);
+  v_def := regexp_replace(v_def,v_old,v_new,'');
 
   execute v_def;
 end
