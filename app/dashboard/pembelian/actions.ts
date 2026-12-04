@@ -99,7 +99,7 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
     const unitFactor=weightUnit==="ton"?1000:1,acceptedWeightKg=normalInput*unitFactor,rejectedWeightKg=quarantineInput*unitFactor,totalWeightKg=weight*unitFactor;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(receiptDate) || !Number.isFinite(value) || value < 0 ||
       !valueUnit || valueUnit.length > 20 || !Number.isFinite(weight) || weight <= 0 ||
-      !["kg","ton"].includes(weightUnit) || !Number.isFinite(acceptedInput) || acceptedInput < 0 ||
+      !["kg","ton"].includes(weightUnit) || !Number.isFinite(normalInput) || normalInput < 0 ||
       !Number.isFinite(rejectedInput) || rejectedInput < 0 || Math.abs(totalWeightKg-acceptedWeightKg-rejectedWeightKg)>0.0001 ||
       acceptedWeightKg+rejectedWeightKg<=0 || notes.length > 1000 || (rejectedWeightKg>0 && reason.length < 3)) return { ok: false, error: "Pastikan Stock Normal + Stock Karantina sama dengan berat aktual. Alasan wajib jika ada barang masuk Karantina." };
     if (supplierCreditId && totalWeightKg <= 0) return { ok: false, error: "Kredit Return hanya dapat digunakan jika ada barang yang diterima." };
