@@ -470,17 +470,6 @@ declare
   v_new text;
 begin
   select pg_get_functiondef(
-    'public.post_purchase_return_with_audit(uuid,uuid,uuid)'::regprocedure
-  ) into v_def;
-
-  v_old := 'case when movement_type in (''sale_dispatch'',''purchase_return'') then -weight_kg else weight_kg end';
-  v_new := 'case when movement_type in (''sale_dispatch'',''issue'',''transfer_out'',''purchase_return'') then -weight_kg else weight_kg end';
-  if position(v_old in v_def)=0 then
-    raise exception 'Purchase Return Lot-status calculation signature changed; migration stopped';
-  end if;
-  execute replace(v_def,v_old,v_new);
-
-  select pg_get_functiondef(
     'public.cancel_received_purchase_with_audit(uuid,uuid,text)'::regprocedure
   ) into v_def;
 
