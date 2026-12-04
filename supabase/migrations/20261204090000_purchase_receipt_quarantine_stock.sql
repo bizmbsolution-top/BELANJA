@@ -264,3 +264,26 @@ begin
   if position(v_old in v_def)=0 then raise exception 'Sales dispatch stock validation signature changed; migration stopped'; end if;
   execute replace(v_def,v_old,v_new);
 end $$;
+
+-- Restrict quarantine and supplier-return records to trusted server-side access.
+-- The application reads and mutates these records through server actions using
+-- the service_role client. RLS remains enabled with no direct client policies.
+-- Remove broad default table grants from browser-facing roles.
+revoke all on table
+  public.inventory_lot_quarantines,
+  public.inventory_lot_quarantine_documents,
+  public.purchase_returns,
+  public.purchase_return_items,
+  public.purchase_return_supplier_credits,
+  public.purchase_receipt_credit_allocations
+from public, anon, authenticated;
+
+-- Preserve the required trusted backend access.
+grant select, insert, update, delete on table
+  public.inventory_lot_quarantines,
+  public.inventory_lot_quarantine_documents,
+  public.purchase_returns,
+  public.purchase_return_items,
+  public.purchase_return_supplier_credits,
+  public.purchase_receipt_credit_allocations
+to service_role;
