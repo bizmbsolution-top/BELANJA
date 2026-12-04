@@ -81,7 +81,7 @@ begin
       and (
         m.tenant_role='superadmin'
         or (
-          p.roles ? 'Procurement'
+          'Procurement' = ANY(p.roles)
           and exists (
             select 1
             from public.tenant_user_permission_overrides o
@@ -330,7 +330,7 @@ begin
       and (
         m.tenant_role = 'superadmin'
         or (
-          p.roles ? 'Procurement'
+          'Procurement' = ANY(p.roles)
           and exists (
             select 1
             from public.tenant_user_permission_overrides o
