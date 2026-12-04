@@ -381,3 +381,85 @@ begin
   end loop;
 end
 $$;
+-- Harden Supplier Credit creation and reversal against cross-tenant records and forged actors.
+
+create or replace function public.create_purchase_return_supplier_credits_after_post()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if old.status is distinct from new.status and new.status = 'Posted' then
+    insert into public.purchase_return_supplier_credits(
+      tenant_id,purchase_return_id,purchase_return_item_id,supplier_id,
+      source_purchase_request_id,source_lot_id,returned_weight_kg,
+      unit_price_per_kg,credit_amount,remaining_amount,created_by
+    )
+    select
+      new.tenant_id,i.purchase_return_id,i.id,l.supplier_id,l.purchase_request_id,l.id,
+      i.weight_kg,l.purchase_price_per_kg,
+      round(i.weight_kg*l.purchase_price_per_kg,2),
+      round(i.weight_kg*l.purchase_price_per_kg,2),
+      new.posted_by
+    from public.purchase_return_items i
+    join public.inventory_lots l
+      on l.id=i.lot_id and l.tenant_id=i.tenant_id
+    join public.purchase_returns r
+      on r.id=i.purchase_return_id and r.tenant_id=i.tenant_id
+    where i.purchase_return_id=new.id
+      and i.tenant_id=new.tenant_id
+      and r.id=new.id
+      and r.tenant_id=new.tenant_id
+      and r.status='Posted'
+      and round(i.weight_kg*l.purchase_price_per_kg,2)>0
+    on conflict (purchase_return_item_id) do nothing;
+  end if;
+  return new;
+end;
+$$;
+
+-- The cancellation RPC is also privileged and restores Supplier Credit.
+-- Validate its actor and every linked record against one tenant before mutation.
+do $$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  select pg_get_functiondef(
+    'public.cancel_received_purchase_with_audit(uuid,uuid,text)'::regprocedure
+  ) into v_def;
+
+  v_old := 'if not found then raise exception ''Purchase Lot tidak ditemukan''; end if;';
+  v_new := v_old || E'
+  if v_payment.tenant_id is distinct from v_receipt.tenant_id
+     or v_request.tenant_id is distinct from v_receipt.tenant_id
+     or v_lot.tenant_id is distinct from v_receipt.tenant_id then
+    raise exception ''Purchase cancellation tenant mismatch'';
+  end if;
+  perform public.assert_purchase_procurement_actor(p_actor_user_id,v_receipt.tenant_id);';
+
+  if position(v_old in v_def)=0 then
+    raise exception 'Purchase cancellation validation insertion point changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  -- A receipt with quarantine history must not be cancelled while leaving
+  -- orphaned quarantine records attached to a cancelled Lot.
+  v_old := 'if exists(select 1 from public.inventory_movements where lot_id=v_lot.id and movement_type=''sale_dispatch'') then raise exception ''Lot sudah pernah dikirim untuk penjualan dan tidak dapat dibatalkan''; end if;';
+  v_new := v_old || E'
+  if exists(select 1 from public.inventory_lot_quarantines where lot_id=v_lot.id and tenant_id=v_receipt.tenant_id) then
+    raise exception ''Lot sudah memiliki riwayat Karantina dan tidak dapat dibatalkan melalui jalur ini'';
+  end if;';
+  if position(v_old in v_def)=0 then
+    raise exception 'Purchase cancellation quarantine guard insertion point changed; migration stopped';
+  end if;
+  v_def := replace(v_def,v_old,v_new);
+
+  execute v_def;
+end
+$$;
+
+revoke all on function public.create_purchase_return_supplier_credits_after_post()
+  from public, anon, authenticated;
