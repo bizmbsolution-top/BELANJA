@@ -95,13 +95,13 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
     const receiptDate = String(formData.get("receiptDate") ?? ""), value = Number(formData.get("value"));
     const valueUnit = String(formData.get("valueUnit") ?? "%").trim(), weight = Number(formData.get("weight"));
     const weightUnit = String(formData.get("weightUnit") ?? "kg"), notes = String(formData.get("notes") ?? "").trim();
-    const acceptedInput=Number(formData.get("acceptedWeight")??0),rejectedInput=Number(formData.get("rejectedWeight")??0),reason=String(formData.get("reason")??"").trim();
-    const unitFactor=weightUnit==="ton"?1000:1,acceptedWeightKg=acceptedInput*unitFactor,rejectedWeightKg=rejectedInput*unitFactor,totalWeightKg=weight*unitFactor;
+    const normalInput=Number(formData.get("acceptedWeight")??0),quarantineInput=Number(formData.get("rejectedWeight")??0),reason=String(formData.get("reason")??"").trim();
+    const unitFactor=weightUnit==="ton"?1000:1,acceptedWeightKg=normalInput*unitFactor,rejectedWeightKg=quarantineInput*unitFactor,totalWeightKg=weight*unitFactor;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(receiptDate) || !Number.isFinite(value) || value < 0 ||
       !valueUnit || valueUnit.length > 20 || !Number.isFinite(weight) || weight <= 0 ||
       !["kg","ton"].includes(weightUnit) || !Number.isFinite(acceptedInput) || acceptedInput < 0 ||
       !Number.isFinite(rejectedInput) || rejectedInput < 0 || Math.abs(totalWeightKg-acceptedWeightKg-rejectedWeightKg)>0.0001 ||
-      acceptedWeightKg+rejectedWeightKg<=0 || notes.length > 1000 || (rejectedWeightKg>0 && reason.length < 3)) return { ok: false, error: "Pastikan berat diterima + ditolak sama dengan berat aktual. Alasan wajib jika ada barang ditolak." };
+      acceptedWeightKg+rejectedWeightKg<=0 || notes.length > 1000 || (rejectedWeightKg>0 && reason.length < 3)) return { ok: false, error: "Pastikan Stock Normal + Stock Karantina sama dengan berat aktual. Alasan wajib jika ada barang masuk Karantina." };
     if (supplierCreditId && acceptedWeightKg <= 0) return { ok: false, error: "Kredit Return hanya dapat digunakan jika ada barang yang diterima." };
     const weightFiles = formData.getAll("weightFiles").filter((v): v is File => v instanceof File && v.size > 0);
     const valueFiles = formData.getAll("valueFiles").filter((v): v is File => v instanceof File && v.size > 0);
@@ -131,13 +131,13 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
         if (recordError) throw new Error("Pencatatan foto " + file.name + " gagal.");
       }
     }
-    const { error: completeError } = await admin.rpc("complete_purchase_receipt_with_supplier_credit_and_split_with_a", {
+    const { error: completeError } = await admin.rpc("complete_purchase_receipt_with_supplier_credit_and_split_with_audit", {
       p_receipt_id: receiptId, p_actor_user_id: actor.userId, p_accepted_weight_kg: acceptedWeightKg,
       p_rejected_weight_kg: rejectedWeightKg, p_rejection_reason: reason || null,
       p_supplier_credit_id: supplierCreditId || null,
     });
     if (completeError) throw new Error("Penerimaan gagal diselesaikan: " + completeError.message);
-    revalidatePath("/dashboard/pembelian"); return { ok: true, id: receiptId };
+    revalidatePath("/dashboard/pembelian"); revalidatePath("/dashboard/retur-pembelian"); revalidatePath("/dashboard/persediaan"); revalidatePath("/dashboard/penjualan"); return { ok: true, id: receiptId };
   } catch (error) {
     if (receiptId) {
       const admin = createAdminClient();
