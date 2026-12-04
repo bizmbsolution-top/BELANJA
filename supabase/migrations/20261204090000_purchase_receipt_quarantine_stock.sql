@@ -82,6 +82,14 @@ begin
               and o.permission_key='transaction.post_recognition'
               and o.effect='allow'
           )
+          and not exists (
+            select 1
+            from public.tenant_user_permission_overrides denied
+            where denied.tenant_id=m.tenant_id
+              and denied.user_id=m.user_id
+              and denied.permission_key='transaction.post_recognition'
+              and denied.effect='deny'
+          )
         )
       )
   ) then
@@ -615,4 +623,40 @@ $$;
 revoke all on function public.quarantine_inventory_lot_with_documents_and_audit(uuid,uuid,numeric,text,jsonb)
   from public, anon, authenticated;
 grant execute on function public.quarantine_inventory_lot_with_documents_and_audit(uuid,uuid,numeric,text,jsonb)
+  to service_role;
+
+
+-- Make this migration self-contained with respect to browser-facing RPC grants.
+-- These functions are called by authenticated Next.js Server Actions using
+-- the server-only service_role client. The actor UUID is checked against active
+-- tenant membership/profile and the individual-only permission above; browser
+-- roles must never execute these RPCs directly.
+revoke all on function public.cancel_received_purchase_with_audit(uuid,uuid,text)
+  from public, anon, authenticated;
+grant execute on function public.cancel_received_purchase_with_audit(uuid,uuid,text)
+  to service_role;
+
+revoke all on function public.set_purchase_return_supplier_credit_decision_with_audit(uuid,text,uuid,uuid)
+  from public, anon, authenticated;
+grant execute on function public.set_purchase_return_supplier_credit_decision_with_audit(uuid,text,uuid,uuid)
+  to service_role;
+
+revoke all on function public.quarantine_inventory_lot_with_audit(uuid,uuid,numeric,text)
+  from public, anon, authenticated;
+grant execute on function public.quarantine_inventory_lot_with_audit(uuid,uuid,numeric,text)
+  to service_role;
+
+revoke all on function public.create_purchase_return_draft_with_audit(uuid,uuid,date,text,text,jsonb)
+  from public, anon, authenticated;
+grant execute on function public.create_purchase_return_draft_with_audit(uuid,uuid,date,text,text,jsonb)
+  to service_role;
+
+revoke all on function public.cancel_purchase_return_draft_with_audit(uuid,uuid,uuid)
+  from public, anon, authenticated;
+grant execute on function public.cancel_purchase_return_draft_with_audit(uuid,uuid,uuid)
+  to service_role;
+
+revoke all on function public.post_purchase_return_with_audit(uuid,uuid,uuid)
+  from public, anon, authenticated;
+grant execute on function public.post_purchase_return_with_audit(uuid,uuid,uuid)
   to service_role;
