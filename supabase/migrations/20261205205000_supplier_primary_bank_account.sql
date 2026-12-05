@@ -72,7 +72,7 @@ begin
     p_tenant_id, btrim(p_name),
     nullif(btrim(coalesce(p_contact_person, '')), ''),
     nullif(btrim(coalesce(p_phone, '')), ''),
-    nullif(lower(btrim(coalesce(p_email, ''))), '')
+    nullif(lower(btrim(coalesce(p_email, ''))), ''),
     nullif(btrim(coalesce(p_address, '')), ''),
     nullif(btrim(coalesce(p_notes, '')), ''),
     v_bank_name, v_bank_number, v_bank_owner,
@@ -158,7 +158,7 @@ begin
     name = btrim(p_name),
     contact_person = nullif(btrim(coalesce(p_contact_person, '')), ''),
     phone = nullif(btrim(coalesce(p_phone, '')), ''),
-    email = nullif(lower(btrim(coalesce(p_email, ''))), '')
+    email = nullif(lower(btrim(coalesce(p_email, ''))), ''),
     address = nullif(btrim(coalesce(p_address, '')), ''),
     notes = nullif(btrim(coalesce(p_notes, '')), ''),
     is_active = p_is_active,
