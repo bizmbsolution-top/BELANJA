@@ -12,6 +12,10 @@ type SupplierInput = {
   email: string;
   address: string;
   notes: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountName: string;
+  bankBranch: string;
   isActive?: boolean;
 };
 
@@ -22,9 +26,13 @@ type CleanSupplier = {
   email: string | null;
   address: string | null;
   notes: string | null;
+  bankName: string | null;
+  bankAccountNumber: string | null;
+  bankAccountName: string | null;
+  bankBranch: string | null;
 };
 
-type SupplierCreated = { id: string; code: string; name: string; contact_person: string | null; phone: string | null; email: string | null; address: string | null; notes: string | null; is_active: boolean };
+type SupplierCreated = { id: string; code: string; name: string; contact_person: string | null; phone: string | null; email: string | null; address: string | null; notes: string | null; bank_name: string | null; bank_account_number: string | null; bank_account_name: string | null; bank_branch: string | null; is_active: boolean };
 type ActionResult = { ok: true; id?: string; supplier?: SupplierCreated } | { ok: false; error: string };
 
 function cleanInput(input: SupplierInput): CleanSupplier | string {
@@ -34,6 +42,10 @@ function cleanInput(input: SupplierInput): CleanSupplier | string {
   const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
   const address = typeof input?.address === "string" ? input.address.trim() : "";
   const notes = typeof input?.notes === "string" ? input.notes.trim() : "";
+  const bankName = typeof input?.bankName === "string" ? input.bankName.trim() : "";
+  const bankAccountNumber = typeof input?.bankAccountNumber === "string" ? input.bankAccountNumber.trim() : "";
+  const bankAccountName = typeof input?.bankAccountName === "string" ? input.bankAccountName.trim() : "";
+  const bankBranch = typeof input?.bankBranch === "string" ? input.bankBranch.trim() : "";
 
   if (!name) return "Nama supplier wajib diisi.";
   if (name.length > 160) return "Nama supplier maksimal 160 karakter.";
@@ -44,6 +56,13 @@ function cleanInput(input: SupplierInput): CleanSupplier | string {
   }
   if (address.length > 500) return "Alamat maksimal 500 karakter.";
   if (notes.length > 1000) return "Catatan maksimal 1.000 karakter.";
+  if ([bankName, bankAccountNumber, bankAccountName].some(Boolean) && ![bankName, bankAccountNumber, bankAccountName].every(Boolean)) {
+    return "Nama bank, nomor rekening, dan nama pemilik harus diisi bersama.";
+  }
+  if (bankName.length > 100) return "Nama bank maksimal 100 karakter.";
+  if (bankAccountNumber.length > 64) return "Nomor rekening maksimal 64 karakter.";
+  if (bankAccountName.length > 160) return "Nama pemilik rekening maksimal 160 karakter.";
+  if (bankBranch.length > 120) return "Cabang bank maksimal 120 karakter.";
 
   return {
     name,
@@ -52,6 +71,10 @@ function cleanInput(input: SupplierInput): CleanSupplier | string {
     email: email || null,
     address: address || null,
     notes: notes || null,
+    bankName: bankName || null,
+    bankAccountNumber: bankAccountNumber || null,
+    bankAccountName: bankAccountName || null,
+    bankBranch: bankBranch || null,
   };
 }
 
@@ -72,13 +95,18 @@ export async function createSupplier(input: SupplierInput): Promise<ActionResult
       p_email: values.email,
       p_address: values.address,
       p_notes: values.notes,
+      p_bank_name: values.bankName,
+      p_bank_account_number: values.bankAccountNumber,
+      p_bank_account_name: values.bankAccountName,
+      p_bank_branch: values.bankBranch,
+      p_tenant_id: actor.tenantId,
     });
 
     if (error || typeof data !== "string" || !/^[0-9a-f-]{36}$/i.test(data)) {
       return { ok: false, error: "Supplier gagal disimpan. Silakan periksa data dan coba lagi." };
     }
     const { data: created, error: readError } = await admin.from("suppliers")
-      .select("id,code,name,contact_person,phone,email,address,notes,is_active")
+      .select("id,code,name,contact_person,phone,email,address,notes,bank_name,bank_account_number,bank_account_name,bank_branch,is_active")
       .eq("tenant_id", actor.tenantId).eq("id", data).maybeSingle();
     // The audited RPC has already committed the Supplier. Do not report a failed
     // create if this optional follow-up read is temporarily unavailable; callers
@@ -120,6 +148,11 @@ export async function updateSupplier(
       p_address: values.address,
       p_notes: values.notes,
       p_is_active: input.isActive,
+      p_bank_name: values.bankName,
+      p_bank_account_number: values.bankAccountNumber,
+      p_bank_account_name: values.bankAccountName,
+      p_bank_branch: values.bankBranch,
+      p_tenant_id: actor.tenantId,
     });
 
     if (error) {
