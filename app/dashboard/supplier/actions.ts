@@ -88,7 +88,6 @@ export async function createSupplier(input: SupplierInput): Promise<ActionResult
     const admin = createAdminClient();
     const { data, error } = await admin.rpc("create_supplier_with_audit", {
       p_actor_user_id: actor.userId,
-      p_tenant_id: actor.tenantId,
       p_name: values.name,
       p_contact_person: values.contactPerson,
       p_phone: values.phone,
