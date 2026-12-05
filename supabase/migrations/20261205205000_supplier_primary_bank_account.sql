@@ -100,6 +100,7 @@ begin
 end;
 $$;
 
+drop function if exists public.create_supplier_with_audit(uuid, text, text, text, text, text, text);
 drop function if exists public.create_supplier_with_audit(uuid, text, text, text, text, text, text, uuid);
 revoke all on function public.create_supplier_with_audit(uuid, text, text, text, text, text, text, text, text, text, text, uuid)
   from public, anon, authenticated, service_role;
