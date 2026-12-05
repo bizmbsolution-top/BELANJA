@@ -14,6 +14,10 @@ export type Supplier = {
   email: string | null;
   address: string | null;
   notes: string | null;
+  bank_name: string | null;
+  bank_account_number: string | null;
+  bank_account_name: string | null;
+  bank_branch: string | null;
   is_active: boolean;
 };
 
@@ -24,6 +28,10 @@ type FormState = {
   email: string;
   address: string;
   notes: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountName: string;
+  bankBranch: string;
   isActive: boolean;
 };
 
@@ -34,6 +42,10 @@ const EMPTY_FORM: FormState = {
   email: "",
   address: "",
   notes: "",
+  bankName: "",
+  bankAccountNumber: "",
+  bankAccountName: "",
+  bankBranch: "",
   isActive: true,
 };
 
@@ -45,6 +57,10 @@ function toForm(supplier: Supplier): FormState {
     email: supplier.email ?? "",
     address: supplier.address ?? "",
     notes: supplier.notes ?? "",
+    bankName: supplier.bank_name ?? "",
+    bankAccountNumber: supplier.bank_account_number ?? "",
+    bankAccountName: supplier.bank_account_name ?? "",
+    bankBranch: supplier.bank_branch ?? "",
     isActive: supplier.is_active,
   };
 }
@@ -166,6 +182,26 @@ export default function SupplierManager({ initialSuppliers }: { initialSuppliers
               <span>Alamat</span>
               <textarea value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} maxLength={500} rows={2} placeholder="Alamat kantor atau lokasi supplier" />
             </label>
+            <div className={styles.fieldWide}>
+              <h3 className={styles.sectionTitle}>Rekening Bank Utama <small>(Opsional)</small></h3>
+              <p className={styles.sectionHint}>Isi ketiga informasi utama jika supplier menerima pembayaran melalui transfer bank. Boleh dikosongkan jika belum tersedia.</p>
+            </div>
+            <label className={styles.field}>
+              <span>Nama Bank</span>
+              <input value={form.bankName} onChange={(event) => setForm({ ...form, bankName: event.target.value })} maxLength={100} placeholder="Contoh: BCA" />
+            </label>
+            <label className={styles.field}>
+              <span>Nomor Rekening</span>
+              <input value={form.bankAccountNumber} onChange={(event) => setForm({ ...form, bankAccountNumber: event.target.value })} maxLength={64} inputMode="numeric" placeholder="Nomor rekening supplier" />
+            </label>
+            <label className={styles.field}>
+              <span>Nama Pemilik Rekening</span>
+              <input value={form.bankAccountName} onChange={(event) => setForm({ ...form, bankAccountName: event.target.value })} maxLength={160} placeholder="Sesuai buku rekening" />
+            </label>
+            <label className={styles.field}>
+              <span>Cabang Bank</span>
+              <input value={form.bankBranch} onChange={(event) => setForm({ ...form, bankBranch: event.target.value })} maxLength={120} placeholder="Opsional" />
+            </label>
             <label className={styles.fieldWide}>
               <span>Catatan</span>
               <textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} maxLength={1000} rows={2} placeholder="Informasi tambahan (opsional)" />
@@ -210,6 +246,9 @@ export default function SupplierManager({ initialSuppliers }: { initialSuppliers
                   <p>{supplier.contact_person || "Kontak belum diisi"}{supplier.phone ? ` · ${supplier.phone}` : ""}</p>
                   {supplier.email && <small>{supplier.email}</small>}
                   {supplier.address && <small>{supplier.address}</small>}
+                  {supplier.bank_name && supplier.bank_account_number && supplier.bank_account_name && (
+                    <small>Rekening: {supplier.bank_name} · {supplier.bank_account_number} · {supplier.bank_account_name}{supplier.bank_branch ? ` · ${supplier.bank_branch}` : ""}</small>
+                  )}
                 </div>
                 <button className={styles.editButton} type="button" onClick={() => startEdit(supplier)}>Ubah</button>
               </article>
