@@ -9,7 +9,7 @@ export default async function SupplierPage() {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("suppliers")
-    .select("id, code, name, contact_person, phone, email, address, notes, is_active").eq("tenant_id", context.tenantId)
+    .select("id, code, name, contact_person, phone, email, address, notes, bank_name, bank_account_number, bank_account_name, bank_branch, is_active").eq("tenant_id", context.tenantId)
     .order("name", { ascending: true })
     .limit(500);
 
