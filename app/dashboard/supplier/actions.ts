@@ -12,10 +12,10 @@ type SupplierInput = {
   email: string;
   address: string;
   notes: string;
-  bankName: string;
-  bankAccountNumber: string;
-  bankAccountName: string;
-  bankBranch: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankAccountName?: string;
+  bankBranch?: string;
   isActive?: boolean;
 };
 
