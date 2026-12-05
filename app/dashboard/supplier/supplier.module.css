@@ -43,3 +43,6 @@
 :global([data-theme="dark"]) .secondaryButton{border-color:#43536c;color:#e5edf8}
 :global([data-theme="dark"]) .success{background:#193b31;color:#8de0b5}
 @media(max-width:700px){.page{padding:23px 14px 42px}.header{align-items:flex-start;flex-direction:column}.summary{gap:8px}.summary>div{padding:12px}.summary strong{font-size:21px}.form{grid-template-columns:1fr}.fieldWide,.activeToggle,.formActions,.error{grid-column:1}.listCard,.formCard{padding:15px}.listHeading{align-items:stretch;flex-direction:column}.search{max-width:none}.supplierItem{align-items:flex-start}.primaryButton{width:100%}.header>.primaryButton{width:auto}}
+
+.sectionTitle{margin:4px 0 0;font-size:13px;color:var(--ink,#172b4d)}.sectionTitle small{font-weight:500;color:var(--muted,#62718a)}.sectionHint{margin:-8px 0 0;color:var(--muted,#62718a);font-size:11px;line-height:1.5}
+:global([data-theme="dark"]) .sectionTitle{color:#e5edf8}:global([data-theme="dark"]) .sectionHint{color:#aab8cc}
