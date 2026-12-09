@@ -232,6 +232,7 @@ footer {
 
 /* Keep the BELANJA product mark secondary on the login screen as well. */
 .auth-card .brand-mark{width:34px;height:34px;padding:4px;border-radius:10px}
+.auth-card .brand-mark{background:#000}
 .auth-card .eyebrow{margin-top:16px;font-size:9px;letter-spacing:.12em}
 
 /* Shared theme tokens and native controls for all tenant pages. */
