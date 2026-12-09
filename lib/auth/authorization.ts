@@ -230,20 +230,23 @@ export async function getAccessContext(): Promise<AccessContext> {
     throw new AuthorizationError("inactive", "Pilih perusahaan untuk melanjutkan.");
   }
 
-  const membershipResult = await admin
-    .from("tenant_memberships")
-    .select("tenant_id, tenant_role, is_active, tenants!inner(status)")
-    .eq("user_id", user.id)
-    .eq("tenant_id", activeTenantId)
-    .eq("is_active", true)
-    .eq("tenants.status", "active")
-    .maybeSingle();
+  // Both tenant membership and tenant profile are required, but neither
+  // lookup depends on the other's result. Fetch them concurrently.
+  const [membershipResult, lookup] = await Promise.all([
+    admin
+      .from("tenant_memberships")
+      .select("tenant_id, tenant_role, is_active, tenants!inner(status)")
+      .eq("user_id", user.id)
+      .eq("tenant_id", activeTenantId)
+      .eq("is_active", true)
+      .eq("tenants.status", "active")
+      .maybeSingle(),
+    loadTenantProfile(user.id, activeTenantId),
+  ]);
 
   if (membershipResult.error || !membershipResult.data) {
     throw new AuthorizationError("inactive", "Anda tidak memiliki akses aktif ke perusahaan yang dipilih.");
   }
-
-  const lookup = await loadTenantProfile(user.id, activeTenantId);
   if (lookup.status === "error") {
     throw new AuthorizationError("inactive", "Data akses pengguna tidak dapat dimuat.");
   }
