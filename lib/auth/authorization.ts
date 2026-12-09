@@ -1,4 +1,5 @@
 ﻿import { redirect } from "next/navigation";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -187,7 +188,7 @@ async function verifyOwnerActive(userId: string): Promise<void> {
  * The same rule is applied by the middleware through the shared
  * `evaluateOwnerAccess` function, so the two paths cannot diverge.
  */
-export async function getAccessContext(): Promise<AccessContext> {
+export const getAccessContext = cache(async function getAccessContext(): Promise<AccessContext> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -272,7 +273,7 @@ export async function getAccessContext(): Promise<AccessContext> {
     activeRole,
     availableRoles: allRoles,
   };
-}
+});
 
 /**
  * Requires an authenticated caller. Does not require an active profile, so it
