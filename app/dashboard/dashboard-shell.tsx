@@ -18,12 +18,14 @@ type Props = {
   activeRole: string | null;
   companyName: string;
   companyLogoUrl: string | null;
+  canViewAp: boolean;
 };
 
 type MenuItem = {
   label: string;
   href?: string;
   roles?: string[];
+  requiresApView?: boolean;
 };
 
 type MenuGroup = {
@@ -55,7 +57,8 @@ const groups: MenuGroup[] = [
       { label: "Kas & Bank", href: "/dashboard/kas-pembayaran", roles: ["Cashier", "Finance", "Management"] },
       { label: "Dana Kasir", href: "/dashboard/permintaan-penggunaan-dana", roles: ["Cashier", "Finance", "Management"] },
       { label: "Pendapatan", href: "/dashboard/penerimaan-penjualan", roles: ["Finance"] },
-      { label: "Pengeluaran", href: "/dashboard/ap", roles: ["Cashier"] },
+
+      { label: "Expenses", href: "/dashboard/ap", requiresApView: true },
     ],
   },
   {
@@ -109,7 +112,7 @@ function Brand({ companyName, companyLogoUrl }: { companyName: string; companyLo
   );
 }
 
-export default function DashboardShell({ children, email, roles, isSuperadmin, activeTenantId, availableTenants, availableRoles, activeRole, companyName, companyLogoUrl }: Props) {
+export default function DashboardShell({ children, email, roles, isSuperadmin, activeTenantId, availableTenants, availableRoles, activeRole, companyName, companyLogoUrl, canViewAp }: Props) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
@@ -131,7 +134,7 @@ export default function DashboardShell({ children, email, roles, isSuperadmin, a
     .map((group) => ({
       ...group,
       items: group.items.filter((item) =>
-        isSuperadmin || !item.roles || item.roles.some((role) => roles.includes(role))
+        (!item.requiresApView || canViewAp) && (isSuperadmin || !item.roles || item.roles.some((role) => roles.includes(role)))
       ),
     }))
     .filter((group) => group.items.length > 0);

@@ -81,7 +81,7 @@ function databaseMessage(message: string | undefined, fallback: string): string 
 
 export async function createApDraft(input: ApDraftInput): Promise<ApActionResult> {
   try {
-    const actor = await requireApPermission("ap.create_edit");
+    const actor = await requireApPermission("ap.create");
     const invalid = validate(input);
     if (invalid) return { ok: false, error: invalid };
     if (!actor.tenantId) return { ok: false, error: "Perusahaan aktif tidak ditemukan." };
@@ -116,7 +116,7 @@ export async function createApDraft(input: ApDraftInput): Promise<ApActionResult
 
 export async function updateApDraft(expenseId: string, input: ApDraftInput): Promise<ApActionResult> {
   try {
-    const actor = await requireApPermission("ap.create_edit");
+    const actor = await requireApPermission("ap.update");
     const invalid = validate(input);
     if (invalid) return { ok: false, error: invalid };
     if (!UUID.test(expenseId) || !actor.tenantId) return { ok: false, error: "Dokumen AP tidak valid." };
@@ -162,3 +162,95 @@ export async function submitApDocument(expenseId: string): Promise<ApActionResul
     return { ok: false, error: authorizationMessage(error, "Proses submit AP gagal karena sesi atau layanan akses tidak dapat diverifikasi. Muat ulang halaman dan coba lagi.") };
   }
 }
+
+type ApQuickAddSupplierInput = {
+  name: string;
+  contactPerson: string;
+  phone: string;
+  email: string;
+  address: string;
+  notes: string;
+};
+
+type ApQuickAddSupplierCreated = { id: string; code: string; name: string; contact_person: string | null; phone: string | null; email: string | null; address: string | null; notes: string | null; is_active: boolean };
+type ApQuickAddSupplierResult = { ok: true; id?: string; supplier?: ApQuickAddSupplierCreated } | { ok: false; error: string };
+
+/**
+ * Creates a Supplier through the Draft AP quick-add path.
+ *
+ * The caller must hold the `ap.create` permission (explicit individual
+ * allow, or be the Tenant Superadmin. This permission is scoped
+ * to the Draft AP context only: it never opens the Master Supplier page or
+ * grants supplier.update / supplier.archive.
+ */
+export async function createApSupplier(input: ApQuickAddSupplierInput): Promise<ApQuickAddSupplierResult> {
+  try {
+    const actor = await requireApPermission("ap.create");
+    const cleanInputResult = cleanSupplierQuickAddInput(input);
+    if (typeof cleanInputResult === "string") return { ok: false, error: cleanInputResult };
+
+    if (!actor.tenantId) return { ok: false, error: "Tenant aktif tidak ditemukan." };
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("create_supplier_with_audit", {
+      p_actor_user_id: actor.userId,
+      p_tenant_id: actor.tenantId,
+      p_name: cleanInputResult.name,
+      p_contact_person: cleanInputResult.contactPerson,
+      p_phone: cleanInputResult.phone,
+      p_email: cleanInputResult.email,
+      p_address: cleanInputResult.address,
+      p_notes: cleanInputResult.notes,
+    });
+
+    if (error || typeof data !== "string" || !/^[0-9a-f-]{36}$/i.test(data)) {
+      return { ok: false, error: "Supplier gagal disimpan. Silakan periksa data dan coba lagi." };
+    }
+    const { data: created, error: readError } = await admin.from("suppliers")
+      .select("id,code,name,contact_person,phone,email,address,notes,is_active")
+      .eq("tenant_id", actor.tenantId).eq("id", data).maybeSingle();
+    // The audited RPC has already committed the Supplier. Do not report a failed
+    // create if this optional follow-up read is temporarily unavailable; callers
+    // can still select the returned ID and avoid duplicate submissions.
+    if (readError || !created) return { ok: true, id: data };
+    return { ok: true, id: data, supplier: created as ApQuickAddSupplierCreated };
+  } catch {
+    return { ok: false, error: "Akses atau penyimpanan supplier gagal. Silakan muat ulang halaman." };
+  }
+}
+
+function cleanSupplierQuickAddInput(input: ApQuickAddSupplierInput): CleanQuickAddSupplier | string {
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  const contactPerson = typeof input?.contactPerson === "string" ? input.contactPerson.trim() : "";
+  const phone = typeof input?.phone === "string" ? input.phone.trim() : "";
+  const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
+  const address = typeof input?.address === "string" ? input.address.trim() : "";
+  const notes = typeof input?.notes === "string" ? input.notes.trim() : "";
+
+  if (!name) return "Nama supplier wajib diisi.";
+  if (name.length > 160) return "Nama supplier maksimal 160 karakter.";
+  if (contactPerson.length > 120) return "Nama kontak maksimal 120 karakter.";
+  if (phone.length > 40) return "Nomor telepon maksimal 40 karakter.";
+  if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) {
+    return "Alamat email supplier tidak valid.";
+  }
+  if (address.length > 500) return "Alamat maksimal 500 karakter.";
+  if (notes.length > 1000) return "Catatan maksimal 1.000 karakter.";
+
+  return {
+    name,
+    contactPerson: contactPerson || null,
+    phone: phone || null,
+    email: email || null,
+    address: address || null,
+    notes: notes || null,
+  };
+}
+
+type CleanQuickAddSupplier = {
+  name: string;
+  contactPerson: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+};

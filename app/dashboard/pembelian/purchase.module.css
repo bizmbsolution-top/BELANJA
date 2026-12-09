@@ -47,3 +47,15 @@
 :global([data-theme="dark"]) .docLinks a,
 :global([data-theme="dark"]) .proof,
 :global([data-theme="dark"]) .supplierAdd{color:#8eb6ff}
+
+/* Preview bukti transfer pembayaran */
+.previewGrid,.savedProofs{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.previewItem,.savedProofItem{display:grid;align-content:start;gap:6px;width:min(180px,100%);min-width:0;padding:9px;border:1px solid var(--line,#e5eaf2);border-radius:9px;background:var(--surface,#fff)}
+.previewImage,.savedProofImage{display:block;width:100%;height:115px;object-fit:contain;border-radius:6px;background:#f1f5f9}
+.previewPdf{display:flex;align-items:center;justify-content:center;min-height:115px;padding:8px;border-radius:6px;background:#f1f5f9;color:#155eef;font-size:12px;font-weight:800;text-align:center;overflow-wrap:anywhere}
+.previewName{font-size:10px;color:var(--muted,#62718a);overflow-wrap:anywhere}
+.removeFile{justify-self:start;border:0;background:transparent;color:#b42318;font-size:11px;font-weight:800;cursor:pointer;padding:4px 0}
+.savedProofItem .proof{margin-top:0}
+:global([data-theme="dark"]) .previewItem,:global([data-theme="dark"]) .savedProofItem{background:#1c2b42;border-color:#43536c}
+:global([data-theme="dark"]) .previewImage,:global([data-theme="dark"]) .savedProofImage,:global([data-theme="dark"]) .previewPdf{background:#25354b}
+@media(max-width:720px){.previewItem,.savedProofItem{width:min(150px,100%)}}

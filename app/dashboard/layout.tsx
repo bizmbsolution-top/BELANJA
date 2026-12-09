@@ -11,6 +11,26 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!context.tenantId) redirect("/akses-ditolak?reason=inactive");
 
   const admin = createAdminClient();
+
+  // AP visibility follows the exact individual permission.
+  // Tenant Superadmin retains the existing bypass.
+  let canViewAp = context.tenantRole === "superadmin";
+
+  if (!canViewAp) {
+    const { data: apPermission, error: apPermissionError } = await admin
+      .from("tenant_user_permission_overrides")
+      .select("effect")
+      .eq("tenant_id", context.tenantId)
+      .eq("user_id", context.userId)
+      .eq("permission_key", "ap.view")
+      .maybeSingle();
+
+    if (apPermissionError) {
+      throw new Error("Izin menu AP gagal diperiksa.");
+    }
+
+    canViewAp = apPermission?.effect === "allow";
+  }
   const { data: company, error: companyError } = await admin
     .from("tenants")
     .select("name,logo_url")
@@ -54,6 +74,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       activeRole={context.activeRole}
       companyName={company.name}
       companyLogoUrl={company.logo_url}
+      canViewAp={canViewAp}
     >
       {children}
     </DashboardShell>

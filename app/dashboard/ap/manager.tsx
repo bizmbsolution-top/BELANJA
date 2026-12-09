@@ -53,7 +53,7 @@ const date = (value: string) => new Intl.DateTimeFormat("id-ID", {
 
 export default function ApManager({
   enabled, documents, lines, suppliers = [], projects = [], categories = [], references = [],
-  canCreateEdit = false, canSubmit = false, formulaConfigReady = true, isCashier = false,
+  canCreate = false, canUpdate = false, canSubmit = false, canManageCategories = false, formulaConfigReady = true,
 }: {
   enabled: boolean;
   documents: ApDocument[];
@@ -62,10 +62,11 @@ export default function ApManager({
   projects?: { id: string; name: string }[];
   categories?: { id: string; name: string; expense_type?:"company_payable"|"transaction_deduction"; calculation_method?:"manual"|"percentage"|"per_kg"|"per_grade_point"|"per_kg_grade"|"per_transaction"|"fixed"; calculation_basis?:string; calculation_rate?:number|null }[];
   references?: ApReference[];
-  canCreateEdit?: boolean;
+  canCreate?: boolean;
+  canUpdate?: boolean;
   canSubmit?: boolean;
+  canManageCategories?: boolean;
   formulaConfigReady?: boolean;
-  isCashier?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -125,14 +126,14 @@ export default function ApManager({
           <p>Catat pengeluaran dan kewajiban pembayaran. Penerima dan Project dicatat terpisah.</p>
         </div>
         <div className={styles.headerActions}>
-          <button className={styles.primaryButton} type="button" disabled={!canCreateEdit || !projects.length}
-            title={!canCreateEdit ? "Akses tambah pengeluaran belum diberikan untuk akun ini" : !projects.length ? "Belum ada Project aktif pada Area Kerja" : undefined}
+          <button className={styles.primaryButton} type="button" disabled={!canCreate || !projects.length}
+            title={!canCreate ? "Izin ap.create belum diberikan untuk akun ini" : !projects.length ? "Belum ada Project aktif pada Area Kerja" : undefined}
             onClick={() => { setEditing(null); setFormOpen(true); }}>+ Tambah Pengeluaran</button>
-          <a href="/dashboard/pengeluaran" className={styles.footnote}>Buka voucher pengeluaran sebelumnya</a>
         </div>
       </header>
       {!formulaConfigReady && <p className={styles.permissionNotice}>Pengaturan formula kategori belum aktif pada database. Formula AP akan tersedia setelah migration formula diterapkan.</p>}
-      {!canCreateEdit && <p className={styles.permissionNotice}>{isCashier ? <>Akun Kasir belum memiliki izin untuk menambah atau mengubah Pengeluaran. Minta Superadmin mengaktifkan izin <strong>ap.create_edit</strong> pada Pengguna &amp; Akses.</> : <>Akun ini belum memiliki izin <strong>Tambah/Ubah Pengeluaran (ap.create_edit)</strong>. Minta Superadmin mengaktifkan izin tersebut pada Pengguna &amp; Akses.</>} Tombol dinonaktifkan untuk menjaga keamanan transaksi.</p>}
+      {!canCreate && <p className={styles.permissionNotice}>Akun ini belum memiliki izin <strong>Tambah Draft AP (ap.create)</strong>. Minta Superadmin mengaktifkannya pada Pengguna &amp; Akses.</p>}
+      {!canUpdate && <p className={styles.permissionNotice}>Akun ini belum memiliki izin <strong>Ubah Draft AP (ap.update)</strong>. Pengubahan Draft dinonaktifkan.</p>}
       {!projects.length && <p className={styles.permissionNotice}>Belum ada Project aktif dalam Area Kerja akun ini. Atur Scope Project melalui Pengguna & Akses.</p>}
       <section className={styles.summary}>
         <div><strong>{documents.length}</strong><span>Total Dokumen</span></div>
@@ -164,7 +165,7 @@ export default function ApManager({
         <strong className={styles.detailTotal}>Total Pengeluaran: {money(Number(selectedDoc.amount))}</strong>
         {actionError && <p className={styles.actionError} role="alert">{actionError}</p>}
         {selectedDoc.status === "Draft" && <div className={styles.detailActions}>
-          {canCreateEdit && <button type="button" className={styles.secondaryButton} onClick={() => { setEditing(selectedDoc); setFormOpen(true); }}>Ubah Draft</button>}
+          {canUpdate && <button type="button" className={styles.secondaryButton} onClick={() => { setEditing(selectedDoc); setFormOpen(true); }}>Ubah Draft</button>}
           {canSubmit && <button type="button" className={styles.primaryButton} disabled={submitting} onClick={submitSelected}>{submitting ? "Memproses..." : "Submit AP"}</button>}
         </div>}
       </section>}
@@ -178,6 +179,10 @@ export default function ApManager({
         lines={editing ? lines.filter((line) => line.expense_id === editing.id) : []}
         onClose={closeForm}
         onSaved={saved}
+        canQuickAddSupplier={canCreate}
+        canCreate={canCreate}
+        canUpdate={canUpdate}
+        canManageCategories={canManageCategories}
       />}
     </main>
   );

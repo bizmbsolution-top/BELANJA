@@ -12,8 +12,14 @@ type PermissionSettings = {
   "fund_utilization.post_recognition": PermissionSetting;
   "payment.post": PermissionSetting;
   "payment.allocate": PermissionSetting;
-  "ap.create_edit": PermissionSetting;
+  "ap.view": PermissionSetting;
+  "ap.create": PermissionSetting;
+  "ap.update": PermissionSetting;
   "ap.submit": PermissionSetting;
+  "supplier.view": PermissionSetting;
+  "supplier.create": PermissionSetting;
+  "supplier.update": PermissionSetting;
+  "supplier.archive": PermissionSetting;
 };
 
 type ManagedUser = {
@@ -34,8 +40,14 @@ const DEFAULT_PERMISSIONS: PermissionSettings = {
   "fund_utilization.post_recognition": "unset",
   "payment.post": "unset",
   "payment.allocate": "unset",
-  "ap.create_edit": "unset",
+  "ap.view": "unset",
+  "ap.create": "unset",
+  "ap.update": "unset",
   "ap.submit": "unset",
+  "supplier.view": "unset",
+  "supplier.create": "unset",
+  "supplier.update": "unset",
+  "supplier.archive": "unset",
 };
 
 /**
@@ -187,8 +199,14 @@ export async function saveUserAccessProfile(input: {
       "fund_utilization.post_recognition",
       "payment.post",
       "payment.allocate",
-      "ap.create_edit",
+      "ap.view",
+      "ap.create",
+      "ap.update",
       "ap.submit",
+      "supplier.view",
+      "supplier.create",
+      "supplier.update",
+      "supplier.archive",
     ] as const;
 
     if (!userId) return { ok: false, error: "Pengguna tidak valid." };

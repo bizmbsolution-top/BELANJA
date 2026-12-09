@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAnyRole } from "@/lib/auth/authorization";
+import { requireAnyRole, requireApPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const EXPENSE_ROLES = ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"] as const;
@@ -35,7 +35,7 @@ async function assertCategoryAccess(categoryId: string, tenantId: string | null)
   if (error || !data) throw new Error("Kategori tidak aktif atau bukan milik perusahaan Anda.");
 }
 async function getExpense(expenseId: string, tenantId: string | null) {
-  return createAdminClient().from("expenses").select("id,project_id,status,created_by").eq("tenant_id", tenantId).eq("id", expenseId).maybeSingle();
+  return createAdminClient().from("expenses").select("id,project_id,status,created_by,ap_version").eq("tenant_id", tenantId).eq("id", expenseId).maybeSingle();
 }
 export async function createExpenseDraft(input: { expenseDate: string; projectId: string; categoryId: string; description: string; amount: string }): Promise<Result> {
   try {
@@ -84,16 +84,60 @@ export async function submitExpense(expenseId: string): Promise<Result> {
   try {
     const actor = await requireAnyRole(EXPENSE_ROLES);
     if (!uuid(expenseId)) return { ok: false, error: "Voucher tidak valid." };
-    const { data: current } = await getExpense(expenseId, actor.tenantId);
-    if (!current || current.status !== "Draft") return { ok: false, error: "Voucher bukan Draft yang dapat dikirim." };
-    await assertProjectAccess(actor.userId, current.project_id, actor.tenantRole === "superadmin", actor.tenantId);
-    const { error } = await createAdminClient().rpc("submit_expense_with_audit", { p_expense_id: expenseId, p_actor_user_id: actor.userId });
-    if (error) return { ok: false, error: "Voucher gagal dikirim ke antrean Kasir." };
-    revalidatePath("/dashboard/pengeluaran");
-    return { ok: true };
-  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Akses submit voucher gagal." }; }
-}
 
+    const { data: current } = await getExpense(expenseId, actor.tenantId);
+    if (!current || current.status !== "Draft") {
+      return { ok: false, error: "Voucher bukan Draft yang dapat dikirim." };
+    }
+
+    await assertProjectAccess(
+      actor.userId,
+      current.project_id,
+      actor.tenantRole === "superadmin",
+      actor.tenantId
+    );
+
+    const admin = createAdminClient();
+
+    if (current.ap_version === 2) {
+      const apActor = await requireApPermission("ap.submit");
+
+      if (apActor.userId !== actor.userId || apActor.tenantId !== actor.tenantId) {
+        return { ok: false, error: "Konteks akses AP tidak sesuai dengan sesi pengguna." };
+      }
+
+      const { error } = await admin.rpc("ap_submit_with_audit", {
+        p_expense_id: expenseId,
+        p_actor_user_id: apActor.userId,
+        p_tenant_id: apActor.tenantId,
+      });
+
+      if (error) {
+        console.error("[EXPENSE AP V2 SUBMIT RPC ERROR]", error);
+        return { ok: false, error: "Voucher AP gagal dikirim ke antrean Kasir." };
+      }
+    } else {
+      const { error } = await admin.rpc("submit_expense_with_audit", {
+        p_expense_id: expenseId,
+        p_actor_user_id: actor.userId,
+      });
+
+      if (error) {
+        console.error("[EXPENSE LEGACY SUBMIT RPC ERROR]", error);
+        return { ok: false, error: "Voucher gagal dikirim ke antrean Kasir." };
+      }
+    }
+
+    revalidatePath("/dashboard/pengeluaran");
+    revalidatePath("/dashboard/ap");
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Akses submit voucher gagal."
+    };
+  }
+}
 export async function payExpense(input: { expenseId: string; paymentMethod: string }): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Cashier"]);

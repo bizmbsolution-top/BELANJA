@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { createSupplier } from "@/app/dashboard/supplier/actions";
+import { createApSupplier } from "@/app/dashboard/ap/actions";
 import styles from "./recipient-field.module.css";
 
 export type ApSupplierOption = {
@@ -20,9 +20,10 @@ type Props = {
   initialSuppliers: ApSupplierOption[];
   value: string;
   onChange: (supplierId: string) => void;
+  canQuickAddSupplier?: boolean;
 };
 
-export default function ApRecipientField({ initialSuppliers, value, onChange }: Props) {
+export default function ApRecipientField({ initialSuppliers, value, onChange, canQuickAddSupplier = false }: Props) {
   const [suppliers, setSuppliers] = useState(initialSuppliers.filter((item) => item.is_active));
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -39,7 +40,7 @@ export default function ApRecipientField({ initialSuppliers, value, onChange }: 
     setSaving(true);
     setError("");
     try {
-      const result = await createSupplier({ name, contactPerson, phone, email, address, notes });
+      const result = await createApSupplier({ name, contactPerson, phone, email, address, notes });
       if (!result.ok) {
         setError(result.error || "Supplier gagal disimpan.");
         return;
@@ -81,12 +82,14 @@ export default function ApRecipientField({ initialSuppliers, value, onChange }: 
             <option key={supplier.id} value={supplier.id}>{supplier.name} · {supplier.code}</option>
           ))}
         </select>
-        <button type="button" className={styles.addButton} onClick={() => { setError(""); setQuickAddOpen((open) => !open); }}>
-          + Tambah Supplier
-        </button>
+        {canQuickAddSupplier && (
+          <button type="button" className={styles.addButton} onClick={() => { setError(""); setQuickAddOpen((open) => !open); }}>
+            + Tambah Supplier
+          </button>
+        )}
       </div>
       <small>Gunakan Master Supplier sebagai penerima pembayaran. Project tetap diisi terpisah.</small>
-      {quickAddOpen && (
+      {canQuickAddSupplier && quickAddOpen && (
         <section className={styles.quickAdd} aria-label="Tambah Supplier cepat">
           <h3>Tambah Supplier</h3>
           <div>

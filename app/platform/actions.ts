@@ -87,6 +87,14 @@ export async function createTenantSuperadmin(formData: FormData) {
     page += 1;
   }
 
+  // Reusing tenant identities is allowed; platform identities must stay global.
+  if (existingUser) {
+    const { data: platformOwner, error: ownerLookupError } = await admin
+      .from("platform_owners").select("user_id").eq("user_id", existingUser.id).maybeSingle();
+    if (ownerLookupError) redirect("/platform?adminError=lookup");
+    if (platformOwner) redirect("/platform?adminError=platformOwner");
+  }
+
   if (!existingUser && password.length < 8) {
     redirect("/platform?adminError=password");
   }

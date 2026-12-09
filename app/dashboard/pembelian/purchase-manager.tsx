@@ -13,7 +13,7 @@ type RequestRow = { id: string; code: string; request_date: string; project_id: 
 type ReceiptRow = { id: string; code: string; purchase_request_id: string; receipt_date: string; value: number; value_unit: string; weight: number; weight_unit: string; accepted_weight_kg: number | null; rejected_weight_kg: number | null; received_weight_kg: number | null; rejection_reason: string | null; notes: string | null; status: string; decision_reason: string | null; completed_at: string | null; gross_purchase_amount?: number | null; supplier_credit_amount?: number | null; net_purchase_amount?: number | null };
 type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; paid_amount?: number | null };
 type LotRow = { id: string; source_receipt_id: string; is_problematic: boolean; problematic_reason: string | null; is_cancelled: boolean; cancellation_reason: string | null; is_returned: boolean; returned_weight_kg: number };
-type DocRow = { id: string; receipt_id?: string; payment_request_id?: string; evidence_type?: string; file_name: string; signed_url: string | null };
+type DocRow = { id: string; receipt_id?: string; payment_request_id?: string; evidence_type?: string; file_name: string; mime_type?: string; signed_url: string | null };
 type SupplierCreditRow = { id: string; supplier_id: string; returned_weight_kg: number; unit_price_per_kg: number; credit_amount: number; remaining_amount: number; status: string; return_code: string };
 export type PurchasePageData = { actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[] };
 
@@ -21,6 +21,85 @@ const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "curre
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
 const formatRupiahInput = (value: string) => { const digits = value.replace(/\D/g, ""); return digits ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(digits)) : ""; };
 
+
+function PaymentEvidenceUploadForm({
+  busy,
+  onUpload,
+}: {
+  busy: boolean;
+  onUpload: (form: HTMLFormElement) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+
+  useEffect(() => {
+    const urls = selectedFiles.map(file => URL.createObjectURL(file));
+    setPreviewUrls(urls);
+    return () => urls.forEach(url => URL.revokeObjectURL(url));
+  }, [selectedFiles]);
+
+  function removeFile(index: number) {
+    const input = inputRef.current;
+    if (!input) return;
+
+    const transfer = new DataTransfer();
+    Array.from(input.files ?? []).forEach((file, fileIndex) => {
+      if (fileIndex !== index) transfer.items.add(file);
+    });
+
+    input.files = transfer.files;
+    setSelectedFiles(Array.from(transfer.files));
+  }
+
+  return (
+    <form
+      onSubmit={event => {
+        event.preventDefault();
+        onUpload(event.currentTarget);
+      }}
+      onReset={() => setSelectedFiles([])}
+    >
+      <label>
+        Upload Bukti Transfer (TR)
+        <input
+          ref={inputRef}
+          name="files"
+          type="file"
+          accept="application/pdf,image/jpeg,image/png"
+          multiple
+          required
+          disabled={busy}
+          onChange={event => setSelectedFiles(Array.from(event.currentTarget.files ?? []))}
+        />
+      </label>
+
+      {selectedFiles.length > 0 && (
+        <div className={styles.previewGrid}>
+          {selectedFiles.map((file, index) => (
+            <div className={styles.previewItem} key={`${file.name}-${index}`}>
+              {file.type.startsWith("image/") ? (
+                <img className={styles.previewImage} src={previewUrls[index]} alt={`Preview ${file.name}`} />
+              ) : (
+                <a className={styles.previewPdf} href={previewUrls[index]} target="_blank" rel="noreferrer">
+                  PDF · {file.name}
+                </a>
+              )}
+              <span className={styles.previewName}>{file.name}</span>
+              <button type="button" className={styles.removeFile} disabled={busy} onClick={() => removeFile(index)}>
+                Hapus
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <button className={styles.secondary} type="submit" disabled={busy || selectedFiles.length === 0}>
+        {busy ? "Mengunggah..." : "Upload Bukti"}
+      </button>
+    </form>
+  );
+}
 export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const router = useRouter();
   const isProcurement = data.actorRoles.includes("Procurement") || data.actorRoles.includes("Superadmin");
@@ -168,7 +247,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     const result = await uploadPurchasePaymentEvidence(paymentId, new FormData(form));
     setPaymentBusy(null);
     if (!result.ok) { setError(result.error); return; }
-    setMessage("Bukti Transfer berhasil diunggah."); router.refresh();
+    setMessage("Bukti Transfer berhasil diunggah."); form.reset(); router.refresh();
   }
 
   async function handlePay(paymentId: string) {
@@ -367,7 +446,22 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               <span><small>Berat Ditolak</small><b>{receipt?.rejected_weight_kg == null ? "0 kg" : Number(receipt.rejected_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
               <span><small>Berat Diterima (Net)</small><b>{receipt?.accepted_weight_kg == null ? "—" : Number(receipt.accepted_weight_kg).toLocaleString("id-ID") + " kg"}</b></span>
             </div>
-            {docs.map(doc => doc.signed_url && <a className={styles.proof} key={doc.id} href={doc.signed_url} target="_blank" rel="noreferrer">Bukti Transfer: {doc.file_name}</a>)}
+            <div className={styles.savedProofs}>
+              {docs.map(doc => doc.signed_url && (
+                <div className={styles.savedProofItem} key={doc.id}>
+                  {doc.mime_type?.startsWith("image/") ? (
+                    <a href={doc.signed_url} target="_blank" rel="noreferrer">
+                      <img className={styles.savedProofImage} src={doc.signed_url} alt={`Bukti Transfer ${doc.file_name}`} />
+                    </a>
+                  ) : (
+                    <a className={styles.proof} href={doc.signed_url} target="_blank" rel="noreferrer">
+                      PDF · {doc.file_name}
+                    </a>
+                  )}
+                  {doc.mime_type?.startsWith("image/") && <a className={styles.proof} href={doc.signed_url} target="_blank" rel="noreferrer">{doc.file_name}</a>}
+                </div>
+              ))}
+            </div>
             </>}
             {isProcurement && (payment.status === "Menunggu Pembayaran" || (payment.status === "Lunas" && payment.payment_method === "Supplier Credit" && Number(payment.paid_amount ?? 0) === 0)) && <div className={styles.paymentLine}>
               <button type="button" className={styles.secondary} disabled={paymentBusy === payment.id} onClick={() => void handleCancelReceivedPurchase(payment.id)}>
@@ -375,10 +469,10 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               </button>
             </div>}
             {isCashier && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierActions}>
-              <form onSubmit={event => { event.preventDefault(); void handlePaymentUpload(payment.id, event.currentTarget); }}>
-                <label>Upload Bukti Transfer (TR)<input name="files" type="file" accept="application/pdf,image/jpeg,image/png" multiple required /></label>
-                <button className={styles.secondary} type="submit" disabled={paymentBusy === payment.id}>{paymentBusy === payment.id ? "Mengunggah..." : "Upload Bukti"}</button>
-              </form>
+              <PaymentEvidenceUploadForm
+                busy={paymentBusy === payment.id}
+                onUpload={form => void handlePaymentUpload(payment.id, form)}
+              />
               <button className={styles.primary} type="button" onClick={() => void handlePay(payment.id)} disabled={paymentBusy === payment.id || docs.length === 0}>{paymentBusy === payment.id ? "Memproses..." : "Bayar Lunas"}</button>
               {docs.length === 0 && <small>Unggah bukti transfer terlebih dahulu sebelum pembayaran dapat dieksekusi.</small>}
             </div>}

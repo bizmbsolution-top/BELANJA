@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+﻿import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -174,7 +174,7 @@ async function verifyOwnerActive(userId: string): Promise<void> {
  * Verifies identity with Supabase Auth and resolves the caller profile.
  *
  * Owner handling (owner decision B, 2026-11-20):
- *   1. Identity is verified by Supabase Auth — a valid session, not banned.
+ *   1. Identity is verified by Supabase Auth â€” a valid session, not banned.
  *   2. The email must match BELANJA_OWNER_EMAIL on the server.
  *   3. The Owner MUST have a row in `user_access_profiles`.
  *   4. That row MUST have `is_active = true`.
@@ -393,13 +393,14 @@ export async function requirePlatformOwner(): Promise<AccessContext> {
  * Requires tenant-scoped AP authorization.
  *
  * Tenant Superadmin is authorized after getAccessContext() verifies active
- * membership, active tenant, and active tenant profile. Cashier must hold the
- * Cashier operational Role and an explicit individual allow for the requested
- * AP permission. Unset and deny both fail closed. Platform Owner is not a
- * tenant AP operator.
+ * membership, active tenant, and active tenant profile. Tenant users require
+ * an explicit individual allow for the requested AP permission. Unset and
+ * deny both fail closed. Platform Owner is not a tenant AP operator.
+ *
+ * Supported permission keys: ap.view, ap.create, ap.update, ap.submit.
  */
 export async function requireApPermission(
-  permission: "ap.create_edit" | "ap.submit",
+  permission: "ap.view" | "ap.create" | "ap.update" | "ap.submit",
 ): Promise<AccessContext> {
   const context = await getAccessContext();
 
@@ -412,12 +413,76 @@ export async function requireApPermission(
 
   if (context.tenantRole === "superadmin") return context;
 
-  if (!context.roles.includes("Cashier")) {
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("tenant_user_permission_overrides")
+    .select("permission_key,effect")
+    .eq("tenant_id", context.tenantId)
+    .eq("user_id", context.userId)
+    .eq("permission_key", permission);
+
+  if (error) {
     throw new AuthorizationError(
-      "role-not-permitted",
-      "Akses AP hanya tersedia untuk Cashier atau Superadmin tenant.",
+      "inactive",
+      "Permission AP tidak dapat diverifikasi.",
     );
   }
+
+  const userOverrides = new Map<string, string>();
+  for (const row of Array.isArray(data) ? data : []) {
+    if (
+      row &&
+      typeof row === "object" &&
+      typeof (row as { permission_key: unknown }).permission_key === "string"
+    ) {
+      userOverrides.set(
+        (row as { permission_key: string }).permission_key,
+        String((row as { effect: unknown }).effect ?? ""),
+      );
+    }
+  }
+
+  const exactEffect = userOverrides.get(permission) ?? null;
+  const allowed = exactEffect === "allow";
+
+  if (!allowed) {
+    const messages: Record<string, string> = {
+      "ap.view": "Anda belum diberi izin untuk melihat AP.",
+      "ap.create": "Anda belum diberi izin untuk membuat AP.",
+      "ap.update": "Anda belum diberi izin untuk mengubah AP.",
+      "ap.submit": "Anda belum diberi izin untuk submit AP.",
+    };
+
+    throw new AuthorizationError(
+      "role-not-permitted",
+      messages[permission] ?? "Izin AP tidak diberikan.",
+    );
+  }
+
+  return context;
+}
+/**
+ * Requires tenant-scoped Supplier authorization.
+ *
+ * Tenant Superadmin is authorized after getAccessContext() verifies active
+ * membership, active tenant, and active tenant profile. User must hold the
+ * requested Supplier permission via individual override. Unset and deny both
+ * fail closed. Platform Owner is not a tenant Supplier operator.
+ */
+export async function requireSupplierPermission(
+  permission: "supplier.view" | "supplier.create" | "supplier.update" | "supplier.archive",
+): Promise<AccessContext> {
+  const context = await getAccessContext();
+
+  if (context.isOwner || !context.tenantId) {
+    throw new AuthorizationError(
+      "not-owner",
+      "Platform Owner tidak memiliki akses transaksi Supplier tenant.",
+    );
+  }
+
+  if (context.tenantRole === "superadmin") return context;
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -431,7 +496,7 @@ export async function requireApPermission(
   if (error) {
     throw new AuthorizationError(
       "inactive",
-      "Permission AP tidak dapat diverifikasi.",
+      "Permission Supplier tidak dapat diverifikasi.",
     );
   }
 
@@ -442,11 +507,15 @@ export async function requireApPermission(
   });
 
   if (!allowed) {
+    const messages: Record<string, string> = {
+      "supplier.view": "Anda belum diberi izin untuk melihat Supplier.",
+      "supplier.create": "Anda belum diberi izin untuk membuat Supplier.",
+      "supplier.update": "Anda belum diberi izin untuk mengubah Supplier.",
+      "supplier.archive": "Anda belum diberi izin untuk mengarsipkan Supplier.",
+    };
     throw new AuthorizationError(
       "role-not-permitted",
-      permission === "ap.create_edit"
-        ? "Anda belum diberi izin untuk membuat atau mengubah AP."
-        : "Anda belum diberi izin untuk submit AP.",
+      messages[permission] ?? "Izin Supplier tidak diberikan.",
     );
   }
 

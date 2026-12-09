@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { postApCashierPayment, uploadApPaymentEvidence } from "./actions";
 import styles from "./payments.module.css";
@@ -47,6 +47,18 @@ export default function CashierPaymentManager({
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [evidencePreviewUrl, setEvidencePreviewUrl] = useState<string | null>(null);
+  const evidenceInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!evidenceFile) {
+      setEvidencePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(evidenceFile);
+    setEvidencePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [evidenceFile]);
 
   const paymentTotals = useMemo(() => {
     const totals: Record<string, number> = {};
@@ -64,16 +76,23 @@ export default function CashierPaymentManager({
   const selectedOutstanding = selected ? Math.max(0, Number(selected.amount) - selectedPaid) : 0;
   const selectedPayments = selected ? payments.filter((payment) => payment.expense_id === selected.id).sort((a,b) => b.payment_date.localeCompare(a.payment_date) || b.created_at.localeCompare(a.created_at)) : [];
 
+  function clearEvidenceFile() {
+    setEvidenceFile(null);
+    if (evidenceInputRef.current) evidenceInputRef.current.value = "";
+  }
+
   function openPayment(doc: CashierAp) {
     setSelectedId(doc.id);
     setAmount(String(Math.max(0, Number(doc.amount) - (paymentTotals[doc.id] ?? 0))));
     setPaymentDate(today);
     setReference("");
     setNotes("");
+    clearEvidenceFile();
     setError("");
     setSuccess("");
   }
   function closePayment() {
+    clearEvidenceFile();
     setSelectedId(null);
     setError("");
     setSuccess("");
@@ -99,7 +118,7 @@ export default function CashierPaymentManager({
     setAmount(""); setReference(""); setNotes("");
     if (evidenceFile) {
       const uploadResult = await uploadApPaymentEvidence(result.paymentId, evidenceFile);
-      setEvidenceFile(null);
+      clearEvidenceFile();
       if (!uploadResult.ok) {
         setSuccess("Pembayaran sudah tercatat, tetapi bukti belum terunggah. Tambahkan bukti dari riwayat pembayaran.");
         setError(uploadResult.error);
@@ -217,8 +236,23 @@ export default function CashierPaymentManager({
             <p className={styles.helper}>Maksimal pembayaran saat ini: <strong>{money(selectedOutstanding)}</strong></p>
             <label>Referensi / No. Bukti (opsional)<input maxLength={160} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Nomor kuitansi atau referensi kas" /></label>
             <label>Catatan (opsional)<textarea rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan pembayaran" /></label>
-            <label>Bukti Pembayaran (opsional, PDF/JPG/PNG · maks. 10 MB)<input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setEvidenceFile(e.target.files?.[0] ?? null)} /></label>
-            {evidenceFile && <p className={styles.helper}>File dipilih: <strong>{evidenceFile.name}</strong></p>}
+            <label>Bukti Pembayaran (opsional, PDF/JPG/PNG · maks. 10 MB)
+              <input ref={evidenceInputRef} type="file" accept="application/pdf,image/jpeg,image/png" disabled={saving} onChange={(e) => setEvidenceFile(e.target.files?.[0] ?? null)} />
+            </label>
+            {evidenceFile && evidencePreviewUrl && <div className={styles.selectedEvidencePreview}>
+              {evidenceFile.type.startsWith("image/") ?
+                <a href={evidencePreviewUrl} target="_blank" rel="noreferrer" className={styles.selectedImageLink}>
+                  <img src={evidencePreviewUrl} alt={`Preview ${evidenceFile.name}`} />
+                </a> :
+                <a href={evidencePreviewUrl} target="_blank" rel="noreferrer" className={styles.selectedPdfPreview}>
+                  PDF · Klik untuk melihat preview
+                </a>}
+              <div className={styles.selectedEvidenceInfo}>
+                <strong>{evidenceFile.name}</strong>
+                <button type="button" className={styles.secondary} disabled={saving} onClick={clearEvidenceFile}>Hapus file</button>
+              </div>
+              <small>Periksa file sebelum menekan Simpan Pembayaran.</small>
+            </div>}
             {error && <p className={styles.error} role="alert">{error}</p>}
             {success && <p className={styles.success} role="status">{success}</p>}
             <div className={styles.formActions}><button type="button" className={styles.secondary} onClick={closePayment}>Tutup</button><button type="button" className={styles.primary} disabled={saving || !amount || Number(amount.replace(/\D/g,"")) <= 0} onClick={submitPayment}>{saving ? "Menyimpan..." : "Simpan Pembayaran"}</button></div>

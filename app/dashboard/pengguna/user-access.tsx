@@ -21,8 +21,14 @@ type UserRecord = {
     "fund_utilization.post_recognition": "unset" | "allow" | "deny";
     "payment.post": "unset" | "allow" | "deny";
     "payment.allocate": "unset" | "allow" | "deny";
-    "ap.create_edit": "unset" | "allow" | "deny";
+    "ap.view": "unset" | "allow" | "deny";
+    "ap.create": "unset" | "allow" | "deny";
+    "ap.update": "unset" | "allow" | "deny";
     "ap.submit": "unset" | "allow" | "deny";
+    "supplier.view": "unset" | "allow" | "deny";
+    "supplier.create": "unset" | "allow" | "deny";
+    "supplier.update": "unset" | "allow" | "deny";
+    "supplier.archive": "unset" | "allow" | "deny";
   };
 };
 
@@ -35,13 +41,13 @@ const permissionSections = [
     id: "Procurement",
     label: "Procurement",
     permissions: [{ id: "transaction.post_recognition", label: "Posting Transaction (pembelian/penjualan)" }],
-    note: "Posting Transaction masih merupakan satu permission bersama untuk proses transaksi Procurement dan Sales. Permission ini juga mengizinkan staf Procurement membuat, mengubah, dan submit voucher Expenses.",
+    note: "Hak transaksi pembelian mengikuti Role Procurement. Akses AP diatur terpisah pada Section AP.",
   },
   {
     id: "Sales",
     label: "Sales",
     permissions: [{ id: "transaction.post_recognition", label: "Posting Transaction" }],
-    note: "Permission ini juga mengizinkan staf Sales membuat, mengubah, dan submit voucher Expenses.",
+    note: "Hak transaksi penjualan mengikuti Role Sales. Akses AP diatur terpisah pada Section AP.",
   },
   {
     id: "Cashier",
@@ -49,10 +55,30 @@ const permissionSections = [
     permissions: [
       { id: "fund_utilization.post_recognition", label: "Posting Fund Utilization" },
       { id: "payment.post", label: "Posting Payment / Bayar Voucher Expenses" },
-      { id: "ap.create_edit", label: "Tambah/Ubah Pengeluaran (Draft AP)" },
-      { id: "ap.submit", label: "Submit Pengeluaran AP" },
     ],
-    note: "Kasir mengelola AP Project: buat/ubah Draft, submit, dan pembayaran tunai. Izin AP terpisah dan tetap wajib diaktifkan per pengguna.",
+    note: "Kasir menangani pembayaran dan penggunaan dana. Akses AP diberikan secara terpisah melalui Section AP.",
+  },
+  {
+    id: "AP",
+    label: "AP",
+    permissions: [
+      { id: "ap.view", label: "Lihat AP" },
+      { id: "ap.create", label: "Tambah Draft AP" },
+      { id: "ap.update", label: "Ubah Draft AP" },
+      { id: "ap.submit", label: "Submit AP" },
+    ],
+    note: "Keempat izin AP diberikan secara individual dan tidak otomatis diperoleh dari Role.",
+  },
+  {
+    id: "Supplier",
+    label: "Supplier",
+    permissions: [
+      { id: "supplier.view", label: "Lihat Data Supplier" },
+      { id: "supplier.create", label: "Tambah Supplier" },
+      { id: "supplier.update", label: "Ubah Supplier" },
+      { id: "supplier.archive", label: "Arsipkan Supplier" },
+    ],
+    note: "Izin supplier bersifat individual saja: tidak diturunkan dari Role. Setiap pengguna harus mengaktifkan izin ini secara eksplisif.",
   },
   {
     id: "Finance",
@@ -108,13 +134,13 @@ export default function UserAccess({ organizationName, initialUsers, initialProj
   const [saveError, setSaveError] = useState("");
 
   const selectedUser = useMemo(
-    () => users.find((user) => user.id === selectedId) ?? users[0] ?? { id: "", name: "Belum ada pengguna", email: "", roles: [], status: "Nonaktif" as const, scopes: { project: "none" as const, department: "none" as const, warehouse: "none" as const }, projectIds: [], warehouseIds: [], permissions: { "transaction.post_recognition": "unset" as const, "fund_utilization.post_recognition": "unset" as const, "payment.post": "unset" as const, "payment.allocate": "unset" as const, "ap.create_edit": "unset" as const, "ap.submit": "unset" as const } },
+    () => users.find((user) => user.id === selectedId) ?? users[0] ?? { id: "", name: "Belum ada pengguna", email: "", roles: [], status: "Nonaktif" as const, scopes: { project: "none" as const, department: "none" as const, warehouse: "none" as const },     projectIds: [], warehouseIds: [], permissions: { "transaction.post_recognition": "unset" as const, "fund_utilization.post_recognition": "unset" as const, "payment.post": "unset" as const, "payment.allocate": "unset" as const, "ap.create": "unset" as const, "ap.update": "unset" as const, "ap.view": "unset" as const, "ap.submit": "unset" as const, "supplier.view": "unset" as const, "supplier.create": "unset" as const, "supplier.update": "unset" as const, "supplier.archive": "unset" as const } },
     [users, selectedId],
   );
 
   // Permission sections are limited to the operational Roles selected for this user.
   const visiblePermissionSections = useMemo(
-    () => permissionSections.filter((section) => selectedUser.roles.includes(section.id)),
+    () => permissionSections.filter((section) => section.id === "AP" ? ["Procurement", "Cashier", "Sales", "Warehouse"].some((role) => selectedUser.roles.includes(role)) : selectedUser.roles.includes(section.id)),
     [selectedUser.roles],
   );
   const currentPermissionSection = visiblePermissionSections.some((section) => section.id === activePermissionSection)

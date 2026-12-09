@@ -1,4 +1,4 @@
-import { requireAnyRole, guardPage } from "@/lib/auth/authorization";
+﻿import { requireApPermission, guardPage } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import ApManager, { type ApDocument, type ApLine, type ApReference } from "./manager";
 import type { ApSupplierOption } from "./recipient-field";
@@ -6,8 +6,31 @@ import type { ApSupplierOption } from "./recipient-field";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+type ApPermissionRow = {
+  permission_key: string;
+  effect: string;
+};
+
+function hasApPermission(
+  rows: ApPermissionRow[],
+  permissionKey: "ap.create" | "ap.update" | "ap.submit",
+  isSuperadmin: boolean,
+) {
+  if (isSuperadmin) return true;
+
+  const exactRows = rows.filter((item) => item.permission_key === permissionKey);
+
+  if (exactRows.length) {
+    return !exactRows.some((item) => item.effect === "deny")
+      && exactRows.some((item) => item.effect === "allow");
+  }
+
+
+  return false;
+}
+
 export default async function ApPage() {
-  const actor = await guardPage(() => requireAnyRole(["Cashier"]));
+  const actor = await guardPage(() => requireApPermission("ap.view"));
   const admin = createAdminClient();
 
   // The route remains read-only/disabled until both database stages are installed.
@@ -34,7 +57,7 @@ export default async function ApPage() {
       ? Promise.resolve({ data: [], error: null })
       : admin.from("tenant_user_permission_overrides").select("permission_key,effect")
           .eq("tenant_id", actor.tenantId).eq("user_id", actor.userId)
-          .in("permission_key", ["ap.create_edit", "ap.submit"]),
+          .in("permission_key", ["ap.create", "ap.update", "ap.submit"]),
   ]);
   if (projectError || supplierError || scopeResult.error || permissionResult.error) {
     throw new Error("Data referensi AP gagal dimuat.");
@@ -48,6 +71,11 @@ export default async function ApPage() {
   const projects = actor.tenantRole === "superadmin" || scope?.scope_mode === "all"
     ? all
     : all.filter((project) => scope?.scope_mode === "selected" && scope.resource_ids?.includes(project.id));
+  const permissions = (permissionResult.data ?? []) as ApPermissionRow[];
+  const isSuperadmin = actor.tenantRole === "superadmin";
+  const canManageCategories = isSuperadmin || actor.roles.some(
+    (role) => role === "Cashier" || role === "Finance" || role === "Management",
+  );
   if (!projects.length) return <ApManager
     enabled
     documents={[]}
@@ -56,19 +84,26 @@ export default async function ApPage() {
     projects={[]}
     categories={usableCategories ?? []}
     formulaConfigReady={!categoryError}
-    isCashier={actor.roles.includes("Cashier")}
     references={[]}
-    canCreateEdit={actor.tenantRole === "superadmin" || (permissionResult.data ?? []).some((item) => item.permission_key === "ap.create_edit" && item.effect === "allow")}
-    canSubmit={actor.tenantRole === "superadmin" || (permissionResult.data ?? []).some((item) => item.permission_key === "ap.submit" && item.effect === "allow")}
+    canCreate={hasApPermission(permissions, "ap.create", isSuperadmin)}
+    canUpdate={hasApPermission(permissions, "ap.update", isSuperadmin)}
+    canSubmit={hasApPermission(permissions, "ap.submit", isSuperadmin)}
+    canManageCategories={canManageCategories}
   />;
 
   const projectIds = projects.map((project) => project.id);
+  const expenseQuery = admin.from("expenses")
+    .select("id,code,expense_date,recipient_name,recipient_supplier_id,project_id,sales_order_id,description,amount,status,created_at,created_by")
+    .eq("tenant_id", actor.tenantId).eq("ap_version", 2)
+    .in("project_id", projectIds);
+
+  const personalExpenseRoles = ["Warehouse", "Procurement", "Sales"];
+  if (actor.tenantRole !== "superadmin" && personalExpenseRoles.includes(actor.activeRole ?? "")) {
+    expenseQuery.eq("created_by", actor.userId);
+  }
+
   const [{ data: rows, error }, { data: salesOrders, error: salesError }] = await Promise.all([
-    admin.from("expenses")
-      .select("id,code,expense_date,recipient_name,recipient_supplier_id,project_id,sales_order_id,description,amount,status,created_at,created_by")
-      .eq("tenant_id", actor.tenantId).eq("ap_version", 2)
-      .in("project_id", projectIds).order("created_at", { ascending: false }).limit(300),
-    admin.from("sales_orders")
+    expenseQuery.order("created_at", { ascending: false }).limit(300),    admin.from("sales_orders")
       .select("id,code,ba_number,project_id,ba_date,final_amount,dispatched_purchase_cost,received_weight_kg,final_grade_value,customer_id")
       .eq("tenant_id", actor.tenantId).eq("status", "Selesai")
       .in("project_id", projectIds).order("ba_date", { ascending: false }).limit(300),
@@ -104,8 +139,6 @@ export default async function ApPage() {
     customer_name: customerNames.get(item.customer_id) ?? "Pelanggan",
   })) as ApReference[];
   const suppliers: ApSupplierOption[] = (supplierRows ?? []) as ApSupplierOption[];
-  const permissions = permissionResult.data ?? [];
-  const isSuperadmin = actor.tenantRole === "superadmin";
 
   return <ApManager
     enabled
@@ -115,9 +148,10 @@ export default async function ApPage() {
     projects={projects.map(({ id, name }) => ({ id, name }))}
     categories={usableCategories ?? []}
     references={references}
-    canCreateEdit={isSuperadmin || permissions.some((item) => item.permission_key === "ap.create_edit" && item.effect === "allow")}
-    canSubmit={isSuperadmin || permissions.some((item) => item.permission_key === "ap.submit" && item.effect === "allow")}
+    canCreate={hasApPermission(permissions, "ap.create", isSuperadmin)}
+    canUpdate={hasApPermission(permissions, "ap.update", isSuperadmin)}
+    canSubmit={hasApPermission(permissions, "ap.submit", isSuperadmin)}
+    canManageCategories={canManageCategories}
     formulaConfigReady={!categoryError}
-    isCashier={actor.roles.includes("Cashier")}
   />;
 }

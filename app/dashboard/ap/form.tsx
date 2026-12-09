@@ -47,7 +47,7 @@ const money = (value: number) => new Intl.NumberFormat("id-ID", {
 }).format(value);
 
 export default function ApForm({
-  suppliers, projects, categories, references, document, lines, onClose, onSaved,
+  suppliers, projects, categories, references, document, lines, onClose, onSaved, canQuickAddSupplier = false, canCreate = false, canUpdate = false, canManageCategories = false,
 }: {
   suppliers: ApSupplierOption[];
   projects: Option[];
@@ -57,6 +57,10 @@ export default function ApForm({
   lines?: ApLine[];
   onClose: () => void;
   onSaved: () => void;
+  canQuickAddSupplier?: boolean;
+  canCreate?: boolean;
+  canUpdate?: boolean;
+  canManageCategories?: boolean;
 }) {
   const [categoryOptions,setCategoryOptions]=useState(categories);
   const [categorySearch,setCategorySearch]=useState<Record<number,string>>({});
@@ -151,7 +155,7 @@ export default function ApForm({
             <label>Tanggal AP *<input type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></label>
             <SmartSelect label="Project *" value={projectId} onChange={(next) => { setProjectId(next); setSalesOrderId(""); }} placeholder="Cari project..." options={projects.map(item => ({id:item.id,label:item.name,keywords:item.code}))} />
           </div>
-          <ApRecipientField initialSuppliers={suppliers} value={supplierId} onChange={setSupplierId} />
+          <ApRecipientField initialSuppliers={suppliers} value={supplierId} onChange={setSupplierId} canQuickAddSupplier={canQuickAddSupplier} />
           <SmartSelect label="Referensi BA / Invoice (opsional)" value={salesOrderId} onChange={(nextId) => {setSalesOrderId(nextId);const nextRef=availableReferences.find(ref=>ref.id===nextId);setItems(current=>current.map(line=>{const cat=categoryOptions.find(c=>c.id===line.expense_category_id);if(!cat||!cat.calculation_method||cat.calculation_method==="manual")return line;const f=formula(cat.id,nextRef);return f&&"result" in f?{...line,amount:String(f.result)}:line;}));}} placeholder={projectId ? "Cari nomor BA / nama pembeli..." : "Pilih project terlebih dahulu"} options={[{id:"",label:"Tidak menggunakan referensi"},...availableReferences.map(item=>({id:item.id,label:(item.ba_number||item.code)+" · "+item.customer_name,keywords:item.code+" "+(item.ba_number??"")}))]} />
           {salesOrderId && (() => {
             const ref = availableReferences.find((item) => item.id === salesOrderId);
@@ -181,8 +185,8 @@ export default function ApForm({
                     const tokens=q.split(/\\s+/).filter(Boolean);
                     return tokens.every(token=>haystack.includes(token));
                   }).map(category=><button type="button" key={category.id} onClick={()=>{const f=formula(category.id);updateLine(index,{expense_category_id:category.id,...(f&&"result" in f?{amount:String(f.result)}:{})});setOpenCategoryIndex(null);setCategorySearch(current=>({...current,[index]:""}));}}>{category.name}<small>{category.calculation_method&&category.calculation_method!=="manual"?" · Formula":" · Manual"}</small></button>)}
-                  <button type="button" className={styles.addCategoryOption} onClick={()=>{setNewCategoryName(categorySearch[index]??"");setAddingCategory(true);setCategoryError("");}}>+ Tambah kategori baru</button>
-                  {addingCategory&&<div className={styles.newCategoryBox}><input autoFocus maxLength={120} value={newCategoryName} placeholder="Nama kategori baru" onChange={event=>setNewCategoryName(event.target.value)}/><button type="button" disabled={!newCategoryName.trim()} onClick={async()=>{setCategoryError("");const result=await createExpenseCategory({name:newCategoryName.trim(),description:"",costClassification:"flexible",expenseType:"company_payable",calculationMethod:"manual",calculationRate:""});if(!result.ok){setCategoryError(result.error);return;}if(!result.category){setCategoryError("Kategori tersimpan, tetapi data kategori belum dapat dimuat. Muat ulang form.");return;}setCategoryOptions(current=>[...current,result.category!]);updateLine(index,{expense_category_id:result.category.id});setOpenCategoryIndex(null);setAddingCategory(false);setNewCategoryName("");setCategorySearch(current=>({...current,[index]:""}));}}>Simpan kategori</button>{categoryError&&<small>{categoryError}</small>}</div>}
+                  {canManageCategories && <button type="button" className={styles.addCategoryOption} onClick={()=>{setNewCategoryName(categorySearch[index]??"");setAddingCategory(true);setCategoryError("");}}>+ Tambah kategori baru</button>}
+                  {addingCategory&&canManageCategories&&<div className={styles.newCategoryBox}><input autoFocus maxLength={120} value={newCategoryName} placeholder="Nama kategori baru" onChange={event=>setNewCategoryName(event.target.value)}/><button type="button" disabled={!newCategoryName.trim()} onClick={async()=>{setCategoryError("");const result=await createExpenseCategory({name:newCategoryName.trim(),description:"",costClassification:"flexible",expenseType:"company_payable",calculationMethod:"manual",calculationRate:""});if(!result.ok){setCategoryError(result.error);return;}if(!result.category){setCategoryError("Kategori tersimpan, tetapi data kategori belum dapat dimuat. Muat ulang form.");return;}setCategoryOptions(current=>[...current,result.category!]);updateLine(index,{expense_category_id:result.category.id});setOpenCategoryIndex(null);setAddingCategory(false);setNewCategoryName("");setCategorySearch(current=>({...current,[index]:""}));}}>Simpan kategori</button>{categoryError&&<small>{categoryError}</small>}</div>}
                 </div>}
               </div>
               {item.expense_category_id&&(()=>{const category=categoryOptions.find(c=>c.id===item.expense_category_id);const f=formula(item.expense_category_id);return category&&category.calculation_method&&category.calculation_method!=="manual"?<div className={styles.reference}>Formula kategori: <strong>{category.calculation_method}</strong> · Tarif {category.calculation_rate} · {f&&"result" in f?<>Dasar {money(f.base ?? 0)} · Hasil hitung <strong>{money(f.result ?? 0)}</strong>. Nominal dapat disesuaikan Finance; hasil formula dan perubahan disimpan sebagai snapshot.</>:(f&&"error" in f)?f.error:"Pilih BA untuk menghitung."}</div>:null;})()}
@@ -196,7 +200,7 @@ export default function ApForm({
           {error && <p className={styles.error} role="alert">{error}</p>}
           <footer className={styles.actions}>
             <button type="button" className={styles.cancel} disabled={saving} onClick={onClose}>Batal</button>
-            <button type="submit" className={styles.save} disabled={saving || !projects.length || !categoryOptions.length}>{saving ? "Menyimpan..." : "Simpan Draft AP"}</button>
+            <button type="submit" className={styles.save} disabled={saving || !projects.length || !categoryOptions.length || (document ? !canUpdate : !canCreate)}>{saving ? "Menyimpan..." : "Simpan Draft AP"}</button>
           </footer>
         </form>
       </section>

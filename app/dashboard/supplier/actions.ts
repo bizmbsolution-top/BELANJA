@@ -1,9 +1,7 @@
 "use server";
 
-import { requireAnyRole } from "@/lib/auth/authorization";
+import { requireSupplierPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-const SUPPLIER_ROLES = ["Procurement", "Finance", "Management"] as const;
 
 type SupplierInput = {
   name: string;
@@ -57,7 +55,7 @@ function cleanInput(input: SupplierInput): CleanSupplier | string {
 
 export async function createSupplier(input: SupplierInput): Promise<ActionResult> {
   try {
-    const actor = await requireAnyRole(SUPPLIER_ROLES);
+    const actor = await requireSupplierPermission("supplier.create");
     const values = cleanInput(input);
     if (typeof values === "string") return { ok: false, error: values };
 
@@ -95,7 +93,7 @@ export async function updateSupplier(
   input: SupplierInput,
 ): Promise<ActionResult> {
   try {
-    const actor = await requireAnyRole(SUPPLIER_ROLES);
+    const actor = await requireSupplierPermission("supplier.update");
     if (typeof supplierId !== "string" || !/^[0-9a-f-]{36}$/i.test(supplierId)) {
       return { ok: false, error: "Data supplier tidak valid." };
     }

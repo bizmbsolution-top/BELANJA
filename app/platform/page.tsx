@@ -94,6 +94,7 @@ export default async function PlatformPage({
       {params.adminCreated === "1" && <p className={styles.success}>{params.accountReused === "1" ? "Akun yang sudah terdaftar berhasil dihubungkan ke tenant ini. Password lama tetap digunakan." : "Akun Superadmin tenant berhasil dibuat dan terhubung ke perusahaan."}</p> }
       {params.auditWarning === "1" && <p className={styles.error}>Perubahan berhasil, tetapi catatan audit gagal disimpan. Mohon periksa log administrasi.</p>}
       {params.adminError === "exists" && <p className={styles.error}>Tenant ini sudah memiliki Superadmin aktif.</p>}
+      {params.adminError === "platformOwner" && <p className={styles.error}>Platform Owner harus memakai identitas terpisah dari Superadmin tenant. Gunakan email lain.</p>}
       {params.adminError === "lookup" && <p className={styles.error}>Pemeriksaan akun email gagal. Silakan coba kembali.</p>}
       {params.adminError === "password" && <p className={styles.error}>Password awal minimal 8 karakter untuk email yang belum terdaftar.</p>}
       {params.adminError === "audit" && <p className={styles.error}>Pencatatan audit gagal. Keanggotaan tenant dibatalkan.</p>}

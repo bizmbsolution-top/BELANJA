@@ -263,8 +263,14 @@ export const INDIVIDUAL_ONLY_PERMISSIONS = [
   "fund_utilization.post_recognition",
   "payment.post",
   "payment.allocate",
-  "ap.create_edit",
+  "ap.view",
+  "ap.create",
+  "ap.update",
   "ap.submit",
+  "supplier.view",
+  "supplier.create",
+  "supplier.update",
+  "supplier.archive",
 ] as const;
 
 export type IndividualOnlyPermission =
