@@ -12,38 +12,38 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const admin = createAdminClient();
 
-  // AP visibility follows the exact individual permission.
-  // Tenant Superadmin retains the existing bypass.
-  let canViewAp = context.tenantRole === "superadmin";
-
-  if (!canViewAp) {
-    const { data: apPermission, error: apPermissionError } = await admin
-      .from("tenant_user_permission_overrides")
-      .select("effect")
-      .eq("tenant_id", context.tenantId)
+  // These reads are independent after the access context is verified.
+  // Run them concurrently to avoid serial network round-trips.
+  const [companyResult, membershipsResult, apPermissionResult] = await Promise.all([
+    admin
+      .from("tenants")
+      .select("name,logo_url")
+      .eq("id", context.tenantId)
+      .maybeSingle(),
+    admin
+      .from("tenant_memberships")
+      .select("tenant_id, tenants!inner(id, name, status)")
       .eq("user_id", context.userId)
-      .eq("permission_key", "ap.view")
-      .maybeSingle();
+      .eq("is_active", true)
+      .eq("tenants.status", "active"),
+    context.tenantRole === "superadmin"
+      ? Promise.resolve({ data: { effect: "allow" }, error: null })
+      : admin
+          .from("tenant_user_permission_overrides")
+          .select("effect")
+          .eq("tenant_id", context.tenantId)
+          .eq("user_id", context.userId)
+          .eq("permission_key", "ap.view")
+          .maybeSingle(),
+  ]);
 
-    if (apPermissionError) {
-      throw new Error("Izin menu AP gagal diperiksa.");
-    }
-
-    canViewAp = apPermission?.effect === "allow";
-  }
-  const { data: company, error: companyError } = await admin
-    .from("tenants")
-    .select("name,logo_url")
-    .eq("id", context.tenantId)
-    .maybeSingle();
+  const { data: company, error: companyError } = companyResult;
   if (companyError || !company) throw new Error("Profil perusahaan aktif gagal dimuat.");
 
-  const { data: memberships } = await admin
-    .from("tenant_memberships")
-    .select("tenant_id, tenants!inner(id, name, status)")
-    .eq("user_id", context.userId)
-    .eq("is_active", true)
-    .eq("tenants.status", "active");
+  const { data: memberships } = membershipsResult;
+  const { data: apPermission, error: apPermissionError } = apPermissionResult;
+  if (apPermissionError) throw new Error("Izin menu AP gagal diperiksa.");
+  const canViewAp = apPermission?.effect === "allow";
 
   const tenantIds = (memberships ?? []).map((item) => item.tenant_id);
   const { data: activeProfiles } = tenantIds.length
