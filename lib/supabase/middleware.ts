@@ -154,20 +154,24 @@ export async function updateSession(request: NextRequest) {
       const tenantId = request.cookies.get("belanja_active_tenant")?.value;
       if (!tenantId) return redirectTo(request, "/login", "inactive");
 
-      const { data: membership, error: membershipError } = await admin
-        .from("tenant_memberships")
-        .select("tenant_role, tenants!inner(status)")
-        .eq("user_id", user.id)
-        .eq("tenant_id", tenantId)
-        .eq("is_active", true)
-        .eq("tenants.status", "active")
-        .maybeSingle();
+      // Membership and active-profile checks are independent once the
+      // authenticated user and selected tenant are known.
+      const [membershipResult, lookup] = await Promise.all([
+        admin
+          .from("tenant_memberships")
+          .select("tenant_role, tenants!inner(status)")
+          .eq("user_id", user.id)
+          .eq("tenant_id", tenantId)
+          .eq("is_active", true)
+          .eq("tenants.status", "active")
+          .maybeSingle(),
+        loadTenantProfile(user.id, tenantId),
+      ]);
+      const { data: membership, error: membershipError } = membershipResult;
 
       if (membershipError || !membership) {
         return redirectTo(request, "/login", "inactive");
       }
-
-      const lookup = await loadTenantProfile(user.id, tenantId);
       if (lookup.status !== "found" || !lookup.profile.is_active) {
         return redirectTo(request, "/akses-ditolak", "inactive");
       }
