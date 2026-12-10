@@ -1,4 +1,4 @@
-.page{display:grid;gap:22px;color:var(--text,#172033)}
+.page{display:grid;gap:22px;width:100%;max-width:1440px;margin:0 auto;padding:26px 30px 36px;box-sizing:border-box;color:var(--text,#172033)}
 .header{display:flex;justify-content:space-between;align-items:flex-start}
 .eyebrow{margin:0 0 7px;color:var(--muted,#667085);font-size:11px;font-weight:800;letter-spacing:.12em}
 .header h1{margin:0;font-size:clamp(24px,3vw,32px);letter-spacing:-.03em}
@@ -18,4 +18,5 @@
 .card p{margin:6px 0 14px;color:var(--muted,#667085);font-size:13px;line-height:1.55}
 .open{margin-top:auto;color:var(--accent,#4756c7);font-size:12px;font-weight:800}
 .foot{margin:0;color:var(--muted,#667085);font-size:12px;line-height:1.6}
-@media(max-width:650px){.cards{grid-template-columns:1fr}.card{min-height:140px}.groupHeading{align-items:flex-start}.header p{max-width:95%}}
+@media(max-width:800px){.page{padding:20px 18px 28px}}
+@media(max-width:650px){.page{padding:17px 14px 24px}.cards{grid-template-columns:1fr}.card{min-height:140px}.groupHeading{align-items:flex-start}.header p{max-width:95%}}
