@@ -1,5 +1,5 @@
 const CACHE_NAME = "belanja-pwa-shell-v1";
-const APP_SHELL = ["/offline.html", "/icon.svg", "/logo_belanja.png"];
+const APP_SHELL = ["/offline.html", "/icon", "/icon-192", "/apple-icon", "/logo_belanja.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
