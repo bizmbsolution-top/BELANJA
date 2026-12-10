@@ -10,3 +10,10 @@ dist
 supabase/.temp/
 supabase/.branches/
 *.tsbuildinfo
+
+# Android signing material and generated build outputs
+*.keystore
+*.jks
+android-twa/build/
+android-twa/.gradle/
+android-twa/local.properties
