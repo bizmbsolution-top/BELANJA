@@ -73,6 +73,7 @@ export default function SalesExpenseReport({orders,items,expenses,apDocuments,ap
   setMessage("Closing berhasil disimpan. Periode ini sekarang terkunci.");router.refresh();
  }
  return <main className={styles.page}>
+  <Link href="/dashboard/laporan" className={styles.backLink}>← Kembali ke Pusat Laporan</Link>
   <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN FINANCE · KASIR PROJECT</p><h1>Laporan Biaya Penjualan</h1><p>Rincian biaya BA lama dan AP manual, penerima pembayaran, status, serta closing bulanan per Project.</p></div></header>
   {message&&<p className={styles.success}>{message}</p>}{error&&<p className={styles.error}>{error}</p>}
   <section className={styles.filters}>
