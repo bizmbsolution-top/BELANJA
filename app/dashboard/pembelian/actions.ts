@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyTenantRoles } from "@/lib/notifications/delivery";
 
 const RECEIPT_BUCKET = "purchase-receipt-evidence";
 const PAYMENT_BUCKET = "purchase-payment-evidence";
@@ -137,6 +138,7 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
       p_supplier_credit_id: supplierCreditId || null,
     });
     if (completeError) throw new Error("Penerimaan gagal diselesaikan: " + completeError.message);
+    await notifyTenantRoles({ tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Finance", "Cashier", "Management"], eventKey: "purchase.receipt.completed", title: "Penerimaan Pembelian Selesai", body: "Penerimaan pembelian telah selesai dan siap ditindaklanjuti.", entityType: "purchase_receipt", entityId: receiptId, projectId: request.project_id, targetPath: "/dashboard/pembelian" });
     revalidatePath("/dashboard/pembelian"); return { ok: true, id: receiptId };
   } catch (error) {
     if (receiptId) {
