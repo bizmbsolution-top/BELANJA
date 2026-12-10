@@ -30,6 +30,7 @@ export default function NetworkStatus() {
     let healthTimer: ReturnType<typeof setInterval> | undefined;
     let requestTimer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
+    let connectionWasWeak = false;
 
     const showRecovery = () => {
       setNetworkState("reconnected");
@@ -45,13 +46,23 @@ export default function NetworkStatus() {
     };
 
     const handleOnline = () => {
-      if (hasWeakConnection()) setNetworkState("weak");
-      else showRecovery();
+      if (hasWeakConnection()) {
+        connectionWasWeak = true;
+        setNetworkState("weak");
+      } else {
+        connectionWasWeak = false;
+        showRecovery();
+      }
     };
 
     const handleConnectionChange = () => {
-      if (hasWeakConnection()) setNetworkState("weak");
-      else if (navigator.onLine) showRecovery();
+      if (hasWeakConnection()) {
+        connectionWasWeak = true;
+        setNetworkState("weak");
+      } else if (navigator.onLine && connectionWasWeak) {
+        connectionWasWeak = false;
+        showRecovery();
+      }
     };
 
     const checkConnection = async () => {
@@ -71,10 +82,18 @@ export default function NetworkStatus() {
         });
         if (!response.ok) throw new Error("Network check failed");
 
-        if (hasWeakConnection()) setNetworkState("weak");
-        else if (networkState === "weak" || networkState === "offline") showRecovery();
+        if (hasWeakConnection()) {
+          connectionWasWeak = true;
+          setNetworkState("weak");
+        } else if (connectionWasWeak) {
+          connectionWasWeak = false;
+          showRecovery();
+        }
       } catch {
-        if (navigator.onLine) setNetworkState("weak");
+        if (navigator.onLine) {
+          connectionWasWeak = true;
+          setNetworkState("weak");
+        }
       } finally {
         if (requestTimer) clearTimeout(requestTimer);
       }
