@@ -53,7 +53,10 @@ export default async function PengeluaranPage() {
   const canCreate = true;
   const permissionMap = new Map((overrides ?? []).map(row => [row.permission_key, row.effect]));
   const canPay = actor.tenantRole === "superadmin" || (activeRole === "Cashier" && permissionMap.get("payment.post") === "allow");
-  return <ExpenseManager categories={(categories ?? []) as ExpenseCategory[]} projects={projects}
+  return <>
+    <div style={{ padding: "22px 28px 0" }}><a href="/dashboard/laporan" style={{ display: "inline-flex", padding: "9px 13px", border: "1px solid var(--border, #d8e0ec)", borderRadius: 9, color: "var(--accent, #315fc5)", fontSize: 12, fontWeight: 750, textDecoration: "none" }}>← Kembali ke Pusat Laporan</a></div>
+    <ExpenseManager categories={(categories ?? []) as ExpenseCategory[]} projects={projects}
     initialItems={initialItems} balances={balances} canCreate={canCreate} canPay={canPay} canViewBalances={canViewBalances}
-    canCancel={actor.tenantRole === "superadmin" || ["Procurement","Sales","Cashier","Finance"].includes(activeRole ?? "")} />;
+    canCancel={actor.tenantRole === "superadmin" || ["Procurement","Sales","Cashier","Finance"].includes(activeRole ?? "")} />
+  </>;
 }
