@@ -113,6 +113,7 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
   });
   if(error){rpcConfirmedFailure=true;throw new Error(error.message);}
   if(!data)throw new Error("Respons finalisasi belum dapat dipastikan. Periksa status BA sebelum mencoba kembali.");
+  await notifyTenantRoles({tenantId:actor.tenantId,actorUserId:actor.userId,recipientRoles:["Sales","Cashier","Finance","Management"],eventKey:"sales.goods_received_at_customer",title:"Barang Diterima di Gudang Pembeli",body:"Pembeli telah menerima barang di gudang tujuan dan Berita Acara Penerimaan telah dicatat.",entityType:"sales_order",entityId:order.id,projectId:order.project_id,targetPath:"/dashboard/penjualan"});
   revalidatePath("/dashboard/penjualan");revalidatePath("/dashboard/persediaan");
   return{ok:true,id:data as string};
  }catch(error){
