@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import styles from "./report.module.css";
 
 export type SalesReportReceipt = {
@@ -51,6 +52,7 @@ export default function SalesReport({ orders, customers, projects }: { orders: S
   ];
   const title = activeWidget ? widgets.find(widget => widget.key === activeWidget)?.label ?? "Daftar Penjualan" : "";
   return <main className={styles.page}>
+    <Link href="/dashboard/laporan" className={styles.backLink}>← Kembali ke Pusat Laporan</Link>
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>LAPORAN MANAJEMEN · PENJUALAN</p><h1>Laporan Penjualan</h1>
       <p>Pilih ringkasan untuk melihat daftar BA, lalu buka card untuk rincian transaksi.</p></div>
