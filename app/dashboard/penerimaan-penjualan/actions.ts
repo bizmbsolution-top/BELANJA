@@ -2,6 +2,7 @@
 import {revalidatePath} from "next/cache";
 import {requireAnyRole} from "@/lib/auth/authorization";
 import {createAdminClient} from "@/lib/supabase/admin";
+import {notifyTenantRoles} from "@/lib/notifications/delivery";
 type Result={ok:true}|{ok:false;error:string};
 const uuid=(v:string)=>/^[0-9a-f-]{36}$/i.test(v);
 const BUCKET="sales-settlement-evidence";
@@ -62,7 +63,7 @@ export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:
    const {data:permission,error:permissionError}=await db.from("tenant_user_permission_overrides").select("effect").eq("tenant_id",actor.tenantId).eq("user_id",actor.userId).eq("permission_key","payment.post").maybeSingle();
    if(permissionError||permission?.effect!=="allow")return{ok:false,error:"Permission payment.post belum diberikan oleh Superadmin perusahaan."};
   }
-  const {data:order,error:orderError}=await db.from("sales_orders").select("id,project_id,status").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  const {data:order,error:orderError}=await db.from("sales_orders").select("id,project_id,status,initial_ar_amount,ba_number,code").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
   if(orderError||!order||order.status!=="Selesai")return{ok:false,error:"BA final tidak ditemukan."};
   if(actor.tenantRole!=="superadmin"){
    const {data:project,error:projectError}=await db.from("projects").select("id,is_active").eq("tenant_id",actor.tenantId).eq("id",order.project_id).maybeSingle();
@@ -88,6 +89,12 @@ export async function recordSalesOrderReceipt(input:{salesOrderId:string;amount:
   // Do not remove evidence if the verification query itself failed; that could
   // leave a committed receipt pointing at a deleted file.
   if(!storedReceiptError&&storedReceipt&&storedReceipt.evidence_storage_path!==path)await db.storage.from(BUCKET).remove([path]);
+  // Best-effort notification: delivery failure must never undo a committed receipt.
+  const {data:allReceipts,error:sumError}=await db.from("sales_order_receipts").select("amount").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
+  const receivedTotal=sumError?amount:(allReceipts??[]).reduce((sum,row)=>sum+Number(row.amount),0);
+  const outstanding=Math.max(0,Number(order.initial_ar_amount??0)-receivedTotal);
+  const fmt=(value:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value);
+  await notifyTenantRoles({tenantId:actor.tenantId,actorUserId:actor.userId,recipientRoles:["Sales","Cashier","Finance","Management"],eventKey:"sales.ar_receipt.recorded",title:"Pembayaran pembeli diterima",body:"BA "+(order.ba_number??order.code)+" menerima "+fmt(amount)+". Sisa piutang "+fmt(outstanding)+".",entityType:"sales_order_receipt",entityId:receiptId,projectId:order.project_id,targetPath:"/dashboard/penerimaan-penjualan"});
   revalidatePath("/dashboard/penerimaan-penjualan");revalidatePath("/dashboard/laporan-penjualan");revalidatePath("/dashboard/finance");
   return{ok:true};
  }catch(e){
