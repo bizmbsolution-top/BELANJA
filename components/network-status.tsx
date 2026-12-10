@@ -98,8 +98,10 @@ export default function NetworkStatus() {
       }
     };
 
+    const initiallyWeak = hasWeakConnection();
+    connectionWasWeak = initiallyWeak;
     setNetworkState(
-      !navigator.onLine ? "offline" : hasWeakConnection() ? "weak" : "online"
+      !navigator.onLine ? "offline" : initiallyWeak ? "weak" : "online"
     );
 
     window.addEventListener("offline", handleOffline);
