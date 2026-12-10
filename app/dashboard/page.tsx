@@ -35,7 +35,7 @@ export default async function DashboardPage({
           display: "flex",
           alignItems: "center",
           gap: "12px",
-          padding: "12px 0",
+          padding: "12px 32px",
         }}
       >
         {company.logo_url ? (
@@ -63,7 +63,7 @@ export default async function DashboardPage({
             {company.name.slice(0, 1).toUpperCase()}
           </span>
         )}
-        <strong>{company.name}</strong>
+        <strong style={{ color: "var(--tenant-header-color, #172b4d)" }}>{company.name}</strong>
       </div>
 
       <ManagementDashboardData
