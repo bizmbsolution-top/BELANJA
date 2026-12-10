@@ -10,6 +10,7 @@ import styles from "./dashboard-shell.module.css";
 type Props = {
   children: React.ReactNode;
   email: string;
+  displayName: string;
   roles: string[];
   isSuperadmin: boolean;
   activeTenantId: string;
@@ -104,19 +105,17 @@ function Brand({ companyName, companyLogoUrl }: { companyName: string; companyLo
         <strong>{companyName}</strong>
         <small>OPERATIONS</small>
       </span>
-      <span className={styles.poweredBrand}>
-        <Image src="/logo_belanja.png" alt="" width={18} height={18} />
-        <span>Powered by BELANJA</span>
-      </span>
     </div>
   );
 }
 
-export default function DashboardShell({ children, email, roles, isSuperadmin, activeTenantId, availableTenants, availableRoles, activeRole, companyName, companyLogoUrl, canViewAp }: Props) {
+export default function DashboardShell({ children, email, displayName, roles, isSuperadmin, activeTenantId, availableTenants, availableRoles, activeRole, companyName, companyLogoUrl, canViewAp }: Props) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("belanja-theme");
@@ -216,21 +215,10 @@ export default function DashboardShell({ children, email, roles, isSuperadmin, a
         ))}
       </div>
       <div className={styles.sidebarFooter}>
-        <div className={styles.userBadge}>
-          <span className={styles.userAvatar}>{isSuperadmin ? "S" : (roles[0]?.[0] ?? "U")}</span>
-          <span className={styles.userDetails}>
-            <strong>{isSuperadmin ? "Superadmin" : roles.join(" · ")}</strong>
-            <small>{email}</small>
-          </span>
-        </div>
-        <button className={styles.themeToggle} type="button" onClick={toggleTheme} aria-pressed={theme === "dark"}>
-          <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
-          {theme === "light" ? "Mode gelap" : "Mode terang"}
-        </button>
-        <form action={signOut}>
-          <button className={styles.logout} type="submit">Keluar</button>
-        </form>
-        <p>managed by Sentralogis.com</p>
+        <span className={styles.sidebarPowered}>
+          <Image src="/logo_belanja.png" alt="" width={16} height={16} />
+          Powered by belanja.sentralogis.com
+        </span>
       </div>
     </>
   );
@@ -247,11 +235,46 @@ export default function DashboardShell({ children, email, roles, isSuperadmin, a
         </div>
       )}
       <div className={styles.mainColumn}>
-        <header className={styles.mobileTopbar}>
+        <header className={styles.topbar}>
           <button type="button" className={styles.menuButton} onClick={() => setMobileOpen(true)} aria-label="Buka menu">☰</button>
-          <Brand companyName={companyName} companyLogoUrl={companyLogoUrl} />
-          <button type="button" className={styles.mobileThemeToggle} onClick={toggleTheme} aria-label={theme === "light" ? "Aktifkan mode gelap" : "Aktifkan mode terang"}>{theme === "light" ? "☾" : "☀"}</button>
-          <span className={styles.mobileRole}>{isSuperadmin ? "Superadmin" : roles.join(", ")}</span>
+          <div className={styles.topbarSpacer} />
+          <div className={styles.topbarActions}>
+            <div className={styles.notificationWrap}>
+              <button type="button" className={styles.iconButton} aria-label="Notifikasi" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((value) => !value); setProfileOpen(false); }}>
+                <span aria-hidden="true">♧</span>
+                <span className={styles.srOnly}>Notifikasi</span>
+              </button>
+              {notificationsOpen && (
+                <div className={styles.notificationPanel}>
+                  <strong>Notifikasi</strong>
+                  <p>Pusat notifikasi sedang disiapkan.</p>
+                </div>
+              )}
+            </div>
+            <div className={styles.profileWrap}>
+              <button type="button" className={styles.profileButton} aria-expanded={profileOpen} onClick={() => { setProfileOpen((value) => !value); setNotificationsOpen(false); }}>
+                <span className={styles.profileAvatar}>{(displayName.trim()[0] || "U").toUpperCase()}</span>
+                <span className={styles.profileButtonName}>{displayName}</span>
+                <span aria-hidden="true">⌄</span>
+              </button>
+              {profileOpen && (
+                <div className={styles.profileMenu}>
+                  <div className={styles.profileIdentity}>
+                    <strong>{displayName}</strong>
+                    <small>{email}</small>
+                    <small>{isSuperadmin ? "Superadmin" : roles.join(" · ")}</small>
+                  </div>
+                  <button className={styles.profileTheme} type="button" onClick={toggleTheme} aria-pressed={theme === "dark"}>
+                    <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
+                    {theme === "light" ? "Mode gelap" : "Mode terang"}
+                  </button>
+                  <form action={signOut}>
+                    <button className={styles.profileLogout} type="submit">Keluar</button>
+                  </form>
+                </div>
+              )}
+            </div>
+          </div>
         </header>
         <main className={styles.content}>{children}</main>
       </div>
