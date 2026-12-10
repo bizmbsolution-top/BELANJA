@@ -103,7 +103,6 @@ function Brand({ companyName, companyLogoUrl }: { companyName: string; companyLo
       </span>
       <span className={styles.companyIdentity}>
         <strong>{companyName}</strong>
-        <small>OPERATIONS</small>
       </span>
     </div>
   );
@@ -241,7 +240,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
           <div className={styles.topbarActions}>
             <div className={styles.notificationWrap}>
               <button type="button" className={styles.iconButton} aria-label="Notifikasi" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((value) => !value); setProfileOpen(false); }}>
-                <span aria-hidden="true">♧</span>
+                <span aria-hidden="true">🔔</span>
                 <span className={styles.srOnly}>Notifikasi</span>
               </button>
               {notificationsOpen && (
