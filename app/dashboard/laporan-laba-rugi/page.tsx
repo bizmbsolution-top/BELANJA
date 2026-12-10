@@ -1,4 +1,5 @@
 import { requireAnyRole } from "@/lib/auth/authorization";
+import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import styles from "./report.module.css";
 
@@ -91,6 +92,7 @@ export default async function ProfitLossPage() {
   const operatingProfit = grossProfit - totals.direct - totals.operating;
 
   return <main className={styles.page}>
+    <Link href="/dashboard/laporan" className={styles.backLink}>← Kembali ke Pusat Laporan</Link>
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>LAPORAN MANAJEMEN</p><h1>Laba Rugi</h1>
       <p>Ringkasan profitabilitas berdasarkan BA final, HPP lot terjual, dan biaya perusahaan.</p></div>
