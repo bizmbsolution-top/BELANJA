@@ -9,7 +9,9 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [{ url: "/icon", sizes: "512x512", type: "image/png" }],
-    apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
+    // Use the original static PNG directly for iOS Add to Home Screen.
+    // This avoids iOS falling back to the generic Next.js letter icon.
+    apple: [{ url: "/logo_belanja.png", type: "image/png" }],
   },
   appleWebApp: {
     capable: true,
