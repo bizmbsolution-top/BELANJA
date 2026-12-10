@@ -137,6 +137,15 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const financeTotal=financeBalance===null?null:financeBalance+projectCash;
 
   const orderIds=new Set((orders??[]).map(o=>o.id));
+  const selectedOrderIds=[...(orderIds)];
+  const {data:lotAllocations,error:lotAllocationError}=selectedOrderIds.length
+    ? await admin.from("sales_order_lot_allocations").select("sales_order_id,allocated_purchase_cost").eq("tenant_id",access.tenantId).in("sales_order_id",selectedOrderIds).limit(10000)
+    : {data:[],error:null};
+  if(lotAllocationError) throw new Error("HPP lot terjual gagal dimuat untuk perhitungan margin.");
+  const cogsByOrder=new Map<string,number>();
+  for(const allocation of lotAllocations??[]){
+    cogsByOrder.set(allocation.sales_order_id,(cogsByOrder.get(allocation.sales_order_id)??0)+n(allocation.allocated_purchase_cost));
+  }
   // Fetch BA-selected Expenses by the selected BA IDs, not by expense date:
   // the dashboard period is based on BA date, so a linked expense must remain
   // attached to that BA even if its expense date falls outside the period.
@@ -153,10 +162,14 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const linkedApById=new Map([...linkedAp,...linkedApForSelectedBas].map(doc=>[doc.id,doc]));
   const allLinkedApForMargin=[...linkedApById.values()];
   const gradeMap=new Map<string,{grade:number;unit:string;revenue:number;cost:number;count:number}>();
-  let revenue=0,baCost=0;
+  let revenue=0,baCost=0,cogsTotal=0,pphTotal=0;
   for(const order of orders??[]){
     const sale=n(order.final_amount);revenue+=sale;
-    let orderCost=0;
+    const orderCogs=cogsByOrder.get(order.id)??0;
+    const orderPph=n((order as typeof order & {pph_amount?:number}).pph_amount);
+    cogsTotal+=orderCogs;
+    pphTotal+=orderPph;
+    let orderCost=orderCogs+orderPph;
     for(const item of expenseItems??[]){
       if(item.sales_order_id!==order.id||item.expense_type!=="company_payable"||item.status==="Dibatalkan")continue;
       const voucher=voucherByItem.get(item.id);if(voucher?.status==="Dibatalkan")continue;
@@ -216,7 +229,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const metrics:ManagementMetric[]=[
     {title:"Finance",value:financeTotal===null?"Saldo awal belum ditetapkan":money(financeTotal),subtitle:"Finance + Kas Project terpilih",detail:"Posisi saldo berdasarkan ledger Finance dan Kas Project. Saldo awal Finance wajib ditetapkan sebelum total konsolidasi dinyatakan final.",href:"/dashboard/laporan-keuangan",tone:"blue",secondary:`Saldo Kas Project: ${money(projectCash)}${financeBalance===null?" · Saldo awal Finance belum ditetapkan atau dibatasi Scope":""}`},
     {title:"Stok",value:`${kg(stockKg)}`,subtitle:`Nilai persediaan ${money(stockValue)}`,detail:"Stok tersedia dihitung dari saldo pergerakan lot yang masih aktif dan berada dalam Scope Project/Warehouse.",href:"/dashboard/persediaan",tone:"green",secondary:`${visibleLots.length} lot terbaca`},
-    {title:"Margin",value:money(margin),subtitle:`${marginPct.toFixed(2)}% · tertimbang`,detail:"Margin bersih BA = penjualan dikurangi komponen biaya BA (termasuk PPh, SCF, AP-Fee, royalti, keamanan), AP tertaut, dan Expenses yang secara eksplisit memilih BA. Expenses umum tanpa BA tidak mengurangi margin. Setiap biaya dihitung satu kali.",href:"/dashboard/laporan-biaya-penjualan",tone:"purple",secondary:`${money(revenue)} penjualan · ${money(baCost)} biaya BA`},
+    {title:"Margin",value:money(margin),subtitle:`${marginPct.toFixed(2)}% · tertimbang`,detail:"Margin setelah HPP dan seluruh pengurang langsung BA = pendapatan BA final dikurangi HPP lot yang benar-benar terjual, biaya langsung BA (SCF, AP-Fee, royalti, keamanan, dan biaya BA lain), PPh pembeli, serta AP/Expenses yang tertaut langsung ke BA. Pengeluaran umum tanpa BA tidak mengurangi margin. Setiap biaya dihitung satu kali.",href:"/dashboard/laporan-biaya-penjualan",tone:"purple",secondary:`${money(revenue)} penjualan · HPP ${money(cogsTotal)} · biaya BA ${money(baCost-cogsTotal-pphTotal)} · PPh ${money(pphTotal)}`},
     {title:"Penjualan",value:money(salesOutstanding),subtitle:"Outstanding piutang penjualan",detail:"Sisa piutang BA selesai berdasarkan snapshot initial_ar_amount dikurangi penerimaan yang tercatat pada sales_order_receipts.",href:"/dashboard/laporan-penjualan",tone:"cyan",secondary:"Termasuk di widget Piutang; jangan dijumlahkan dua kali."},
     {title:"Pengeluaran",value:money(expenseTotal),subtitle:["Procurement", "Sales", "Warehouse"].includes(role)?"Pengeluaran yang dibuat oleh Anda":"Biaya BA + pengeluaran umum",detail:["Procurement", "Sales", "Warehouse"].includes(role)?"Hanya dokumen pengeluaran yang Anda buat, termasuk yang tertaut ke BA.":"Biaya BA ditambah AP manual umum dan pengeluaran langsung non-BA. Biaya BA dan AP tertaut tidak dijumlahkan ulang.",href:["Procurement", "Sales", "Warehouse"].includes(role)?"/dashboard/pengeluaran":"/dashboard/laporan-biaya-penjualan",tone:"orange",secondary:`BA: ${money(expenseBaDisplay)} · Umum: ${money(expenseGeneralDisplay)}`},
     {title:"Hutang Piutang",value:`Hutang ${money(supplierDebt)}`,subtitle:`Piutang ${money(totalReceivable)}`,detail:"Hutang dihitung dari sisa purchase payment request supplier. Piutang dihitung dari BA yang memiliki snapshot AR. Penjualan Outstanding merupakan bagian dari Piutang.",href:"/dashboard/pembelian",tone:"rose",secondary:"Hutang supplier dan piutang pelanggan dihitung terpisah; Penjualan Outstanding merupakan bagian dari Piutang.",secondaryHref:"/dashboard/laporan-penjualan",secondaryLinkLabel:"Buka laporan piutang"},
