@@ -68,7 +68,7 @@ const groups: MenuGroup[] = [
       { label: "Dana Kasir", href: "/dashboard/permintaan-penggunaan-dana", roles: ["Cashier", "Finance", "Management"] },
       { label: "Penerimaan Piutang", href: "/dashboard/penerimaan-penjualan", roles: ["Finance"] },
 
-      { label: "Expenses", href: "/dashboard/ap", requiresApView: true },
+      { label: "Pengeluaran / Expenses", href: "/dashboard/pengeluaran", roles: ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"] },
     ],
   },
   {
