@@ -233,3 +233,28 @@
 .app[data-sidebar-collapsed="true"] .sidebar{display:none!important}
 .app[data-sidebar-collapsed="true"] .mainColumn{grid-column:2;min-width:0}
 @media(max-width:800px){.app[data-sidebar-collapsed="true"]{display:block!important}.app[data-sidebar-collapsed="true"] .mainColumn{grid-column:auto}}
+
+
+/* Notification Center */
+.notificationPanel{width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.notificationHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:9px;border-bottom:1px solid #edf0f5}
+.notificationHeader button{border:0;background:transparent;color:#155eef;font-size:11px;font-weight:700;cursor:pointer}
+.notificationList{display:grid;gap:2px;overflow-y:auto}
+.notificationItem{display:flex;width:100%;align-items:flex-start;gap:10px;padding:11px 8px;border:0;border-radius:9px;background:transparent;color:inherit;text-align:left;text-decoration:none;cursor:pointer}
+.notificationItem:hover{background:#f4f7fb}
+.notificationItem[data-unread="true"]{background:#f0f5ff}
+.notificationDot{flex:0 0 8px;width:8px;height:8px;margin-top:5px;border-radius:50%;background:transparent}
+.notificationDot[data-unread="true"]{background:#2563eb}
+.notificationText{display:grid;min-width:0;gap:4px}
+.notificationText strong{font-size:12px;line-height:1.4}
+.notificationText span{color:#64748b;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.notificationText small{color:#8793a5;font-size:10px}
+.notificationBadge{position:absolute;top:-5px;right:-6px;min-width:17px;height:17px;padding:0 4px;border:2px solid #fff;border-radius:999px;background:#dc2626;color:#fff;font-size:9px;font-weight:800;line-height:13px;text-align:center}
+.app[data-theme="dark"] .notificationHeader{border-color:#43536c}
+.app[data-theme="dark"] .notificationHeader button{color:#9fc2ff}
+.app[data-theme="dark"] .notificationItem:hover{background:#243650}
+.app[data-theme="dark"] .notificationItem[data-unread="true"]{background:#263d5c}
+.app[data-theme="dark"] .notificationText span{color:#b7c4d7}
+.app[data-theme="dark"] .notificationText small{color:#91a2ba}
+.app[data-theme="dark"] .notificationBadge{border-color:#1c2b42}
+@media(max-width:800px){.notificationPanel{right:-48px;width:min(360px,calc(100vw - 20px))}}
