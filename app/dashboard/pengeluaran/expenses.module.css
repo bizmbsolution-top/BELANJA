@@ -29,3 +29,316 @@
 .statusGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 20px}.statusWidget,.statusWidgetActive{display:grid;gap:7px;text-align:left;min-height:112px;padding:16px;border:1px solid var(--line,#e5eaf2);border-radius:13px;background:var(--surface,#fff);color:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}.statusWidget:hover,.statusWidgetActive{border-color:#155eef;box-shadow:0 0 0 2px #155eef18}.statusWidget strong,.statusWidgetActive strong{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}.statusWidget span,.statusWidgetActive span{font-size:13px;font-weight:800}.statusWidget small,.statusWidgetActive small{font-size:11px;color:var(--muted,#62718a)}.filters button{min-height:40px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:transparent;color:inherit;font-weight:700;cursor:pointer}:global([data-theme="dark"]) .statusWidget,:global([data-theme="dark"]) .statusWidgetActive{background:#142238;border-color:#293b56;color:#e5edf8}:global([data-theme="dark"]) .statusWidgetActive{border-color:#6f9cff}@media(max-width:760px){.statusGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.statusWidget,.statusWidgetActive{min-height:100px;padding:12px}.statusWidget strong,.statusWidgetActive strong{font-size:22px}.filters button{width:100%}}
 
 .detailBody{display:grid;gap:12px;margin-top:12px;padding-top:14px;border-top:1px solid var(--line,#e5eaf2)}.detailToolbar{display:flex;align-items:center;justify-content:space-between;gap:10px}.detailToolbar strong{font-size:14px}.detailToolbar button{min-height:34px;padding:7px 11px;border:1px solid #cbd5e1;border-radius:8px;background:transparent;color:inherit;font-size:11px;font-weight:800;cursor:pointer}.statusWidgetActive{border-color:#155eef!important;box-shadow:0 0 0 2px #155eef18}@media(max-width:700px){.detailToolbar{align-items:stretch;flex-direction:column}.detailToolbar button{width:100%;min-height:40px}}
+
+/* Kartu voucher responsif */
+.cardOpen {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cardOpen:focus-visible {
+  outline: 2px solid #155eef;
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+.item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.itemTop {
+  flex-wrap: wrap;
+}
+.itemTop > div {
+  flex-wrap: wrap;
+}
+.itemMain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.itemMain > div {
+  min-width: 0;
+}
+.itemMain h3 {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.amount {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.backButton {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+:global([data-theme="dark"]) .backButton {
+  border-color: #43536c;
+}
+@media (max-width: 700px) {
+  .item {
+    padding: 12px;
+  }
+  .itemTop {
+    align-items: flex-start;
+  }
+  .itemMain {
+    gap: 9px;
+  }
+  .amount {
+    font-size: 17px;
+  }
+  .backButton {
+    width: 100%;
+    min-height: 42px;
+  }
+}
+/* FINAL MOBILE LAYOUT - EXPENSES LIST */
+@media (max-width: 700px) {
+  .page,
+  .page * {
+    box-sizing: border-box;
+  }
+
+  .page {
+    width: 100%;
+    min-width: 0;
+    padding: 18px 12px 36px;
+  }
+
+  .header {
+    min-width: 0;
+    gap: 12px;
+  }
+
+  .header > div {
+    min-width: 0;
+  }
+
+  .header p:last-child {
+    line-height: 1.6;
+  }
+
+  .statusGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .statusWidget,
+  .statusWidgetActive {
+    min-width: 0;
+    min-height: 94px;
+    padding: 11px;
+  }
+
+  .statusWidget span,
+  .statusWidgetActive span {
+    overflow-wrap: anywhere;
+  }
+
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .summary > div {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .summary strong {
+    font-size: 18px;
+    overflow-wrap: anywhere;
+  }
+
+  .panel,
+  .balances {
+    min-width: 0;
+    padding: 13px;
+  }
+
+  .listHead,
+  .filters {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .filters input,
+  .filters select,
+  .filters button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .list,
+  .item,
+  .detailBody,
+  .settlementPanel,
+  .executeForm {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .item {
+    padding: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .itemTop {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .itemTop > div {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .itemMain {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .itemMain > div {
+    min-width: 0;
+  }
+
+  .itemMain h3,
+  .itemMain p {
+    overflow-wrap: anywhere;
+    word-break: normal;
+    line-height: 1.5;
+  }
+
+  .amount {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 17px;
+  }
+
+  .itemActions {
+    flex-wrap: wrap;
+    justify-content: stretch;
+  }
+
+  .itemActions > button {
+    flex: 1 1 100%;
+    min-height: 40px;
+  }
+
+  .doc {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .fileName {
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+
+  .doc button {
+    min-height: 36px;
+  }
+
+  .docsHead,
+  .docsHead form {
+    width: 100%;
+    min-width: 0;
+    align-items: stretch;
+  }
+
+  .docsHead form > * {
+    max-width: 100%;
+  }
+
+  .fileButton {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .cancelForm {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cancelForm > * {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .detailToolbar {
+    min-width: 0;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .detailToolbar button,
+  .backButton {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .executeForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .executeForm > p,
+  .executeForm > .docs,
+  .executeForm > .primary {
+    grid-column: 1;
+    min-width: 0;
+  }
+
+  .executeForm > label {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .executeForm > label select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .page {
+    padding-right: 9px;
+    padding-left: 9px;
+  }
+
+  .panel,
+  .balances {
+    padding: 10px;
+  }
+
+  .statusWidget,
+  .statusWidgetActive {
+    padding: 9px;
+  }
+
+  .statusWidget strong,
+  .statusWidgetActive strong {
+    font-size: 20px;
+  }
+
+  .item {
+    padding: 9px;
+  }
+}
