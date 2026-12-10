@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyTenantRoles } from "@/lib/notifications/delivery";
 
 const BUCKET = "cashier-fund-evidence";
 const MAX_FILE = 10 * 1024 * 1024;
@@ -36,6 +37,7 @@ export async function createFundRequest(input: { projectId: string; amount: stri
       p_actor_user_id: actor.userId, p_project_id: projectId, p_request_amount: amount, p_purpose: purpose,
     });
     if (error || !data) return { ok: false, error: "Permintaan dana gagal disimpan. Periksa Project dan nominal." };
+    await notifyTenantRoles({ tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Finance", "Management"], eventKey: "fund_request.created", title: "Pengajuan Dana Kasir", body: "Pengajuan dana baru menunggu tindak lanjut.", entityType: "fund_request", entityId: data as string, projectId, targetPath: "/dashboard/permintaan-penggunaan-dana" });
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
     return { ok: true, id: data as string };
   } catch (error) {
