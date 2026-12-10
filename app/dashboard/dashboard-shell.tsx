@@ -111,6 +111,7 @@ function Brand({ companyName, companyLogoUrl }: { companyName: string; companyLo
 export default function DashboardShell({ children, email, displayName, roles, isSuperadmin, activeTenantId, availableTenants, availableRoles, activeRole, companyName, companyLogoUrl, canViewAp }: Props) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -224,7 +225,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
   );
 
   return (
-    <div className={styles.app} data-theme={theme}>
+    <div className={styles.app} data-theme={theme} data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}>
       <aside className={styles.sidebar}>{nav}</aside>
       {mobileOpen && (
         <div className={styles.mobileOverlay} onClick={() => setMobileOpen(false)}>
@@ -236,7 +237,20 @@ export default function DashboardShell({ children, email, displayName, roles, is
       )}
       <div className={styles.mainColumn}>
         <header className={styles.topbar}>
-          <button type="button" className={styles.menuButton} onClick={() => setMobileOpen(true)} aria-label="Buka menu">☰</button>
+          <button
+            type="button"
+            className={styles.menuButton}
+            onClick={() => {
+              if (window.matchMedia("(max-width: 800px)").matches) {
+                setMobileOpen(true);
+              } else {
+                setSidebarCollapsed((current) => !current);
+              }
+            }}
+            aria-label={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+            aria-expanded={!sidebarCollapsed}
+            title={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+          >☰</button>
           <div className={styles.topbarSpacer} />
           <div className={styles.topbarActions}>
             <div className={styles.notificationWrap}>
