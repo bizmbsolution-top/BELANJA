@@ -1,6 +1,6 @@
 import { guardPage, requirePlatformOwner } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createTenant, createTenantSuperadmin, updateTenantSuperadminEmail, setTenantSuperadminActive, resetTenantSuperadminPassword } from "./actions";
+import { createTenant, createTenantSuperadmin, updateTenantSuperadminEmail, setTenantSuperadminActive, resetTenantSuperadminPassword, changeOwnerPassword } from "./actions";
 import { signOut } from "@/app/login/actions";
 import styles from "./platform.module.css";
 
@@ -17,7 +17,7 @@ export const revalidate = 0;
 export default async function PlatformPage({
   searchParams,
 }: {
-  searchParams: Promise<{ created?: string; error?: string; adminCreated?: string; adminError?: string; auditWarning?: string; accountReused?: string; adminUpdated?: string; adminStatusUpdated?: string; passwordReset?: string }>;
+  searchParams: Promise<{ created?: string; error?: string; adminCreated?: string; adminError?: string; auditWarning?: string; accountReused?: string; adminUpdated?: string; adminStatusUpdated?: string; passwordReset?: string; ownerPasswordChanged?: string; ownerPasswordError?: string }>;
 }) {
   const owner = await guardPage(requirePlatformOwner);
   const params = await searchParams;
@@ -85,6 +85,26 @@ export default async function PlatformPage({
         <article><span>Tenant Aktif</span><strong>{activeCount}</strong></article>
         <article><span>Tenant Nonaktif</span><strong>{tenantList.length - activeCount}</strong></article>
         <article><span>Pengguna Tenant</span><strong>{totalUsers}</strong></article>
+      </section>
+
+      {params.ownerPasswordChanged === "1" && <p className={styles.success}>Password Platform Owner berhasil diubah.</p>}
+      {params.ownerPasswordError === "invalid" && <p className={styles.error}>Password baru wajib 10–128 karakter dan password saat ini harus diisi.</p>}
+      {params.ownerPasswordError === "mismatch" && <p className={styles.error}>Konfirmasi password baru tidak sama.</p>}
+      {params.ownerPasswordError === "same" && <p className={styles.error}>Password baru harus berbeda dari password saat ini.</p>}
+      {params.ownerPasswordError === "current" && <p className={styles.error}>Password saat ini tidak sesuai. Password belum diubah.</p>}
+      {params.ownerPasswordError === "session" && <p className={styles.error}>Sesi Owner tidak valid. Silakan keluar lalu login kembali.</p>}
+      {params.ownerPasswordError === "update" && <p className={styles.error}>Password gagal diperbarui. Silakan coba kembali.</p>}
+
+      <section className={styles.panel}>
+        <div className={styles.panelHeading}>
+          <div><h2>Keamanan Akun Owner</h2><p>Ubah password akun Platform Owner yang sedang digunakan. Password saat ini akan diverifikasi sebelum perubahan disimpan.</p></div>
+        </div>
+        <form action={changeOwnerPassword} className={styles.form}>
+          <label>Password saat ini<input name="currentPassword" type="password" autoComplete="current-password" required /></label>
+          <label>Password baru<input name="newPassword" type="password" autoComplete="new-password" minLength={10} maxLength={128} placeholder="Minimal 10 karakter" required /></label>
+          <label>Konfirmasi password baru<input name="confirmPassword" type="password" autoComplete="new-password" minLength={10} maxLength={128} placeholder="Ulangi password baru" required /></label>
+          <button type="submit">Ganti Password</button>
+        </form>
       </section>
 
       {params.created === "1" && <p className={styles.success}>Tenant berhasil didaftarkan.</p>}
