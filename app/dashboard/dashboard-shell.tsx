@@ -22,6 +22,15 @@ type Props = {
   canViewAp: boolean;
 };
 
+type NotificationItem = {
+  id: string;
+  title: string;
+  body: string;
+  target_path: string | null;
+  created_at: string;
+  read_at: string | null;
+};
+
 type MenuItem = {
   label: string;
   href?: string;
@@ -116,11 +125,69 @@ export default function DashboardShell({ children, email, displayName, roles, is
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState("");
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("belanja-theme");
     if (savedTheme === "dark" || savedTheme === "light") setTheme(savedTheme);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setNotificationsLoading(true);
+    fetch("/api/notifications?limit=30", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Notifikasi gagal dimuat.");
+        return response.json();
+      })
+      .then((data: { notifications?: NotificationItem[]; unreadCount?: number }) => {
+        if (!active) return;
+        setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+        setUnreadCount(Number.isFinite(data.unreadCount) ? Math.max(0, Number(data.unreadCount)) : 0);
+        setNotificationsError("");
+      })
+      .catch(() => {
+        if (active) setNotificationsError("Notifikasi belum dapat dimuat.");
+      })
+      .finally(() => {
+        if (active) setNotificationsLoading(false);
+      });
+    return () => { active = false; };
+  }, [notificationsOpen]);
+
+  async function markOneRead(id: string) {
+    const response = await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "read", notificationId: id }),
+    });
+    if (!response.ok) throw new Error("Status notifikasi gagal diperbarui.");
+    setNotifications((current) => current.map((item) =>
+      item.id === id && !item.read_at ? { ...item, read_at: new Date().toISOString() } : item
+    ));
+    setUnreadCount((current) => Math.max(0, current - 1));
+  }
+
+  async function markAllRead() {
+    const response = await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "read_all" }),
+    });
+    if (!response.ok) throw new Error("Notifikasi gagal ditandai sudah dibaca.");
+    setNotifications((current) => current.map((item) => ({ ...item, read_at: item.read_at ?? new Date().toISOString() })));
+    setUnreadCount(0);
+  }
+
+  function notificationDate(value: string) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("id-ID", {
+      day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+    }).format(date);
+  }
 
   function toggleTheme() {
     const nextTheme = theme === "light" ? "dark" : "light";
@@ -254,14 +321,48 @@ export default function DashboardShell({ children, email, displayName, roles, is
           <div className={styles.topbarSpacer} />
           <div className={styles.topbarActions}>
             <div className={styles.notificationWrap}>
-              <button type="button" className={styles.iconButton} aria-label="Notifikasi" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((value) => !value); setProfileOpen(false); }}>
+              <button type="button" className={styles.iconButton} aria-label={unreadCount ? `Notifikasi, ${unreadCount} belum dibaca` : "Notifikasi"} aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((value) => !value); setProfileOpen(false); }}>
                 <span aria-hidden="true">🔔</span>
+                {unreadCount > 0 && <span className={styles.notificationBadge}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
                 <span className={styles.srOnly}>Notifikasi</span>
               </button>
               {notificationsOpen && (
                 <div className={styles.notificationPanel}>
-                  <strong>Notifikasi</strong>
-                  <p>Pusat notifikasi sedang disiapkan.</p>
+                  <div className={styles.notificationHeader}>
+                    <strong>Notifikasi</strong>
+                    {unreadCount > 0 && <button type="button" onClick={() => void markAllRead().catch(() => setNotificationsError("Notifikasi gagal diperbarui."))}>Tandai semua dibaca</button>}
+                  </div>
+                  {notificationsLoading ? (
+                    <p>Memuat notifikasi...</p>
+                  ) : notificationsError ? (
+                    <p role="alert">{notificationsError}</p>
+                  ) : notifications.length === 0 ? (
+                    <p>Belum ada notifikasi.</p>
+                  ) : (
+                    <div className={styles.notificationList}>
+                      {notifications.map((item) => {
+                        const content = (
+                          <>
+                            <span className={styles.notificationDot} data-unread={!item.read_at ? "true" : "false"} />
+                            <span className={styles.notificationText}>
+                              <strong>{item.title}</strong>
+                              {item.body && <span>{item.body}</span>}
+                              <small>{notificationDate(item.created_at)}</small>
+                            </span>
+                          </>
+                        );
+                        return item.target_path ? (
+                          <Link key={item.id} href={item.target_path} className={styles.notificationItem} data-unread={!item.read_at ? "true" : "false"} onClick={() => { if (!item.read_at) void markOneRead(item.id).catch(() => undefined); setNotificationsOpen(false); }}>
+                            {content}
+                          </Link>
+                        ) : (
+                          <button key={item.id} type="button" className={styles.notificationItem} data-unread={!item.read_at ? "true" : "false"} onClick={() => { if (!item.read_at) void markOneRead(item.id).catch(() => setNotificationsError("Status notifikasi gagal diperbarui.")); }}>
+                            {content}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
