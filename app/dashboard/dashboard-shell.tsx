@@ -125,6 +125,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
     const nextTheme = theme === "light" ? "dark" : "light";
     setTheme(nextTheme);
     window.localStorage.setItem("belanja-theme", nextTheme);
+    setProfileOpen(false);
   }
 
   const visibleGroups = groups
