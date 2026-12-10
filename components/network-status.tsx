@@ -27,7 +27,6 @@ export default function NetworkStatus() {
 
   useEffect(() => {
     let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
-    let healthTimer: ReturnType<typeof setInterval> | undefined;
     let requestTimer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
     let connectionWasWeak = false;
@@ -111,7 +110,7 @@ export default function NetworkStatus() {
     connection?.addEventListener("change", handleConnectionChange);
 
     void checkConnection();
-    healthTimer = setInterval(() => void checkConnection(), 45000);
+    const healthTimer = setInterval(() => void checkConnection(), 45000);
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {
