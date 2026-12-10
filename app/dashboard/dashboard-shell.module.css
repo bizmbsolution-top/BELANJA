@@ -162,3 +162,45 @@
  .sidebar{display:none}
  .mainColumn{display:block;width:100%;min-width:0;margin:0}
 }
+
+
+/* Global page header: notification and account controls live outside the sidebar. */
+.topbar{position:sticky;top:0;z-index:24;display:flex;min-height:68px;align-items:center;justify-content:flex-end;gap:16px;padding:10px 28px;border-bottom:1px solid #e5eaf2;background:rgba(255,255,255,.96);backdrop-filter:blur(12px)}
+.topbarSpacer{flex:1}
+.topbarActions{display:flex;align-items:center;gap:12px}
+.notificationWrap,.profileWrap{position:relative}
+.iconButton{display:grid;width:40px;height:40px;place-items:center;border:1px solid #e1e7f0;border-radius:11px;background:#fff;color:#344563;font-size:19px;cursor:pointer}
+.iconButton:hover,.profileButton:hover{background:#f4f7fb}
+.profileButton{display:flex;min-height:42px;align-items:center;gap:9px;padding:4px 10px 4px 5px;border:1px solid #e1e7f0;border-radius:11px;background:#fff;color:#263b5c;font-size:12px;font-weight:700;cursor:pointer}
+.profileAvatar{display:grid;width:31px;height:31px;place-items:center;border-radius:9px;background:#eaf1ff;color:#155eef;font-size:13px;font-weight:800}
+.profileButtonName{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profileMenu,.notificationPanel{position:absolute;top:calc(100% + 10px);right:0;z-index:60;width:270px;padding:13px;border:1px solid #e1e7f0;border-radius:13px;background:#fff;box-shadow:0 16px 42px rgba(16,29,51,.16);color:#263b5c}
+.profileIdentity{display:grid;gap:5px;padding:4px 4px 12px;border-bottom:1px solid #edf0f5}
+.profileIdentity strong,.notificationPanel strong{font-size:13px}
+.profileIdentity small{overflow:hidden;color:#78869b;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.profileTheme{display:flex;width:100%;align-items:center;gap:9px;margin-top:10px;padding:10px;border:1px solid #e1e7f0;border-radius:9px;background:#f7f9fc;color:#344563;text-align:left;font-size:12px;font-weight:700;cursor:pointer}
+.profileLogout{width:100%;margin-top:8px;padding:10px;border:1px solid #f0d3d3;border-radius:9px;background:#fff7f7;color:#b42318;font-size:12px;font-weight:800;cursor:pointer}
+.notificationPanel p{margin:10px 0 2px;color:#78869b;font-size:12px;line-height:1.5}
+.sidebarPowered{display:flex;align-items:center;justify-content:center;gap:6px;color:#8591a5;font-size:9px;font-weight:700;white-space:nowrap}
+.sidebarPowered img{width:15px;height:15px;object-fit:contain;opacity:.8}
+.sidebarFooter{padding:12px 8px;border-top:1px solid #e5eaf2}
+.srOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.app[data-theme="dark"] .topbar{border-color:#29374d;background:rgba(17,28,46,.96)}
+.app[data-theme="dark"] .iconButton,.app[data-theme="dark"] .profileButton,.app[data-theme="dark"] .profileMenu,.app[data-theme="dark"] .notificationPanel{border-color:#43536c;background:#1c2b42;color:#f4f7fb}
+.app[data-theme="dark"] .profileAvatar{background:#29466f;color:#c7dcff}
+.app[data-theme="dark"] .profileIdentity{border-color:#43536c}
+.app[data-theme="dark"] .profileIdentity small,.app[data-theme="dark"] .notificationPanel p{color:#aab8cc}
+.app[data-theme="dark"] .profileTheme{border-color:#43536c;background:#243650;color:#f4f7fb}
+.app[data-theme="dark"] .profileLogout{border-color:#70404a;background:#3a2029;color:#ffc6cc}
+.app[data-theme="dark"] .sidebarFooter{border-color:#29374d}
+.app[data-theme="dark"] .sidebarPowered{color:#8798b1}
+@media(max-width:800px){
+ .topbar{min-height:60px;gap:8px;padding:8px 12px}
+ .topbarActions{gap:7px}
+ .iconButton{width:36px;height:36px}
+ .profileButton{min-height:36px;padding-right:7px}
+ .profileButtonName{display:none}
+ .profileAvatar{width:27px;height:27px}
+ .menuButton{display:grid;place-items:center;flex:0 0 34px}
+ .profileMenu,.notificationPanel{position:fixed;top:58px;right:10px;width:min(270px,calc(100vw - 20px))}
+}
