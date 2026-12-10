@@ -1,9 +1,28 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import NetworkStatus from "@/components/network-status";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Belanja | Sentralogis",
-  description: "Aplikasi operasional Belanja Sentralogis.",
+  title: "BELANJA",
+  applicationName: "BELANJA",
+  description: "Aplikasi operasional BELANJA.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "BELANJA",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#000000",
 };
 
 export default function RootLayout({
@@ -13,7 +32,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body>{children}</body>
+      <body>
+        <NetworkStatus />
+        {children}
+      </body>
     </html>
   );
 }
