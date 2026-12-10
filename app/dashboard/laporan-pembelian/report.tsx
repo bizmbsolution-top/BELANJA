@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import styles from "./report.module.css";
 
 export type PurchaseReportPayment = {
@@ -66,6 +67,7 @@ export default function PurchaseReport({ requests, suppliers, projects, warehous
   const title = activeWidget ? widgets.find(widget => widget.key === activeWidget)?.label ?? "Daftar Pembelian" : "";
   const selected = filtered.find(request => request.id === selectedId) ?? null;
   return <main className={styles.page}>
+    <Link href="/dashboard/laporan" className={styles.backLink}>← Kembali ke Pusat Laporan</Link>
     <header className={styles.header}><div><p className={styles.eyebrow}>LAPORAN FINANCE · PEMBELIAN</p><h1>Laporan Pembelian</h1>
       <p>Pilih ringkasan untuk melihat daftar permintaan, penerimaan, pembayaran, dan rincian transaksi.</p></div><span className={styles.period}>{requests.length} permintaan tersedia</span></header>
     {!activeWidget ? <>
