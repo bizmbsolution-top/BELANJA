@@ -224,3 +224,12 @@
  .app[data-sidebar-collapsed="true"]{display:block}
  .app[data-sidebar-collapsed="true"] .sidebar{display:none}
 }
+
+
+/* Dashboard tenant heading: keep clear separation from the sidebar. */
+.app[data-theme="light"]{--tenant-header-color:#172b4d}
+.app[data-theme="dark"]{--tenant-header-color:#ffffff}
+.app[data-sidebar-collapsed="true"]{grid-template-columns:0px minmax(0,1fr)!important}
+.app[data-sidebar-collapsed="true"] .sidebar{display:none!important}
+.app[data-sidebar-collapsed="true"] .mainColumn{grid-column:2;min-width:0}
+@media(max-width:800px){.app[data-sidebar-collapsed="true"]{display:block!important}.app[data-sidebar-collapsed="true"] .mainColumn{grid-column:auto}}
