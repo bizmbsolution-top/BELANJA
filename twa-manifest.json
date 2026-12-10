@@ -1,0 +1,29 @@
+{
+  "packageId": "com.sentralogis.belanja",
+  "host": "belanja.sentralogis.com",
+  "name": "BELANJA",
+  "launcherName": "BELANJA",
+  "display": "standalone",
+  "themeColor": "#000000",
+  "themeColorDark": "#000000",
+  "navigationColor": "#000000",
+  "navigationColorDark": "#000000",
+  "navigationDividerColor": "#000000",
+  "navigationDividerColorDark": "#000000",
+  "backgroundColor": "#000000",
+  "enableNotifications": false,
+  "startUrl": "/dashboard",
+  "iconUrl": "https://belanja.sentralogis.com/logo_belanja.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "android"
+  },
+  "appVersionCode": 1,
+  "appVersion": "1.0.0",
+  "webManifestUrl": "https://belanja.sentralogis.com/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "enableSiteSettingsShortcut": true,
+  "orientation": "any",
+  "minSdkVersion": 24
+}
