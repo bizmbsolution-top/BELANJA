@@ -24,7 +24,7 @@ async function authorizedContext() {
 
 export async function GET(request: Request) {
   const auth = await authorizedContext();
-  if (auth.response) return auth.response;
+  if ("response" in auth) return auth.response;
 
   const url = new URL(request.url);
   const rawLimit = Number(url.searchParams.get("limit") ?? 30);
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   const auth = await authorizedContext();
-  if (auth.response) return auth.response;
+  if ("response" in auth) return auth.response;
 
   let payload: unknown;
   try {
