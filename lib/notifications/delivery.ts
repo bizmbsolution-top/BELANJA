@@ -59,7 +59,7 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
       ))
       .map((profile) => profile.user_id);
 
-    let scopedUserIds = new Set<string>();
+    const scopedUserIds = new Set<string>();
     if (needsProjectScope.length) {
       const { data: scopes, error: scopeError } = await admin
         .from("tenant_user_work_scopes")
