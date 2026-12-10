@@ -68,7 +68,7 @@ export async function confirmSalesDispatch(salesOrderId:string):Promise<Result>{
   await assertScope(actor.userId,order.project_id,warehouseIds,actor.tenantRole === "superadmin",actor.roles,actor.tenantId);
   const {data,error}=await admin.rpc("confirm_sales_dispatch_with_audit",{p_sales_order_id:salesOrderId,p_actor_user_id:actor.userId});
   if(error||!data)return{ok:false,error:error?.message?.includes("available Lot stock")?"Stok Lot tidak lagi mencukupi. Muat ulang data Persediaan.":error?.message??"Konfirmasi barang keluar gagal."};
-  await notifyTenantRoles({tenantId:actor.tenantId,actorUserId:actor.userId,recipientRoles:["Cashier","Finance","Management"],eventKey:"sales.finalized",title:"Penjualan Selesai",body:"Form penjualan telah selesai difinalisasi.",entityType:"sales_order",entityId:order.id,projectId:order.project_id,targetPath:"/dashboard/penjualan"});
+  await notifyTenantRoles({tenantId:actor.tenantId,actorUserId:actor.userId,recipientRoles:["Sales","Cashier","Finance","Management"],eventKey:"sales.goods_dispatched_from_stock",title:"Barang Keluar dari Gudang Stok",body:"Barang penjualan telah dikonfirmasi keluar dari gudang stok dan dalam proses pengiriman ke gudang pembeli.",entityType:"sales_order",entityId:order.id,projectId:order.project_id,targetPath:"/dashboard/penjualan"});
   revalidatePath("/dashboard/penjualan");revalidatePath("/dashboard/persediaan");
   return{ok:true,id:data as string};
  }catch(error){return{ok:false,error:error instanceof Error?error.message:"Konfirmasi barang keluar gagal."};}
