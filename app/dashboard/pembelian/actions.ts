@@ -193,7 +193,7 @@ export async function payPurchasePayment(paymentRequestId: string): Promise<Resu
     await notifyTenantRoles({
       tenantId: actor.tenantId,
       actorUserId: actor.userId,
-      recipientRoles: ["Procurement"],
+      recipientRoles: ["Procurement", "Finance"],
       eventKey: "purchase.payment.paid",
       title: "Pembelian Sudah Dibayar",
       body: "Pembayaran pembelian telah berhasil diselesaikan oleh Kasir.",
