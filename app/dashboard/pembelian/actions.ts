@@ -190,6 +190,18 @@ export async function payPurchasePayment(paymentRequestId: string): Promise<Resu
     await assertProjectAccess(actor.userId,context.request.project_id,actor.tenantRole === "superadmin",actor.roles,actor.tenantId);
     const {error}=await createAdminClient().rpc("pay_purchase_payment_with_audit",{p_payment_request_id:paymentRequestId,p_actor_user_id:actor.userId});
     if(error) return {ok:false,error:error.message.toLowerCase().includes("insufficient")?"Saldo Kasir Project tidak mencukupi. Pembayaran diblokir; tidak ada pembayaran parsial.":"Pembayaran gagal. Pastikan bukti Transfer sudah diunggah."};
+    await notifyTenantRoles({
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      recipientRoles: ["Procurement"],
+      eventKey: "purchase.payment.paid",
+      title: "Pembelian Sudah Dibayar",
+      body: "Pembayaran pembelian telah berhasil diselesaikan oleh Kasir.",
+      entityType: "purchase_payment_request",
+      entityId: paymentRequestId,
+      projectId: context.request.project_id,
+      targetPath: "/dashboard/pembelian",
+    });
     revalidatePath("/dashboard/pembelian"); revalidatePath("/dashboard/permintaan-penggunaan-dana"); return {ok:true};
   }catch(error){return {ok:false,error:error instanceof Error?error.message:"Akses pembayaran ditolak."};}
 }
