@@ -189,6 +189,7 @@
 .app[data-theme="dark"] .iconButton,.app[data-theme="dark"] .profileButton,.app[data-theme="dark"] .profileMenu,.app[data-theme="dark"] .notificationPanel{border-color:#43536c;background:#1c2b42;color:#f4f7fb}
 .app[data-theme="dark"] .profileAvatar{background:#29466f;color:#c7dcff}
 .app[data-theme="dark"] .profileIdentity{border-color:#43536c}
+.app[data-theme="dark"] .profileIdentity strong{color:#fff}
 .app[data-theme="dark"] .profileIdentity small,.app[data-theme="dark"] .notificationPanel p{color:#aab8cc}
 .app[data-theme="dark"] .profileTheme{border-color:#43536c;background:#243650;color:#f4f7fb}
 .app[data-theme="dark"] .profileLogout{border-color:#70404a;background:#3a2029;color:#ffc6cc}
