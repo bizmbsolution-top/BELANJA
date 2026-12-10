@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePlatformOwner } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 function makeSlug(value: string) {
   return value
@@ -252,4 +253,57 @@ export async function resetTenantSuperadminPassword(formData: FormData) {
 
   revalidatePath("/platform");
   redirect(auditError ? "/platform?passwordReset=1&auditWarning=1" : "/platform?passwordReset=1");
+}
+
+
+export async function changeOwnerPassword(formData: FormData) {
+  const owner = await requirePlatformOwner();
+  const currentPassword = String(formData.get("currentPassword") ?? "");
+  const newPassword = String(formData.get("newPassword") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+
+  if (!currentPassword || newPassword.length < 10 || newPassword.length > 128) {
+    redirect("/platform?ownerPasswordError=invalid");
+  }
+  if (newPassword !== confirmPassword) {
+    redirect("/platform?ownerPasswordError=mismatch");
+  }
+  if (newPassword === currentPassword) {
+    redirect("/platform?ownerPasswordError=same");
+  }
+
+  const supabase = await createClient();
+  const { data: current, error: currentError } = await supabase.auth.getUser();
+  const email = current.user?.email;
+  if (currentError || !current.user || current.user.id !== owner.userId || !email) {
+    redirect("/platform?ownerPasswordError=session");
+  }
+
+  // Re-authenticate the same signed-in Owner before changing credentials.
+  const { data: verified, error: verifyError } = await supabase.auth.signInWithPassword({
+    email,
+    password: currentPassword,
+  });
+  if (verifyError || verified.user?.id !== owner.userId) {
+    redirect("/platform?ownerPasswordError=current");
+  }
+
+  const { data: updated, error: updateError } = await supabase.auth.updateUser({
+    password: newPassword,
+  });
+  if (updateError || updated.user?.id !== owner.userId) {
+    redirect("/platform?ownerPasswordError=update");
+  }
+
+  const admin = createAdminClient();
+  const { error: auditError } = await admin.from("platform_audit_logs").insert({
+    actor_user_id: owner.userId,
+    action: "platform.owner_password_changed",
+    details: { method: "self_service" },
+  });
+
+  revalidatePath("/platform");
+  redirect(auditError
+    ? "/platform?ownerPasswordChanged=1&auditWarning=1"
+    : "/platform?ownerPasswordChanged=1");
 }
