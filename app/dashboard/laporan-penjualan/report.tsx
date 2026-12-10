@@ -83,6 +83,7 @@ export default function SalesReport({ orders, customers, projects }: { orders: S
           <article><span>Laba Kotor</span><b>{money(Number(selected.final_amount ?? 0) - Number(selected.hpp ?? 0))}</b></article>
           <article><span>PPh Pembeli</span><b>{money(Number(selected.pph_amount ?? 0))} ({Number(selected.pph_rate ?? 0)}%)</b></article>
           <article><span>AR Awal</span><b>{selected.initial_ar_amount == null ? "Belum tersedia" : money(Number(selected.initial_ar_amount))}</b></article>
+          <article><span>Outstanding</span><b>{selected.initial_ar_amount == null ? "Perlu rekonsiliasi" : money(Math.max(0, Number(selected.initial_ar_amount) - selected.receipts.reduce((sum, receipt) => sum + Number(receipt.amount ?? 0), 0)))}</b></article>
           <article><span>Jatuh Tempo</span><b>{date(selected.due_date)}</b></article>
         </div>
         <div className={styles.subHead}><h3>Riwayat Penerimaan Pembeli</h3><strong>{money(selected.receipts.reduce((sum, receipt) => sum + Number(receipt.amount ?? 0), 0))}</strong></div>
