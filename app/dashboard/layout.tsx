@@ -2,9 +2,16 @@ import { redirect } from "next/navigation";
 import { guardPage, requireActiveUser } from "@/lib/auth/authorization";
 import DashboardShell from "./dashboard-shell";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const context = await guardPage(requireActiveUser);
+  const authClient = await createClient();
+  const { data: { user } } = await authClient.auth.getUser();
+  const metadataName = user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? user?.user_metadata?.display_name;
+  const displayName = typeof metadataName === "string" && metadataName.trim()
+    ? metadataName.trim()
+    : context.email.split("@")[0];
 
   // Platform Owner has a separate console and is not a tenant Superadmin.
   if (context.isOwner) redirect("/platform");
@@ -66,6 +73,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <DashboardShell
       email={context.email}
+      displayName={displayName}
       roles={context.displayRoles}
       isSuperadmin={context.tenantRole === "superadmin"}
       activeTenantId={context.tenantId}
