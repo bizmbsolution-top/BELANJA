@@ -205,3 +205,22 @@
  .menuButton{display:grid;place-items:center;flex:0 0 34px}
  .profileMenu,.notificationPanel{position:fixed;top:58px;right:10px;width:min(270px,calc(100vw - 20px))}
 }
+
+
+/* Dark tenant identity and desktop sidebar collapse. */
+.app[data-theme="dark"] .companyIdentity strong{color:#fff}
+.app[data-theme="dark"] .companyIdentity small{color:#aab8cc}
+.menuButton{display:grid;width:36px;height:36px;flex:0 0 36px;place-items:center;border:1px solid #dce4ef;border-radius:9px;background:#fff;color:#263b5c;font-size:19px;cursor:pointer}
+.menuButton:hover{background:#f1f5fb}
+.topbar{justify-content:flex-start;padding-left:22px}
+.topbarSpacer{flex:1}
+.app[data-sidebar-collapsed="true"]{grid-template-columns:0 minmax(0,1fr)}
+.app[data-sidebar-collapsed="true"] .sidebar{width:0;min-width:0;overflow:hidden;border:0;box-shadow:none;visibility:hidden;pointer-events:none}
+.app[data-sidebar-collapsed="true"] .mainColumn{grid-column:2}
+.app[data-theme="dark"] .menuButton{border-color:#43536c;background:#1c2b42;color:#f4f7fb}
+.app[data-theme="dark"] .menuButton:hover{background:#263b59}
+@media(max-width:800px){
+ .menuButton{width:34px;height:34px;flex:0 0 34px}
+ .app[data-sidebar-collapsed="true"]{display:block}
+ .app[data-sidebar-collapsed="true"] .sidebar{display:none}
+}
