@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAnyRole, requireApPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyTenantRoles } from "@/lib/notifications/delivery";
 
 const EXPENSE_ROLES = ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"] as const;
 const BUCKET = "expense-billings";
@@ -128,6 +129,7 @@ export async function submitExpense(expenseId: string): Promise<Result> {
       }
     }
 
+    await notifyTenantRoles({ tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Cashier", "Finance", "Management"], eventKey: "expense.submitted", title: "Pengajuan Expenses", body: "Pengajuan biaya baru menunggu proses Kasir dan Finance.", entityType: "expense", entityId: expenseId, projectId: current.project_id, targetPath: "/dashboard/pengeluaran" });
     revalidatePath("/dashboard/pengeluaran");
     revalidatePath("/dashboard/ap");
     return { ok: true };
