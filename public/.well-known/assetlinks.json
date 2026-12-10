@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.sentralogis.belanja",
+      "sha256_cert_fingerprints": [
+        "DF:F0:82:D7:AF:DB:C3:D4:83:20:E9:D6:C2:B0:86:E8:B6:7C:8B:79:02:A9:30:70:B7:F8:32:7C:52:BE:A5:28"
+      ]
+    }
+  }
+]
