@@ -4,9 +4,6 @@ import DashboardShell from "./dashboard-shell";
 import { createAdminClient, getTenantProfile } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-// Keep dashboard server work close to the BELANJA Supabase project (Singapore).
-export const preferredRegion = "sin1";
-
 function logLayoutTiming(stage: string, startedAt: number) {
   console.info("[dashboard-perf]", JSON.stringify({ stage, durationMs: Date.now() - startedAt }));
 }
