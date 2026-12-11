@@ -1,5 +1,6 @@
 import { requireActiveUser } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { Suspense } from "react";
 import { ManagementDashboardData } from "./management-dashboard-data";
 
 export const dynamic = "force-dynamic";
@@ -76,11 +77,26 @@ export default async function DashboardPage({
         <strong style={{ color: "var(--tenant-header-color, #172b4d)" }}>{company.name}</strong>
       </div>
 
-      <ManagementDashboardData
-        access={access}
-        searchParams={searchParams}
-        companyName={company.name}
-      />
+      <Suspense
+        fallback={
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              padding: "24px 32px",
+              color: "var(--muted-foreground, #64748b)",
+            }}
+          >
+            Memuat data Dashboard...
+          </div>
+        }
+      >
+        <ManagementDashboardData
+          access={access}
+          searchParams={searchParams}
+          companyName={company.name}
+        />
+      </Suspense>
     </>
   );
 }
