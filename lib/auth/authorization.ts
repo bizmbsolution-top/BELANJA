@@ -62,6 +62,10 @@ export type AccessContext = {
 
 type ProfileRow = { is_active: boolean; roles: unknown };
 
+function logAuthTiming(stage: string, startedAt: number) {
+  console.info("[dashboard-perf]", JSON.stringify({ stage, durationMs: Date.now() - startedAt }));
+}
+
 /**
  * Loads the stored access profile.
  *
@@ -189,16 +193,19 @@ async function verifyOwnerActive(userId: string): Promise<void> {
  * `evaluateOwnerAccess` function, so the two paths cannot diverge.
  */
 export const getAccessContext = cache(async function getAccessContext(): Promise<AccessContext> {
+  const authVerifyStartedAt = Date.now();
   const supabase = await createClient();
   const {
     data: { user },
     error,
   } = await supabase.auth.getUser();
 
+  logAuthTiming("auth.supabase_get_user", authVerifyStartedAt);
   if (error || !user || !user.email) {
     throw new AuthorizationError("unauthenticated");
   }
 
+  const ownerLookupStartedAt = Date.now();
   const admin = createAdminClient();
   const { data: ownerRow, error: ownerError } = await admin
     .from("platform_owners")
@@ -206,6 +213,7 @@ export const getAccessContext = cache(async function getAccessContext(): Promise
     .eq("user_id", user.id)
     .maybeSingle();
 
+  logAuthTiming("auth.platform_owner_lookup", ownerLookupStartedAt);
   if (ownerError) {
     throw new AuthorizationError("inactive", "Status Platform Owner tidak dapat diverifikasi.");
   }
@@ -233,6 +241,7 @@ export const getAccessContext = cache(async function getAccessContext(): Promise
 
   // Both tenant membership and tenant profile are required, but neither
   // lookup depends on the other's result. Fetch them concurrently.
+  const tenantAccessStartedAt = Date.now();
   const [membershipResult, lookup] = await Promise.all([
     admin
       .from("tenant_memberships")
@@ -245,6 +254,7 @@ export const getAccessContext = cache(async function getAccessContext(): Promise
     loadTenantProfile(user.id, activeTenantId),
   ]);
 
+  logAuthTiming("auth.tenant_membership_and_profile", tenantAccessStartedAt);
   if (membershipResult.error || !membershipResult.data) {
     throw new AuthorizationError("inactive", "Anda tidak memiliki akses aktif ke perusahaan yang dipilih.");
   }
