@@ -205,20 +205,45 @@ export const getAccessContext = cache(async function getAccessContext(): Promise
     throw new AuthorizationError("unauthenticated");
   }
 
-  const ownerLookupStartedAt = Date.now();
   const admin = createAdminClient();
-  const { data: ownerRow, error: ownerError } = await admin
+  const ownerLookupStartedAt = Date.now();
+  const cookieStore = await cookies();
+  const activeTenantId = cookieStore.get("belanja_active_tenant")?.value;
+
+  // Owner identity and tenant membership/profile are independent checks.
+  // For tenant users, run them concurrently to avoid three serial round-trips.
+  const ownerLookupPromise = admin
     .from("platform_owners")
     .select("user_id")
     .eq("user_id", user.id)
     .maybeSingle();
 
+  const tenantAccessStartedAt = Date.now();
+  const tenantAccessPromise = activeTenantId
+    ? Promise.all([
+        admin
+          .from("tenant_memberships")
+          .select("tenant_id, tenant_role, is_active, tenants!inner(status)")
+          .eq("user_id", user.id)
+          .eq("tenant_id", activeTenantId)
+          .eq("is_active", true)
+          .eq("tenants.status", "active")
+          .maybeSingle(),
+        loadTenantProfile(user.id, activeTenantId),
+      ])
+    : Promise.resolve(null);
+
+  const [ownerResult, tenantAccess] = await Promise.all([
+    ownerLookupPromise,
+    tenantAccessPromise,
+  ]);
+
   logAuthTiming("auth.platform_owner_lookup", ownerLookupStartedAt);
-  if (ownerError) {
+  if (ownerResult.error) {
     throw new AuthorizationError("inactive", "Status Platform Owner tidak dapat diverifikasi.");
   }
 
-  if (ownerRow) {
+  if (ownerResult.data) {
     await verifyOwnerActive(user.id);
     return {
       userId: user.id,
@@ -233,28 +258,12 @@ export const getAccessContext = cache(async function getAccessContext(): Promise
     };
   }
 
-  const cookieStore = await cookies();
-  const activeTenantId = cookieStore.get("belanja_active_tenant")?.value;
-  if (!activeTenantId) {
+  if (!activeTenantId || !tenantAccess) {
     throw new AuthorizationError("inactive", "Pilih perusahaan untuk melanjutkan.");
   }
 
-  // Both tenant membership and tenant profile are required, but neither
-  // lookup depends on the other's result. Fetch them concurrently.
-  const tenantAccessStartedAt = Date.now();
-  const [membershipResult, lookup] = await Promise.all([
-    admin
-      .from("tenant_memberships")
-      .select("tenant_id, tenant_role, is_active, tenants!inner(status)")
-      .eq("user_id", user.id)
-      .eq("tenant_id", activeTenantId)
-      .eq("is_active", true)
-      .eq("tenants.status", "active")
-      .maybeSingle(),
-    loadTenantProfile(user.id, activeTenantId),
-  ]);
-
   logAuthTiming("auth.tenant_membership_and_profile", tenantAccessStartedAt);
+  const [membershipResult, lookup] = tenantAccess;
   if (membershipResult.error || !membershipResult.data) {
     throw new AuthorizationError("inactive", "Anda tidak memiliki akses aktif ke perusahaan yang dipilih.");
   }
