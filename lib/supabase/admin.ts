@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { describeMissingSupabaseConfig, resolveSecretKey, resolveSupabaseUrl } from "./env";
 
@@ -25,3 +26,20 @@ export function createAdminClient() {
     },
   });
 }
+
+/**
+ * Shares the active tenant profile query across Server Components in the
+ * same request. React cache is request-scoped; it does not persist stale
+ * tenant branding between requests.
+ */
+export const getTenantProfile = cache(async (tenantId: string) => {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("tenants")
+    .select("name,logo_url")
+    .eq("id", tenantId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return { name: data.name, logo_url: data.logo_url };
+});
