@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { guardPage, requireActiveUser } from "@/lib/auth/authorization";
 import DashboardShell from "./dashboard-shell";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient, getTenantProfile } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 function logLayoutTiming(stage: string, startedAt: number) {
@@ -25,15 +25,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const admin = createAdminClient();
 
-  // These reads are independent after the access context is verified.
-  // Run them concurrently to avoid serial network round-trips.
+  // The tenant profile is request-memoized and shared with the page.
+  // Other independent reads remain parallel.
   const layoutParallelStartedAt = Date.now();
-  const [companyResult, membershipsResult, apPermissionResult] = await Promise.all([
-    admin
-      .from("tenants")
-      .select("name,logo_url")
-      .eq("id", context.tenantId)
-      .maybeSingle(),
+  const [company, membershipsResult, apPermissionResult] = await Promise.all([
+    getTenantProfile(context.tenantId),
     admin
       .from("tenant_memberships")
       .select("tenant_id, tenants!inner(id, name, status)")
@@ -52,8 +48,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   ]);
 
   logLayoutTiming("layout.branding_memberships_ap_permission", layoutParallelStartedAt);
-  const { data: company, error: companyError } = companyResult;
-  if (companyError || !company) throw new Error("Profil perusahaan aktif gagal dimuat.");
+  if (!company) throw new Error("Profil perusahaan aktif gagal dimuat.");
 
   const { data: memberships } = membershipsResult;
   const { data: apPermission, error: apPermissionError } = apPermissionResult;
