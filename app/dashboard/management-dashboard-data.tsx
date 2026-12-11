@@ -26,7 +26,7 @@ function periodRange(period: string) {
   return { from: `${year}-${String(month).padStart(2,"0")}-01`, to: `${year}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`, label: new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(now) };
 }
 
-export async function ManagementDashboardData({ access, searchParams }: { access: AccessContext; searchParams: Promise<Search> }) {
+export async function ManagementDashboardData({ access, searchParams, companyName }: { access: AccessContext; searchParams: Promise<Search>; companyName: string }) {
   if (!access.tenantId) throw new Error("Tenant pengguna tidak ditemukan.");
   const params = await searchParams;
   const period = ["monthly","quarterly","yearly"].includes(params.period ?? "") ? params.period! : "monthly";
