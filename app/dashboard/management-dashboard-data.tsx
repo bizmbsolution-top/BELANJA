@@ -12,6 +12,13 @@ const n = (v: unknown) => Number(v ?? 0);
 const money = (v: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
 const kg = (v: number) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(v) + " kg";
 
+function logDashboardTiming(stage: string, startedAt: number) {
+  console.info("[dashboard-perf]", JSON.stringify({
+    stage,
+    durationMs: Date.now() - startedAt,
+  }));
+}
+
 function periodRange(period: string) {
   const now = new Date();
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
@@ -27,6 +34,7 @@ function periodRange(period: string) {
 }
 
 export async function ManagementDashboardData({ access, searchParams, companyName }: { access: AccessContext; searchParams: Promise<Search>; companyName: string }) {
+  const dashboardStartedAt = Date.now();
   if (!access.tenantId) throw new Error("Tenant pengguna tidak ditemukan.");
   const params = await searchParams;
   const period = ["monthly","quarterly","yearly"].includes(params.period ?? "") ? params.period! : "monthly";
@@ -44,11 +52,13 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
     Warehouse: ["Stok", "Pengeluaran"],
   };
   const needsStockWidget = isSuperadmin || (roleWidgets[role] ?? []).includes("Stok");
+  const scopeQueriesStartedAt = Date.now();
   const [{data:allProjects,error:projectsError},{data:projectScope,error:projectScopeError},{data:warehouseScope,error:warehouseScopeError}] = await Promise.all([
     admin.from("projects").select("id,code,name,is_active").eq("tenant_id",access.tenantId).order("name"),
     broad ? Promise.resolve({data:null,error:null}) : admin.from("tenant_user_work_scopes").select("scope_mode,resource_ids").eq("tenant_id",access.tenantId).eq("user_id",access.userId).eq("dimension","project").maybeSingle(),
     broad || !needsStockWidget ? Promise.resolve({data:null,error:null}) : admin.from("tenant_user_work_scopes").select("scope_mode,resource_ids").eq("tenant_id",access.tenantId).eq("user_id",access.userId).eq("dimension","warehouse").maybeSingle(),
   ]);
+  logDashboardTiming("data.scope_queries", scopeQueriesStartedAt);
   if(projectsError||projectScopeError||warehouseScopeError) throw new Error("Scope dashboard tidak dapat diverifikasi.");
 
   const scopedProjects = broad ? (allProjects??[]) : projectScope?.scope_mode==="all" ? (allProjects??[]) : projectScope?.scope_mode==="selected" ? (allProjects??[]).filter(p=>(projectScope.resource_ids??[]).includes(p.id)) : [];
@@ -61,6 +71,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   let warehouseFilterIds: string[] | null = broad ? null : [ZERO_ID];
 
   if (!broad && needsStockWidget) {
+    const warehouseMappingStartedAt = Date.now();
     const warehouseAssignment = normalizeStoredScopeAssignment(
       warehouseScope?.scope_mode,
       warehouseScope?.resource_ids,
@@ -93,8 +104,10 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
         warehouseFilterIds = [ZERO_ID];
       }
     }
+    logDashboardTiming("data.warehouse_mapping", warehouseMappingStartedAt);
   }
 
+  const mainQueriesStartedAt = Date.now();
   const [
     {data:financeRows,error:financeError},{data:cashRows,error:cashError},
     {data:lots,error:lotsError},{data:movements,error:movementsError},
@@ -120,6 +133,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
     admin.from("purchase_receipts").select("id,purchase_request_id,status").eq("tenant_id",access.tenantId),
     admin.from("purchase_payment_requests").select("receipt_id,amount,paid_amount,status").eq("tenant_id",access.tenantId).limit(10000),
   ]);
+  logDashboardTiming("data.main_parallel_queries_15", mainQueriesStartedAt);
   if([financeError,cashError,lotsError,movementsError,ordersError,receiptsError,itemsError,baVoucherError,apError,ordinaryError,apNoProjectError,ordinaryNoProjectError,purchaseRequestError,purchaseReceiptError,purchasePaymentError].some(Boolean)) throw new Error("Sebagian data dashboard gagal dimuat. Tidak ada angka parsial yang akan ditampilkan.");
 
   const visibleLots=(lots??[]).filter(l=>warehouseFilterIds===null||warehouseFilterIds.includes(l.warehouse_id));
@@ -138,9 +152,11 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
 
   const orderIds=new Set((orders??[]).map(o=>o.id));
   const selectedOrderIds=[...(orderIds)];
+  const lotAllocationsStartedAt = Date.now();
   const {data:lotAllocations,error:lotAllocationError}=selectedOrderIds.length
     ? await admin.from("sales_order_lot_allocations").select("sales_order_id,allocated_purchase_cost").eq("tenant_id",access.tenantId).in("sales_order_id",selectedOrderIds).limit(10000)
     : {data:[],error:null};
+  logDashboardTiming("data.lot_allocations", lotAllocationsStartedAt);
   if(lotAllocationError) throw new Error("HPP lot terjual gagal dimuat untuk perhitungan margin.");
   const cogsByOrder=new Map<string,number>();
   for(const allocation of lotAllocations??[]){
@@ -149,9 +165,11 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   // Fetch BA-selected Expenses by the selected BA IDs, not by expense date:
   // the dashboard period is based on BA date, so a linked expense must remain
   // attached to that BA even if its expense date falls outside the period.
+  const linkedExpensesStartedAt = Date.now();
   const {data:expensesLinkedToSelectedBas,error:linkedExpensesError} = orderIds.size
     ? await admin.from("expenses").select("id,sales_order_id,amount,status,ap_version,sales_order_expense_item_id,created_by").eq("tenant_id",access.tenantId).in("sales_order_id",[...orderIds]).limit(10000)
     : {data:[],error:null};
+  logDashboardTiming("data.linked_expenses", linkedExpensesStartedAt);
   if(linkedExpensesError) throw new Error("Expenses yang tertaut ke BA gagal dimuat.");
   const itemById=new Map((expenseItems??[]).map(i=>[i.id,i]));
   const voucherByItem=new Map((baVouchers??[]).map(v=>[v.sales_order_expense_item_id,v]));
@@ -238,5 +256,6 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const allowedWidgets = new Set(isSuperadmin ? roleWidgets.Management : (roleWidgets[role] ?? []));
   const visibleMetrics = metrics.filter(metric => allowedWidgets.has(metric.title));
   const showGradeChart = isSuperadmin || role === "Management" || role === "Finance" || role === "Sales";
+  logDashboardTiming("data.total", dashboardStartedAt);
   return <ManagementDashboard companyName={companyName} roleLabel={role} metrics={visibleMetrics} grades={showGradeChart ? grades : []} showGradeChart={showGradeChart} period={period} periodLabel={range.label} selectedProject={selectedProject} projectLabel={projectLabel} projects={scopedProjects.map(p=>({id:p.id,code:p.code,name:p.name}))}/>;
 }
