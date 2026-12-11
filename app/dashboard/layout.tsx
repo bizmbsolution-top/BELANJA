@@ -4,10 +4,16 @@ import DashboardShell from "./dashboard-shell";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
+function logLayoutTiming(stage: string, startedAt: number) {
+  console.info("[dashboard-perf]", JSON.stringify({ stage, durationMs: Date.now() - startedAt }));
+}
+
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const context = await guardPage(requireActiveUser);
+  const layoutUserStartedAt = Date.now();
   const authClient = await createClient();
   const { data: { user } } = await authClient.auth.getUser();
+  logLayoutTiming("layout.supabase_get_user", layoutUserStartedAt);
   const metadataName = user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? user?.user_metadata?.display_name;
   const displayName = typeof metadataName === "string" && metadataName.trim()
     ? metadataName.trim()
@@ -21,6 +27,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // These reads are independent after the access context is verified.
   // Run them concurrently to avoid serial network round-trips.
+  const layoutParallelStartedAt = Date.now();
   const [companyResult, membershipsResult, apPermissionResult] = await Promise.all([
     admin
       .from("tenants")
@@ -44,6 +51,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           .maybeSingle(),
   ]);
 
+  logLayoutTiming("layout.branding_memberships_ap_permission", layoutParallelStartedAt);
   const { data: company, error: companyError } = companyResult;
   if (companyError || !company) throw new Error("Profil perusahaan aktif gagal dimuat.");
 
@@ -52,6 +60,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (apPermissionError) throw new Error("Izin menu AP gagal diperiksa.");
   const canViewAp = apPermission?.effect === "allow";
 
+  const activeProfilesStartedAt = Date.now();
   const tenantIds = (memberships ?? []).map((item) => item.tenant_id);
   const { data: activeProfiles } = tenantIds.length
     ? await admin
@@ -61,6 +70,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         .in("tenant_id", tenantIds)
         .eq("is_active", true)
     : { data: [] as { tenant_id: string }[] };
+  logLayoutTiming("layout.active_tenant_profiles", activeProfilesStartedAt);
   const validTenantIds = new Set((activeProfiles ?? []).map((item) => item.tenant_id));
   const availableTenants = (memberships ?? [])
     .filter((item) => validTenantIds.has(item.tenant_id))
