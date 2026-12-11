@@ -13,7 +13,8 @@
     "@supabase/supabase-js": "2.119.1",
     "next": "15.5.9",
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.15.30",
@@ -21,6 +22,7 @@
     "@types/react-dom": "^19.1.6",
     "eslint": "8.57.1",
     "eslint-config-next": "15.5.9",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "@types/web-push": "^3.6.4"
   }
 }
