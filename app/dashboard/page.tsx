@@ -1,5 +1,5 @@
 import { requireActiveUser } from "@/lib/auth/authorization";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getTenantProfile } from "@/lib/supabase/admin";
 import { Suspense } from "react";
 import { ManagementDashboardData } from "./management-dashboard-data";
 
@@ -27,15 +27,10 @@ export default async function DashboardPage({
   }
 
   const companyStartedAt = Date.now();
-  const admin = createAdminClient();
-  const { data: company, error: companyError } = await admin
-    .from("tenants")
-    .select("name,logo_url")
-    .eq("id", access.tenantId)
-    .maybeSingle();
+  const company = await getTenantProfile(access.tenantId);
   logDashboardTiming("page.tenant_profile", companyStartedAt);
 
-  if (companyError || !company) {
+  if (!company) {
     throw new Error("Profil perusahaan gagal dimuat.");
   }
 
