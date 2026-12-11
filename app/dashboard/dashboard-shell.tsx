@@ -260,6 +260,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     <Link
                       key={item.label}
                       href={item.href}
+                      prefetch={false}
                       onClick={() => setMobileOpen(false)}
                       className={active ? styles.navActive : styles.navLink}
                     >
