@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut, switchTenant, switchRole } from "@/app/login/actions";
 import styles from "./dashboard-shell.module.css";
+import NotificationPushControl from "@/components/notification-push-control";
 
 type Props = {
   children: React.ReactNode;
@@ -329,6 +330,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     <strong>Notifikasi</strong>
                     {unreadCount > 0 && <button type="button" onClick={() => void markAllRead().catch(() => setNotificationsError("Notifikasi gagal diperbarui."))}>Tandai semua dibaca</button>}
                   </div>
+                  <NotificationPushControl />
                   {notificationsLoading ? (
                     <p>Memuat notifikasi...</p>
                   ) : notificationsError ? (
