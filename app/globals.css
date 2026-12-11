@@ -243,3 +243,145 @@ footer {
 .app[data-theme="dark"] .content textarea{color-scheme:dark}
 .app[data-theme="dark"] .content ::placeholder{color:#8192aa;opacity:1}
 .app[data-theme="dark"] .content :focus-visible{outline-color:#79a9ff}
+
+
+/* Premium black-and-gold login — presentation only */
+.auth-shell {
+  min-height: 100svh;
+  padding: 36px 20px 22px;
+  background: #050505;
+  color: #f4f0e7;
+  isolation: isolate;
+}
+.auth-shell .auth-card {
+  width: min(100%, 440px);
+  padding: 38px 36px 34px;
+  border: 1px solid rgba(201, 164, 85, .22);
+  border-radius: 20px;
+  background: linear-gradient(155deg, #11100d 0%, #090909 58%, #0d0b08 100%);
+  box-shadow: 0 28px 90px rgba(0, 0, 0, .62), 0 0 42px rgba(190, 148, 61, .055);
+  text-align: center;
+}
+.auth-card .brand-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 156px;
+  height: 156px;
+  margin: 0 auto 22px;
+  padding: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(211, 174, 98, .24);
+  border-radius: 50%;
+  background: #030303;
+  box-shadow: 0 0 32px rgba(202, 164, 83, .10), inset 0 0 24px rgba(202, 164, 83, .045);
+  animation: belanja-logo-float 7s ease-in-out infinite;
+}
+.auth-card .brand-mark::after {
+  content: "";
+  position: absolute;
+  inset: -45% -70%;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 42%, rgba(255, 226, 157, .04) 47%, rgba(255, 226, 157, .48) 50%, rgba(255, 226, 157, .06) 53%, transparent 58%);
+  transform: translateX(-75%) rotate(8deg);
+  animation: belanja-logo-shimmer 6.5s ease-in-out infinite;
+}
+.auth-card .brand-mark-logo {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(218, 181, 99, .24));
+  animation: belanja-logo-glow 5s ease-in-out infinite;
+}
+.auth-card .eyebrow {
+  margin: 0 0 12px;
+  color: #c5a45e;
+  font-size: 10px;
+  letter-spacing: .2em;
+}
+.auth-card h1 {
+  color: #f4f0e7;
+  font-size: clamp(27px, 6vw, 34px);
+  letter-spacing: -.035em;
+}
+.auth-card .auth-intro,
+.auth-card .auth-footnote { color: #a9a397; }
+.auth-card .auth-form {
+  gap: 11px;
+  margin-top: 28px;
+  text-align: left;
+}
+.auth-card .auth-form label {
+  margin-top: 7px;
+  color: #d8cfbb;
+  font-size: 12px;
+  font-weight: 600;
+}
+.auth-card .auth-form input {
+  min-height: 48px;
+  padding: 13px 14px;
+  border: 1px solid #39342a;
+  border-radius: 9px;
+  background: #151411;
+  color: #f7f2e8;
+  font-size: 14px;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.auth-card .auth-form input:focus {
+  border-color: #b8944e;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(184, 148, 78, .13);
+}
+.auth-card .auth-form button {
+  min-height: 49px;
+  margin-top: 14px;
+  border: 1px solid #d2b16c;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #d4b36d 0%, #ad8741 100%);
+  color: #100e09;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  transition: filter .2s ease, transform .2s ease;
+}
+.auth-card .auth-form button:hover {
+  filter: brightness(1.09);
+  transform: translateY(-1px);
+}
+.auth-card .auth-error {
+  border: 1px solid rgba(220, 92, 82, .25);
+  background: #281311;
+  color: #ffb4aa;
+  text-align: left;
+}
+.auth-card .auth-footnote { margin-top: 22px; }
+.auth-shell > footer {
+  color: #716a5b;
+  letter-spacing: .04em;
+}
+@keyframes belanja-logo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes belanja-logo-shimmer {
+  0%, 18% { transform: translateX(-75%) rotate(8deg); opacity: 0; }
+  32% { opacity: 1; }
+  62%, 100% { transform: translateX(75%) rotate(8deg); opacity: 0; }
+}
+@keyframes belanja-logo-glow {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(218, 181, 99, .18)); }
+  50% { filter: drop-shadow(0 0 15px rgba(218, 181, 99, .42)); }
+}
+@media (max-width: 560px) {
+  .auth-shell { padding: 24px 16px 18px; }
+  .auth-shell .auth-card { padding: 30px 23px 27px; }
+  .auth-card .brand-mark { width: 136px; height: 136px; margin-bottom: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-card .brand-mark,
+  .auth-card .brand-mark::after,
+  .auth-card .brand-mark-logo { animation: none !important; }
+  .auth-card .auth-form button { transition: none; }
+}
