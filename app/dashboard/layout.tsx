@@ -7,8 +7,9 @@ import { createClient } from "@/lib/supabase/server";
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const context = await guardPage(requireActiveUser);
   const authClient = await createClient();
-  const { data: { user } } = await authClient.auth.getUser();
-  const metadataName = user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? user?.user_metadata?.display_name;
+  // This session is used only for a display label; authorization is verified above by getAccessContext().
+  const { data: { session } } = await authClient.auth.getSession();
+  const metadataName = session?.user?.user_metadata?.full_name ?? session?.user?.user_metadata?.name ?? session?.user?.user_metadata?.display_name;
   const displayName = typeof metadataName === "string" && metadataName.trim()
     ? metadataName.trim()
     : context.email.split("@")[0];
