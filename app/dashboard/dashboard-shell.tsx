@@ -127,6 +127,8 @@ export default function DashboardShell({ children, email, displayName, roles, is
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState("");
+  const [pushTestLoading, setPushTestLoading] = useState(false);
+  const [pushTestMessage, setPushTestMessage] = useState("");
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("belanja-theme");
@@ -155,6 +157,21 @@ export default function DashboardShell({ children, email, displayName, roles, is
       });
     return () => { active = false; };
   }, [notificationsOpen]);
+
+  async function sendPushTest() {
+    setPushTestLoading(true);
+    setPushTestMessage("");
+    try {
+      const response = await fetch("/api/notifications/test", { method: "POST" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Notifikasi uji gagal dikirim.");
+      setPushTestMessage("Notifikasi uji berhasil dipicu. Periksa notifikasi Android.");
+    } catch (error) {
+      setPushTestMessage(error instanceof Error ? error.message : "Notifikasi uji gagal dikirim.");
+    } finally {
+      setPushTestLoading(false);
+    }
+  }
 
   async function markOneRead(id: string) {
     const response = await fetch("/api/notifications", {
@@ -331,6 +348,14 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     {unreadCount > 0 && <button type="button" onClick={() => void markAllRead().catch(() => setNotificationsError("Notifikasi gagal diperbarui."))}>Tandai semua dibaca</button>}
                   </div>
                   <NotificationPushControl />
+                  {!isSuperadmin && activeRole === "Procurement" && (
+                    <div className={styles.notificationPushTest}>
+                      <button type="button" onClick={() => void sendPushTest()} disabled={pushTestLoading}>
+                        {pushTestLoading ? "Mengirim uji..." : "Kirim Notifikasi Uji"}
+                      </button>
+                      {pushTestMessage && <small role="status">{pushTestMessage}</small>}
+                    </div>
+                  )}
                   {notificationsLoading ? (
                     <p>Memuat notifikasi...</p>
                   ) : notificationsError ? (
