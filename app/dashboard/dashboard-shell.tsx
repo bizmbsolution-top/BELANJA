@@ -347,7 +347,6 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     <strong>Notifikasi</strong>
                     {unreadCount > 0 && <button type="button" onClick={() => void markAllRead().catch(() => setNotificationsError("Notifikasi gagal diperbarui."))}>Tandai semua dibaca</button>}
                   </div>
-                  <NotificationPushControl />
                   {notificationsLoading ? (
                     <p>Memuat notifikasi...</p>
                   ) : notificationsError ? (
@@ -395,6 +394,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     <small>{email}</small>
                     <small>{isSuperadmin ? "Superadmin" : roles.join(" · ")}</small>
                   </div>
+                  <NotificationPushControl />
                   <button className={styles.profileTheme} type="button" onClick={toggleTheme} aria-pressed={theme === "dark"}>
                     <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
                     {theme === "light" ? "Mode gelap" : "Mode terang"}
