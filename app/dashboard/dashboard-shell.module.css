@@ -268,3 +268,31 @@
 .notificationPushButton span{font-size:14px}
 .notificationPushControl small{display:block;margin:5px 2px 0;color:#b42318;font-size:10px;line-height:1.4}
 .app[data-theme="dark"] .notificationPushButton{border-color:#43536c;background:#243650;color:#f4f7fb}
+
+
+/* Mobile-first four destination navigation; desktop sidebar remains unchanged. */
+.mobileBottomNav,.mobileSectionBackdrop{display:none}
+@media(max-width:800px){
+ .content{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ .mobileBottomNav{position:fixed;inset:auto 0 0;z-index:45;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));border-top:1px solid #e3e9f2;background:rgba(255,255,255,.97);box-shadow:0 -8px 24px rgba(16,29,51,.08);backdrop-filter:blur(14px)}
+ .mobileNavLink,.mobileNavActive{display:flex;min-width:0;min-height:51px;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:10px;background:transparent;color:#718096;text-decoration:none;cursor:pointer}
+ .mobileNavLink span,.mobileNavActive span{font-size:20px;line-height:1.1}
+ .mobileNavLink small,.mobileNavActive small{font-size:10px;font-weight:700}
+ .mobileNavActive{background:#edf3ff;color:#1754ad}
+ .mobileSectionBackdrop{position:fixed;inset:0;z-index:44;display:flex;align-items:flex-end;background:rgba(8,16,30,.38)}
+ .mobileSectionPanel{width:100%;max-height:min(68vh,560px);overflow-y:auto;padding:15px 16px calc(18px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;background:#fff;color:#263b5c;box-shadow:0 -12px 36px rgba(8,16,30,.2)}
+ .mobileSectionHeader{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #e8edf4}
+ .mobileSectionHeader strong{font-size:15px}
+ .mobileSectionHeader button{width:30px;height:30px;border:0;border-radius:8px;background:#f0f3f8;color:#344563;font-size:20px}
+ .mobileSectionLink{display:flex;min-height:46px;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0f5;color:#263b5c;text-decoration:none;font-size:13px;font-weight:650}
+ .mobileSectionLink span{color:#8a97aa;font-size:20px}
+ .mobileSectionEmpty{color:#78869b;font-size:12px}
+ .app[data-theme="dark"] .mobileBottomNav{border-color:#29374d;background:rgba(17,28,46,.97)}
+ .app[data-theme="dark"] .mobileNavLink{color:#aab8cc}
+ .app[data-theme="dark"] .mobileNavActive{background:#203b60;color:#c7dcff}
+ .app[data-theme="dark"] .mobileSectionPanel{background:#111c2e;color:#f4f7fb}
+ .app[data-theme="dark"] .mobileSectionHeader{border-color:#43536c}
+ .app[data-theme="dark"] .mobileSectionHeader button{background:#243650;color:#f4f7fb}
+ .app[data-theme="dark"] .mobileSectionLink{border-color:#29374d;color:#e5edf8}
+ .app[data-theme="dark"] .mobileSectionLink span,.app[data-theme="dark"] .mobileSectionEmpty{color:#aab8cc}
+}
