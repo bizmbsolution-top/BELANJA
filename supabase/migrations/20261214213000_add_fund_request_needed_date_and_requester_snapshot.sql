@@ -74,9 +74,9 @@ begin
   )
   returning id,code into v_id,v_code;
 
-  insert into public.audit_logs(actor_user_id,action,entity_type,entity_id,after_data)
+  insert into public.audit_logs(tenant_id,actor_user_id,action,entity_type,entity_id,after_data)
   values(
-    p_actor_user_id,'fund_request.created','fund_request',v_id::text,
+    p_tenant_id,p_actor_user_id,'fund_request.created','fund_request',
     jsonb_build_object(
       'code',v_code,'project_id',p_project_id,'project_name',v_project_name,
       'request_amount',p_request_amount,'purpose',btrim(p_purpose),
