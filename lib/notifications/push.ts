@@ -10,6 +10,7 @@ type PushRow = {
   title: string;
   body: string;
   target_path: string | null;
+  metadata?: Record<string, unknown> | null;
 };
 
 function errorName(error: unknown): string {
@@ -67,6 +68,7 @@ export async function sendNotificationPushes(rows: PushRow[]): Promise<void> {
           console.info("[NOTIFICATION PUSH]", {
             stage: "subscription_lookup",
             result: "no_active_subscription",
+            recipientRoles: Array.isArray(row.metadata?.recipient_roles) ? row.metadata.recipient_roles : ["unspecified"],
           });
           return;
         }
@@ -75,6 +77,7 @@ export async function sendNotificationPushes(rows: PushRow[]): Promise<void> {
           stage: "subscription_lookup",
           result: "active_subscriptions_found",
           count: subscriptions.length,
+          recipientRoles: Array.isArray(row.metadata?.recipient_roles) ? row.metadata.recipient_roles : ["unspecified"],
         });
 
         await Promise.all(subscriptions.map(async (subscription) => {
@@ -98,6 +101,7 @@ export async function sendNotificationPushes(rows: PushRow[]): Promise<void> {
             console.info("[NOTIFICATION PUSH]", {
               stage: "send",
               result: "accepted_by_push_service",
+              recipientRoles: Array.isArray(row.metadata?.recipient_roles) ? row.metadata.recipient_roles : ["unspecified"],
             });
           } catch (error) {
             const statusCode = typeof error === "object" && error !== null && "statusCode" in error
@@ -112,6 +116,7 @@ export async function sendNotificationPushes(rows: PushRow[]): Promise<void> {
                 stage: "send",
                 result: "subscription_expired_or_gone",
                 statusCode,
+                recipientRoles: Array.isArray(row.metadata?.recipient_roles) ? row.metadata.recipient_roles : ["unspecified"],
               });
             } else {
               console.error("[NOTIFICATION PUSH]", {
@@ -119,6 +124,7 @@ export async function sendNotificationPushes(rows: PushRow[]): Promise<void> {
                 result: "push_service_error",
                 statusCode,
                 errorName: errorName(error),
+                recipientRoles: Array.isArray(row.metadata?.recipient_roles) ? row.metadata.recipient_roles : ["unspecified"],
               });
             }
           }
