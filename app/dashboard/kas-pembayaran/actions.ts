@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { getAccessContext } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyTenantRoles } from "@/lib/notifications/delivery";
 
 type PaymentResult = { ok: true; paymentId: string } | { ok: false; error: string };
 type EvidenceResult = { ok: true; fileName: string } | { ok: false; error: string };
@@ -157,6 +158,26 @@ export async function postApCashierPayment(input: {
       return { ok: false, error: `Pembayaran ditolak database: ${msg.replace(/[\\u0000-\\u001f\\u007f]/g, " ").slice(0, 220)}` };
     }
     if (typeof data !== "string" || !UUID.test(data)) return { ok: false, error: "Layanan pembayaran tidak mengembalikan nomor transaksi." };
+    const { data: paidExpense } = await admin.from("expenses")
+      .select("id,project_id,created_by")
+      .eq("tenant_id", actor.tenantId)
+      .eq("id", input.expenseId)
+      .maybeSingle();
+    if (paidExpense) {
+      await notifyTenantRoles({
+        tenantId: actor.tenantId,
+        actorUserId: actor.userId,
+        recipientRoles: ["Finance", "Management"],
+        recipientUserIds: paidExpense.created_by ? [paidExpense.created_by] : [],
+        eventKey: "expense.paid",
+        title: "Expenses Sudah Dibayar",
+        body: "Pembayaran voucher Expenses telah berhasil diselesaikan oleh Kasir.",
+        entityType: "expense",
+        entityId: paidExpense.id,
+        projectId: paidExpense.project_id,
+        targetPath: "/dashboard/pengeluaran",
+      });
+    }
     revalidatePath("/dashboard/kas-pembayaran");
     revalidatePath("/dashboard/ap");
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
