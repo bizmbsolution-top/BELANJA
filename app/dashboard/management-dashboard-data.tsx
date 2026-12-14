@@ -35,10 +35,21 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const broad = access.tenantRole === "superadmin";
   const isSuperadmin = broad;
   const role = isSuperadmin ? "Superadmin" : access.activeRole ?? "Operasional";
+  const { data: cashBankPermission, error: cashBankPermissionError } = isSuperadmin
+    ? { data: { effect: "allow" }, error: null }
+    : await admin.from("tenant_user_permission_overrides")
+        .select("effect")
+        .eq("tenant_id", access.tenantId)
+        .eq("user_id", access.userId)
+        .eq("permission_key", "cash_bank.view")
+        .maybeSingle();
+  if (cashBankPermissionError) throw new Error("Izin Kas & Bank tidak dapat diverifikasi.");
+  const canViewFinanceSummary = isSuperadmin ||
+    (["Finance", "Management"].includes(role) && cashBankPermission?.effect === "allow");
   const roleWidgets: Record<string, string[]> = {
     Management: ["Finance", "Stok", "Margin", "Penjualan", "Pengeluaran", "Hutang Piutang"],
     Finance: ["Finance", "Margin", "Penjualan", "Pengeluaran", "Hutang Piutang"],
-    Cashier: ["Finance", "Pengeluaran", "Hutang Piutang"],
+    Cashier: ["Pengeluaran", "Hutang Piutang"],
     Sales: ["Stok", "Margin", "Penjualan", "Pengeluaran", "Hutang Piutang"],
     Procurement: ["Stok", "Pengeluaran", "Hutang Piutang"],
     Warehouse: ["Stok", "Pengeluaran"],
@@ -104,8 +115,12 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
     {data:purchaseRequests,error:purchaseRequestError},{data:purchaseReceipts,error:purchaseReceiptError},
     {data:purchasePayments,error:purchasePaymentError}
   ] = await Promise.all([
-    admin.from("finance_cash_ledger").select("entry_type,amount,transaction_at").eq("tenant_id",access.tenantId).order("transaction_at"),
-    admin.from("project_cash_ledger").select("project_id,entry_type,amount,created_at").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds),
+    canViewFinanceSummary
+      ? admin.from("finance_cash_ledger").select("entry_type,amount,transaction_at").eq("tenant_id",access.tenantId).order("transaction_at")
+      : Promise.resolve({ data: [], error: null }),
+    canViewFinanceSummary
+      ? admin.from("project_cash_ledger").select("project_id,entry_type,amount,created_at").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds)
+      : Promise.resolve({ data: [], error: null }),
     admin.from("inventory_lots").select("id,project_id,warehouse_id,initial_weight_kg,grade_value,grade_unit,purchase_price_per_kg,is_cancelled,is_returned,is_problematic").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds).limit(5000),
     admin.from("inventory_movements").select("lot_id,project_id,warehouse_id,movement_type,weight_kg,created_at").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds).limit(10000),
     admin.from("sales_orders").select("id,code,project_id,ba_date,final_grade_value,final_grade_unit,final_amount,pph_amount,initial_ar_amount,status").eq("tenant_id",access.tenantId).eq("status","Selesai").not("ba_date","is",null).gte("ba_date",range.from).lte("ba_date",range.to).in("project_id",projectFilterIds).order("ba_date",{ascending:false}).limit(1500),
@@ -131,7 +146,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   for(const lot of visibleLots){if(lot.is_cancelled)continue;const balance=Math.max(0,lotBalances.get(lot.id)??0);if(balance<=0.0001)continue;stockKg+=balance;stockValue+=balance*n(lot.purchase_price_per_kg);}
 
   const financeOpening=(financeRows??[]).find(r=>r.entry_type==="opening_balance");
-  const canSeeTenantFinance=broad||projectScope?.scope_mode==="all";
+  const canSeeTenantFinance=canViewFinanceSummary&&(broad||projectScope?.scope_mode==="all");
   const financeBalance=canSeeTenantFinance&&financeOpening?(financeRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-n(r.amount):n(r.amount)),0):null;
   const projectCash=(cashRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-Math.abs(n(r.amount)):Math.abs(n(r.amount))),0);
   const financeTotal=financeBalance===null?null:financeBalance+projectCash;
@@ -236,7 +251,9 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   ];
 
   const allowedWidgets = new Set(isSuperadmin ? roleWidgets.Management : (roleWidgets[role] ?? []));
-  const visibleMetrics = metrics.filter(metric => allowedWidgets.has(metric.title));
+  const visibleMetrics = metrics.filter(metric =>
+    allowedWidgets.has(metric.title) && (metric.title !== "Finance" || canViewFinanceSummary)
+  );
   const showGradeChart = isSuperadmin || role === "Management" || role === "Finance" || role === "Sales";
   return <ManagementDashboard companyName={companyName} roleLabel={role} metrics={visibleMetrics} grades={showGradeChart ? grades : []} showGradeChart={showGradeChart} period={period} periodLabel={range.label} selectedProject={selectedProject} projectLabel={projectLabel} projects={scopedProjects.map(p=>({id:p.id,code:p.code,name:p.name}))}/>;
 }
