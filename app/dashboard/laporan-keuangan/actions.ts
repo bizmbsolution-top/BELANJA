@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireAnyRole } from "@/lib/auth/authorization";
+import { requireMenuViewPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function setFinanceOpeningBalance(formData: FormData) {
-  const context = await requireAnyRole(["Finance"]);
+  const context = await requireMenuViewPermission("cash_bank.view", ["Finance"]);
   if (!context.tenantId) redirect("/akses-ditolak");
 
   const openingDate = String(formData.get("openingDate") ?? "");
