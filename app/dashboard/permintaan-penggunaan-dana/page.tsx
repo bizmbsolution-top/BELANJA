@@ -52,7 +52,9 @@ export default async function FundRequestPage() {
     for (const user of data.users) {
       if (requesterIds.includes(user.id)) {
         const email = user.email ?? "pengguna";
-        requesterById.set(user.id, { email, name: displayName(email) });
+        const metadata = user.user_metadata ?? {};
+        const metadataName = [metadata.full_name, metadata.name, metadata.display_name].find(value => typeof value === "string" && value.trim());
+        requesterById.set(user.id, { email, name: String(metadataName || displayName(email)) });
       }
     }
     if (data.users.length < 1000) break;
