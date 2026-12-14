@@ -111,7 +111,7 @@ export async function executeFundRequest(input: { requestId: string; amount: str
     if (!["Tunai", "Transfer"].includes(method)) return { ok: false, error: "Metode penyerahan dana tidak valid." };
     if (note.length > 500) return { ok: false, error: "Catatan maksimal 500 karakter." };
     const admin = createAdminClient();
-    const { data: request } = await admin.from("fund_requests").select("project_id,request_amount,status").eq("tenant_id",actor.tenantId).eq("id", requestId).maybeSingle();
+    const { data: request } = await admin.from("fund_requests").select("project_id,request_amount,status,requested_by").eq("tenant_id",actor.tenantId).eq("id", requestId).maybeSingle();
     if (!request || request.status !== "Menunggu Eksekusi") return { ok: false, error: "Permintaan tidak ditemukan atau sudah dieksekusi." };
     await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin" || actor.roles.includes("Finance"), actor.tenantId);
     if (amount < Number(request.request_amount)) return { ok: false, error: "Nominal aktual tidak boleh kurang dari nominal yang diminta." };
@@ -120,6 +120,19 @@ export async function executeFundRequest(input: { requestId: string; amount: str
       p_payment_method: method, p_execution_note: note || null,
     });
     if (error) return { ok: false, error: error.message.includes("less than") ? "Nominal aktual tidak boleh kurang dari nominal yang diminta." : "Eksekusi dana gagal. Permintaan mungkin sudah diproses." };
+    await notifyTenantRoles({
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      recipientRoles: ["Cashier"],
+      recipientUserIds: request.requested_by ? [request.requested_by] : [],
+      eventKey: "fund_request.executed",
+      title: "Permintaan Dana Telah Dieksekusi",
+      body: "Finance telah menyelesaikan penyerahan dana untuk permintaan Kasir.",
+      entityType: "fund_request",
+      entityId: requestId,
+      projectId: request.project_id,
+      targetPath: "/dashboard/permintaan-penggunaan-dana",
+    });
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
     revalidatePath("/dashboard/kas-pembayaran");
     return { ok: true };
