@@ -118,6 +118,7 @@ function Brand({ companyName, companyLogoUrl }: { companyName: string; companyLo
 export default function DashboardShell({ children, email, displayName, roles, isSuperadmin, activeTenantId, availableTenants, availableRoles, activeRole, companyName, companyLogoUrl, canViewAp }: Props) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSection, setMobileSection] = useState<"kegiatan" | "keuangan" | "lainnya" | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -220,6 +221,19 @@ export default function DashboardShell({ children, email, displayName, roles, is
       ),
     }))
     .filter((group) => group.items.length > 0);
+
+  const mobileSections = {
+    kegiatan: visibleGroups.filter((group) => group.title === "KEGIATAN"),
+    keuangan: visibleGroups.filter((group) => group.title === "KEUANGAN").map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (activeRole === "Management") return false;
+        if (["Procurement", "Sales", "Warehouse"].includes(activeRole ?? "")) return item.href === "/dashboard/pengeluaran";
+        return true;
+      }),
+    })).filter((group) => group.items.length > 0),
+    lainnya: visibleGroups.filter((group) => ["LAPORAN", "MASTER DATA", "ADMINISTRASI"].includes(group.title)),
+  };
 
   function toggleGroup(title: string) {
     setCollapsedGroups((current) =>
@@ -424,6 +438,36 @@ export default function DashboardShell({ children, email, displayName, roles, is
           </div>
         </header>
         <main className={styles.content}>{children}</main>
+        <nav className={styles.mobileBottomNav} aria-label="Navigasi utama">
+          <Link href="/dashboard" className={pathname === "/dashboard" ? styles.mobileNavActive : styles.mobileNavLink} onClick={() => setMobileSection(null)}>
+            <span aria-hidden="true">⌂</span><small>Beranda</small>
+          </Link>
+          {(["kegiatan", "keuangan", "lainnya"] as const).map((section) => (
+            <button key={section} type="button"
+              className={mobileSection === section ? styles.mobileNavActive : styles.mobileNavLink}
+              aria-expanded={mobileSection === section}
+              onClick={() => setMobileSection((current) => current === section ? null : section)}>
+              <span aria-hidden="true">{section === "kegiatan" ? "＋" : section === "keuangan" ? "◇" : "•••"}</span>
+              <small>{section === "kegiatan" ? "Kegiatan" : section === "keuangan" ? "Keuangan" : "Lainnya"}</small>
+            </button>
+          ))}
+        </nav>
+        {mobileSection && (
+          <div className={styles.mobileSectionBackdrop} onClick={() => setMobileSection(null)}>
+            <section className={styles.mobileSectionPanel} aria-label={mobileSection} onClick={(event) => event.stopPropagation()}>
+              <div className={styles.mobileSectionHeader}>
+                <strong>{mobileSection === "kegiatan" ? "Kegiatan" : mobileSection === "keuangan" ? "Keuangan" : "Lainnya"}</strong>
+                <button type="button" onClick={() => setMobileSection(null)} aria-label="Tutup">×</button>
+              </div>
+              {mobileSections[mobileSection].flatMap((group) => group.items).map((item) => item.href && (
+                <Link key={item.label} href={item.href} className={styles.mobileSectionLink} onClick={() => setMobileSection(null)}>
+                  {item.label}<span aria-hidden="true">›</span>
+                </Link>
+              ))}
+              {mobileSections[mobileSection].every((group) => group.items.length === 0) && <p className={styles.mobileSectionEmpty}>Belum ada menu yang tersedia untuk mode kerja ini.</p>}
+            </section>
+          </div>
+        )}
       </div>
     </div>
   );
