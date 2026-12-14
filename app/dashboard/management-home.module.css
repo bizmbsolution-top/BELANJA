@@ -21,3 +21,35 @@
 @media(max-width:560px){.page{padding:20px 14px 30px}.grid{gap:10px}.card{min-height:124px;padding:14px}.cardCount{font-size:27px}}
 :global(.app[data-theme="dark"]) .card,:global(.app[data-theme="dark"]) .section{border-color:#34445c;background:#162338;color:#e5edf8}
 :global(.app[data-theme="dark"]) .sectionHeader,:global(.app[data-theme="dark"]) .notification{border-color:#34445c}
+
+
+:global([data-theme="dark"]) .card,
+:global([data-theme="dark"]) .section {
+  border-color: #34445c;
+  background: #162338;
+  color: #e5edf8;
+}
+:global([data-theme="dark"]) .card {
+  box-shadow: 0 5px 18px rgba(0, 0, 0, .18);
+}
+:global([data-theme="dark"]) .card:hover {
+  border-color: #58708f;
+  background: #1b2c43;
+}
+:global([data-theme="dark"]) .sectionHeader,
+:global([data-theme="dark"]) .notification {
+  border-color: #34445c;
+}
+:global([data-theme="dark"]) .sectionHeader h2,
+:global([data-theme="dark"]) .notification strong {
+  color: #e5edf8;
+}
+:global([data-theme="dark"]) .sectionHeader p,
+:global([data-theme="dark"]) .notification span,
+:global([data-theme="dark"]) .notification time,
+:global([data-theme="dark"]) .empty {
+  color: #b8c5d8;
+}
+:global([data-theme="dark"]) .notification:hover {
+  background: #1b2c43;
+}
