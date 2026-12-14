@@ -1,6 +1,7 @@
 import { requireActiveUser } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ManagementDashboardData } from "./management-dashboard-data";
+import ManagementHome from "./management-home";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -26,6 +27,10 @@ export default async function DashboardPage({
 
   if (companyError || !company) {
     throw new Error("Profil perusahaan gagal dimuat.");
+  }
+
+  if (access.activeRole === "Management") {
+    return <ManagementHome access={access} companyName={company.name} />;
   }
 
   return (
