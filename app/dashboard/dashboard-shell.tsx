@@ -399,7 +399,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
                     {theme === "light" ? "Mode gelap" : "Mode terang"}
                   </button>
-                  {!isSuperadmin && (activeRole === "Procurement" || activeRole === "Finance") && (
+                  {!isSuperadmin && (["Procurement", "Cashier", "Finance", "Sales", "Management"].includes(activeRole ?? "")) && (
                     <div>
                       <button
                         className={styles.profileTheme}
