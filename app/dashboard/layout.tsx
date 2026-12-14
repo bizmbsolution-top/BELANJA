@@ -21,7 +21,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // These reads are independent after the access context is verified.
   // Run them concurrently to avoid serial network round-trips.
-  const [companyResult, membershipsResult, apPermissionResult] = await Promise.all([
+  const [companyResult, membershipsResult, permissionResults] = await Promise.all([
     admin
       .from("tenants")
       .select("name,logo_url")
@@ -34,23 +34,31 @@ export default async function DashboardLayout({ children }: { children: React.Re
       .eq("is_active", true)
       .eq("tenants.status", "active"),
     context.tenantRole === "superadmin"
-      ? Promise.resolve({ data: { effect: "allow" }, error: null })
+      ? Promise.resolve({ data: [
+          { permission_key: "ap.view", effect: "allow" },
+          { permission_key: "cash_bank.view", effect: "allow" },
+          { permission_key: "cashier_funds.view", effect: "allow" },
+          { permission_key: "expenses.view", effect: "allow" },
+        ], error: null })
       : admin
           .from("tenant_user_permission_overrides")
-          .select("effect")
+          .select("permission_key,effect")
           .eq("tenant_id", context.tenantId)
           .eq("user_id", context.userId)
-          .eq("permission_key", "ap.view")
-          .maybeSingle(),
+          .in("permission_key", ["ap.view", "cash_bank.view", "cashier_funds.view", "expenses.view"]),
   ]);
 
   const { data: company, error: companyError } = companyResult;
   if (companyError || !company) throw new Error("Profil perusahaan aktif gagal dimuat.");
 
   const { data: memberships } = membershipsResult;
-  const { data: apPermission, error: apPermissionError } = apPermissionResult;
-  if (apPermissionError) throw new Error("Izin menu AP gagal diperiksa.");
-  const canViewAp = apPermission?.effect === "allow";
+  const { data: permissionRows, error: permissionError } = permissionResults;
+  if (permissionError) throw new Error("Izin menu gagal diperiksa.");
+  const permissionMap = new Map((permissionRows ?? []).map((row) => [row.permission_key, row.effect]));
+  const canViewAp = permissionMap.get("ap.view") === "allow";
+  const canViewCashBank = permissionMap.get("cash_bank.view") === "allow";
+  const canViewCashierFunds = permissionMap.get("cashier_funds.view") === "allow";
+  const canViewExpenses = permissionMap.get("expenses.view") === "allow";
 
   const tenantIds = (memberships ?? []).map((item) => item.tenant_id);
   const { data: activeProfiles } = tenantIds.length
@@ -83,6 +91,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       companyName={company.name}
       companyLogoUrl={company.logo_url}
       canViewAp={canViewAp}
+      canViewCashBank={canViewCashBank}
+      canViewCashierFunds={canViewCashierFunds}
+      canViewExpenses={canViewExpenses}
     >
       {children}
     </DashboardShell>
