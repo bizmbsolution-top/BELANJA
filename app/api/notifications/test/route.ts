@@ -19,8 +19,8 @@ export async function POST() {
     return NextResponse.json({ error: "Status akses tidak dapat diverifikasi." }, { status: 500 });
   }
 
-  if (context.isOwner || !context.tenantId || !context.roles.includes("Procurement")) {
-    return NextResponse.json({ error: "Uji notifikasi hanya tersedia untuk user Procurement." }, { status: 403 });
+  if (context.isOwner || !context.tenantId || !context.roles.some((role) => ["Procurement", "Finance"].includes(role))) {
+    return NextResponse.json({ error: "Uji notifikasi hanya tersedia untuk user Finance dan Procurement." }, { status: 403 });
   }
 
   try {
@@ -53,7 +53,7 @@ export async function POST() {
       actor_user_id: context.userId,
       event_key: "notification.push.test",
       title: "Uji Notifikasi BELANJA",
-      body: "Web Push Procurement berhasil dipicu. Ini hanya pesan uji, bukan transaksi.",
+      body: "Web Push BELANJA berhasil dipicu. Ini hanya pesan uji, bukan transaksi.",
       entity_type: "notification_test",
       entity_id: testId,
       target_path: "/dashboard",
@@ -67,7 +67,7 @@ export async function POST() {
     }
 
     await sendNotificationPushes([inserted]);
-    return NextResponse.json({ ok: true, message: "Notifikasi uji telah dipicu untuk perangkat Procurement." });
+    return NextResponse.json({ ok: true, message: "Notifikasi uji telah dipicu untuk perangkat ini." });
   } catch (error) {
     console.error("[NOTIFICATION TEST]", error);
     return NextResponse.json({ error: "Notifikasi uji gagal diproses." }, { status: 500 });
