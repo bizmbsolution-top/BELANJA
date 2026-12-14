@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendNotificationPushes } from "@/lib/notifications/push";
 
 type NotifyInput = {
   tenantId: string | null;
@@ -97,11 +98,15 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
       }));
 
     if (!rows.length) return;
-    const { error } = await admin.from("notifications").upsert(rows, {
+    const { data: inserted, error } = await admin.from("notifications").upsert(rows, {
       onConflict: "tenant_id,recipient_user_id,dedupe_key",
       ignoreDuplicates: true,
-    });
-    if (error) console.error("[NOTIFICATION DELIVERY]", error.message);
+    }).select("id,tenant_id,recipient_user_id,title,body,target_path");
+    if (error) {
+      console.error("[NOTIFICATION DELIVERY]", error.message);
+      return;
+    }
+    if (inserted?.length) await sendNotificationPushes(inserted);
   } catch (error) {
     console.error("[NOTIFICATION DELIVERY]", error);
   }
