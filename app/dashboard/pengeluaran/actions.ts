@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAnyRole, requireApPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { notifyTenantRoles } from "@/lib/notifications/delivery";
+import { notifyTenantRoles, notifyTenantUsers } from "@/lib/notifications/delivery";
 
 const EXPENSE_ROLES = ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"] as const;
 const BUCKET = "expense-billings";
@@ -156,6 +156,17 @@ export async function payExpense(input: { expenseId: string; paymentMethod: stri
       const msg = error.message.toLowerCase();
       return { ok: false, error: msg.includes("insufficient") ? "Saldo Kasir Project tidak mencukupi. Pembayaran diblokir; tidak ada pembayaran parsial." : "Pembayaran gagal. Voucher mungkin sudah diproses." };
     }
+    await notifyTenantUsers({
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      recipientUserIds: [current.created_by],
+      eventKey: "expense.paid",
+      title: "Expenses telah dibayar",
+      body: "Pengajuan Expenses Anda telah berhasil dibayar oleh Kasir.",
+      entityType: "expense",
+      entityId: input.expenseId,
+      targetPath: "/dashboard/pengeluaran",
+    });
     revalidatePath("/dashboard/pengeluaran");
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
     return { ok: true };
