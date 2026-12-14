@@ -156,6 +156,19 @@ export async function payExpense(input: { expenseId: string; paymentMethod: stri
       const msg = error.message.toLowerCase();
       return { ok: false, error: msg.includes("insufficient") ? "Saldo Kasir Project tidak mencukupi. Pembayaran diblokir; tidak ada pembayaran parsial." : "Pembayaran gagal. Voucher mungkin sudah diproses." };
     }
+    await notifyTenantRoles({
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      recipientRoles: ["Finance", "Management"],
+      recipientUserIds: current.created_by ? [current.created_by] : [],
+      eventKey: "expense.paid",
+      title: "Expenses Sudah Dibayar",
+      body: "Pembayaran voucher Expenses telah berhasil diselesaikan oleh Kasir.",
+      entityType: "expense",
+      entityId: input.expenseId,
+      projectId: current.project_id,
+      targetPath: "/dashboard/pengeluaran",
+    });
     revalidatePath("/dashboard/pengeluaran");
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
     return { ok: true };
