@@ -1,7 +1,7 @@
 import Link from "next/link";
 import styles from "./business-summary.module.css";
 
-type Metric = { title: string; value: string; subtitle: string; detail: string; href: string; tone: string };
+type Metric = { title: string; value: string; subtitle: string; detail: string; href?: string; tone: string };
 export default function BusinessSummary({ metrics, period, periodLabel }: { metrics: Metric[]; period: string; periodLabel: string }) {
   return <main className={styles.page}>
     <header className={styles.header}>
@@ -14,13 +14,18 @@ export default function BusinessSummary({ metrics, period, periodLabel }: { metr
     </header>
     <p className={styles.context}>Periode data: <strong>{periodLabel}</strong></p>
     <section className={styles.grid} aria-label="Enam ringkasan keuangan">
-      {metrics.map((metric) => <Link key={metric.title} href={metric.href} className={styles.card} data-tone={metric.tone}>
+      {metrics.map((metric) => metric.href ? <Link key={metric.title} href={metric.href} className={styles.card} data-tone={metric.tone}>
         <span className={styles.title}>{metric.title}</span>
         <strong className={styles.value}>{metric.value}</strong>
         <span className={styles.subtitle}>{metric.subtitle}</span>
         <span className={styles.detail}>{metric.detail}</span>
         <span className={styles.open}>Buka detail <span aria-hidden="true">→</span></span>
-      </Link>)}
+      </Link> : <div key={metric.title} className={styles.card} data-tone={metric.tone} data-disabled="true">
+        <span className={styles.title}>{metric.title}</span>
+        <strong className={styles.value}>{metric.value}</strong>
+        <span className={styles.subtitle}>{metric.subtitle}</span>
+        <span className={styles.detail}>{metric.detail}</span>
+      </div>)}
     </section>
   </main>;
 }
