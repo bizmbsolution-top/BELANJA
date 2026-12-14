@@ -35,10 +35,21 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
       .eq("tenant_id", input.tenantId)
       .eq("is_active", true);
 
-    if (memberError || !members?.length) return;
+    if (memberError || !members?.length) {
+      console.warn("[NOTIFICATION DELIVERY]", {
+        eventKey: input.eventKey,
+        stage: "membership_lookup",
+        result: memberError ? "query_failed" : "no_active_members",
+        errorName: memberError?.name,
+      });
+      return;
+    }
 
     const userIds = members.map((row) => row.user_id).filter((id) => id !== input.actorUserId);
-    if (!userIds.length) return;
+    if (!userIds.length) {
+      console.warn("[NOTIFICATION DELIVERY]", { eventKey: input.eventKey, stage: "membership_lookup", result: "no_other_recipients" });
+      return;
+    }
 
     const { data: profiles, error: profileError } = await admin
       .from("tenant_user_access_profiles")
@@ -47,12 +58,23 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
       .eq("is_active", true)
       .in("user_id", userIds);
 
-    if (profileError || !profiles?.length) return;
+    if (profileError || !profiles?.length) {
+      console.warn("[NOTIFICATION DELIVERY]", {
+        eventKey: input.eventKey,
+        stage: "role_lookup",
+        result: profileError ? "query_failed" : "no_active_profiles",
+        errorName: profileError?.name,
+      });
+      return;
+    }
 
     const matching = profiles.filter((profile) =>
       Array.isArray(profile.roles) && profile.roles.some((role: string) => input.recipientRoles.includes(role))
     );
-    if (!matching.length) return;
+    if (!matching.length) {
+      console.warn("[NOTIFICATION DELIVERY]", { eventKey: input.eventKey, stage: "role_lookup", result: "no_matching_roles" });
+      return;
+    }
 
     const needsProjectScope = matching
       .filter((profile) => !profile.roles.some((role: string) =>
@@ -69,7 +91,15 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
         .eq("dimension", "project")
         .in("user_id", needsProjectScope);
 
-      if (scopeError) return;
+      if (scopeError) {
+        console.error("[NOTIFICATION DELIVERY]", {
+          eventKey: input.eventKey,
+          stage: "project_scope_lookup",
+          result: "query_failed",
+          errorName: scopeError.name,
+        });
+        return;
+      }
       for (const scope of scopes ?? []) {
         if (scope.scope_mode === "all" ||
           (scope.scope_mode === "selected" && Array.isArray(scope.resource_ids) &&
@@ -97,15 +127,35 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
         dedupe_key: input.eventKey + ":" + input.entityId,
       }));
 
-    if (!rows.length) return;
+    if (!rows.length) {
+      console.warn("[NOTIFICATION DELIVERY]", { eventKey: input.eventKey, stage: "recipient_resolution", result: "no_recipients_after_scope" });
+      return;
+    }
+    console.info("[NOTIFICATION DELIVERY]", {
+      eventKey: input.eventKey,
+      stage: "recipient_resolution",
+      result: "recipients_resolved",
+      recipientCount: rows.length,
+    });
     const { data: inserted, error } = await admin.from("notifications").upsert(rows, {
       onConflict: "tenant_id,recipient_user_id,dedupe_key",
       ignoreDuplicates: true,
     }).select("id,tenant_id,recipient_user_id,title,body,target_path");
     if (error) {
-      console.error("[NOTIFICATION DELIVERY]", error.message);
+      console.error("[NOTIFICATION DELIVERY]", {
+        eventKey: input.eventKey,
+        stage: "notification_insert",
+        result: "failed",
+        errorName: error.name,
+      });
       return;
     }
+    console.info("[NOTIFICATION DELIVERY]", {
+      eventKey: input.eventKey,
+      stage: "notification_insert",
+      result: "completed",
+      insertedCount: inserted?.length ?? 0,
+    });
     if (inserted?.length) await sendNotificationPushes(inserted);
   } catch (error) {
     console.error("[NOTIFICATION DELIVERY]", error);
