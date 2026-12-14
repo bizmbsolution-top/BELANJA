@@ -342,3 +342,41 @@
     padding: 9px;
   }
 }
+
+
+.applicant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px 18px;
+  margin-top: 12px;
+  padding: 11px 13px;
+  border: 1px solid #d9e3f0;
+  border-radius: 10px;
+  background: #f5f8fc;
+}
+.applicant > div { display: grid; gap: 4px; min-width: 0; }
+.applicant span {
+  color: #52647d;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .025em;
+}
+.applicant strong {
+  color: #172b4d;
+  font-size: 16px;
+  font-weight: 850;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.applicant > div:last-child strong { font-size: 14px; font-weight: 800; }
+:global([data-theme="dark"]) .applicant {
+  background: #1b2d46;
+  border-color: #405879;
+}
+:global([data-theme="dark"]) .applicant span { color: #c0cde0; }
+:global([data-theme="dark"]) .applicant strong { color: #f1f5fb; }
+@media (max-width: 700px) {
+  .applicant { grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 11px 12px; }
+  .applicant strong { font-size: 17px; }
+  .applicant > div:last-child strong { font-size: 15px; }
+}
