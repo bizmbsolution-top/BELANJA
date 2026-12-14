@@ -12,8 +12,14 @@ alter table public.tenant_user_permission_overrides
     'fund_utilization.post_recognition',
     'payment.post',
     'payment.allocate',
-    'ap.create_edit',
+    'ap.view',
+    'ap.create',
+    'ap.update',
     'ap.submit',
+    'supplier.view',
+    'supplier.create',
+    'supplier.update',
+    'supplier.archive',
     'cash_bank.view',
     'cashier_funds.view',
     'expenses.view'
@@ -51,10 +57,24 @@ begin
     if exists(select 1 from unnest(p_warehouse_ids) x where not exists(select 1 from public.warehouses w where w.id::text=x and w.tenant_id=p_tenant_id))
       then raise exception 'Warehouse scope contains a resource from another tenant'; end if;
   elsif coalesce(cardinality(p_warehouse_ids),0)>0 then raise exception 'Warehouse IDs supplied without selected scope'; end if;
-  foreach v_permission_key in array array['transaction.post_recognition','fund_utilization.post_recognition','payment.post','payment.allocate','ap.create_edit','ap.submit','cash_bank.view','cashier_funds.view','expenses.view'] loop
+  foreach v_permission_key in array array['transaction.post_recognition','fund_utilization.post_recognition','payment.post','payment.allocate','ap.view','ap.create','ap.update','ap.submit','supplier.view','supplier.create','supplier.update','supplier.archive','cash_bank.view','cashier_funds.view','expenses.view'] loop
     v_effect:=p_permissions->>v_permission_key;
     if coalesce(v_effect,'') not in ('unset','allow','deny') then raise exception 'Invalid permission effect for %',v_permission_key; end if;
   end loop;
+  -- Preserve existing access for users already assigned to this tenant before
+  -- these visibility controls existed. New users are not seeded and remain unset.
+  insert into public.tenant_user_permission_overrides(tenant_id,user_id,permission_key,effect)
+  select p.tenant_id,p.user_id,v.permission_key,'allow'
+  from public.tenant_user_access_profiles p
+  cross join lateral (values
+    ('cash_bank.view'::text, array['Cashier','Finance','Management']::text[]),
+    ('cashier_funds.view'::text, array['Cashier','Finance','Management']::text[]),
+    ('expenses.view'::text, array['Procurement','Sales','Cashier','Finance','Warehouse','Management']::text[])
+  ) as v(permission_key, eligible_roles)
+  where p.tenant_id=p_tenant_id and p.user_id=p_target_user_id
+    and p.roles && v.eligible_roles
+  on conflict (tenant_id,user_id,permission_key) do nothing;
+
   select jsonb_build_object(
     'roles',(select roles from public.tenant_user_access_profiles where tenant_id=p_tenant_id and user_id=p_target_user_id),
     'is_active',(select is_active from public.tenant_user_access_profiles where tenant_id=p_tenant_id and user_id=p_target_user_id),
@@ -76,7 +96,7 @@ begin
       on conflict(tenant_id,user_id,dimension) do update set scope_mode=excluded.scope_mode,resource_ids=excluded.resource_ids,updated_at=now(),updated_by=p_actor_user_id;
     end if;
   end loop;
-  foreach v_permission_key in array array['transaction.post_recognition','fund_utilization.post_recognition','payment.post','payment.allocate','ap.create_edit','ap.submit'] loop
+  foreach v_permission_key in array array['transaction.post_recognition','fund_utilization.post_recognition','payment.post','payment.allocate','ap.view','ap.create','ap.update','ap.submit','supplier.view','supplier.create','supplier.update','supplier.archive','cash_bank.view','cashier_funds.view','expenses.view'] loop
     v_effect:=p_permissions->>v_permission_key;
     if v_effect='unset' then
       delete from public.tenant_user_permission_overrides where tenant_id=p_tenant_id and user_id=p_target_user_id and permission_key=v_permission_key;
