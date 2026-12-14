@@ -165,7 +165,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
       const response = await fetch("/api/notifications/test", { method: "POST" });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Notifikasi uji gagal dikirim.");
-      setPushTestMessage("Notifikasi uji berhasil dipicu. Periksa notifikasi Android.");
+      setPushTestMessage("Notifikasi uji berhasil dipicu. Periksa banner dan bunyi pada perangkat ini.");
     } catch (error) {
       setPushTestMessage(error instanceof Error ? error.message : "Notifikasi uji gagal dikirim.");
     } finally {
@@ -348,7 +348,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     {unreadCount > 0 && <button type="button" onClick={() => void markAllRead().catch(() => setNotificationsError("Notifikasi gagal diperbarui."))}>Tandai semua dibaca</button>}
                   </div>
                   <NotificationPushControl />
-                  {!isSuperadmin && activeRole === "Procurement" && (
+                  {!isSuperadmin && (activeRole === "Procurement" || activeRole === "Finance") && (
                     <div className={styles.notificationPushTest}>
                       <button type="button" onClick={() => void sendPushTest()} disabled={pushTestLoading}>
                         {pushTestLoading ? "Mengirim uji..." : "Kirim Notifikasi Uji"}
