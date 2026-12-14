@@ -26,11 +26,19 @@ export default async function ManagementHome({ access, companyName }: { access: 
     : (projects ?? []).filter((project) => (scope.resource_ids ?? []).includes(project.id)).map((project) => project.id);
   const projectIds = allowed.length ? allowed : [ZERO_ID];
 
+  const { data: permissionRows, error: permissionError } = access.tenantRole === "superadmin"
+    ? { data: [{ permission_key: "cashier_funds.view", effect: "allow" }, { permission_key: "expenses.view", effect: "allow" }], error: null }
+    : await admin.from("tenant_user_permission_overrides").select("permission_key,effect").eq("tenant_id", access.tenantId).eq("user_id", access.userId).in("permission_key", ["cashier_funds.view", "expenses.view"]);
+  if (permissionError) throw new Error("Izin menu Management gagal diverifikasi.");
+  const permissions = new Map((permissionRows ?? []).map((row) => [row.permission_key, row.effect]));
+  const canViewFunds = permissions.get("cashier_funds.view") === "allow";
+  const canViewExpenses = permissions.get("expenses.view") === "allow";
+
   const [funds, purchases, sales, expenses, notifications] = await Promise.all([
-    admin.from("fund_requests").select("id", { count: "exact", head: true }).eq("tenant_id", access.tenantId).in("project_id", projectIds).eq("status", "Menunggu Eksekusi"),
+    canViewFunds ? admin.from("fund_requests").select("id", { count: "exact", head: true }).eq("tenant_id", access.tenantId).in("project_id", projectIds).eq("status", "Menunggu Eksekusi") : Promise.resolve({ count: 0, error: null }),
     admin.from("purchase_requests").select("id", { count: "exact", head: true }).eq("tenant_id", access.tenantId).in("project_id", projectIds).eq("status", "Menunggu Barang"),
     admin.from("sales_orders").select("id", { count: "exact", head: true }).eq("tenant_id", access.tenantId).in("project_id", projectIds).in("status", ["Draft", "Dikirim"]),
-    admin.from("expenses").select("id", { count: "exact", head: true }).eq("tenant_id", access.tenantId).in("project_id", projectIds).in("status", ["Draft", "Menunggu Pembayaran", "Partial"]),
+    canViewExpenses ? admin.from("expenses").select("id", { count: "exact", head: true }).eq("tenant_id", access.tenantId).in("project_id", projectIds).in("status", ["Draft", "Menunggu Pembayaran", "Partial"]) : Promise.resolve({ count: 0, error: null }),
     admin.from("notifications").select("id,title,body,target_path,created_at,read_at").eq("tenant_id", access.tenantId).eq("recipient_user_id", access.userId).order("created_at", { ascending: false }).limit(8),
   ]);
   if ([funds.error, purchases.error, sales.error, expenses.error, notifications.error].some(Boolean)) {
@@ -38,10 +46,10 @@ export default async function ManagementHome({ access, companyName }: { access: 
   }
 
   const cards = [
-    { title: "Menunggu Eksekusi Dana", count: funds.count ?? 0, note: "Permintaan dana menunggu tindak lanjut", href: "/dashboard/permintaan-penggunaan-dana", tone: "#2563eb" },
+    ...(canViewFunds ? [{ title: "Menunggu Eksekusi Dana", count: funds.count ?? 0, note: "Permintaan dana menunggu tindak lanjut", href: "/dashboard/permintaan-penggunaan-dana", tone: "#2563eb" }] : []),
     { title: "Menunggu Barang", count: purchases.count ?? 0, note: "Pembelian yang belum selesai diterima", href: "/dashboard/pembelian", tone: "#0891b2" },
     { title: "Penjualan Berjalan", count: sales.count ?? 0, note: "Draft atau pengiriman belum selesai", href: "/dashboard/penjualan", tone: "#16a34a" },
-    { title: "Expenses Perlu Tindakan", count: expenses.count ?? 0, note: "Draft, menunggu pembayaran, atau parsial", href: "/dashboard/pengeluaran", tone: "#d97706" },
+    ...(canViewExpenses ? [{ title: "Expenses Perlu Tindakan", count: expenses.count ?? 0, note: "Draft, menunggu pembayaran, atau parsial", href: "/dashboard/pengeluaran", tone: "#d97706" }] : []),
   ];
 
   const dateLabel = new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeZone: "Asia/Jakarta" }).format(new Date());
