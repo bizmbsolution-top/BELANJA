@@ -1,4 +1,4 @@
-import { requireAnyRole } from "@/lib/auth/authorization";
+import { guardPage, requireMenuViewPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import CashFlowReport, { type FinanceLedgerRow, type ProjectCashRow, type CashProject } from "./cash-report";
 
@@ -8,7 +8,7 @@ export const revalidate = 0;
 type PageProps = { searchParams: Promise<{ openingError?: string; openingSaved?: string }> };
 
 export default async function FinancialReportPage({ searchParams }: PageProps) {
-  const context = await requireAnyRole(["Finance", "Management"]);
+  const context = await guardPage(() => requireMenuViewPermission("cash_bank.view", ["Finance", "Management"]));
   if (!context.tenantId) throw new Error("Tenant aktif tidak ditemukan.");
 
   const db = createAdminClient();
