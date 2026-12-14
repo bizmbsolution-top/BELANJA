@@ -14,6 +14,7 @@ type NotifyInput = {
   entityId: string;
   projectId: string;
   targetPath: string;
+  recipientUserIds?: string[];
 };
 
 /**
@@ -37,7 +38,11 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
 
     if (memberError || !members?.length) return;
 
-    const userIds = members.map((row) => row.user_id).filter((id) => id !== input.actorUserId);
+    const directRecipientIds = new Set((input.recipientUserIds ?? []).filter((id) => id && id !== input.actorUserId));
+    const userIds = [...new Set([
+      ...members.map((row) => row.user_id),
+      ...directRecipientIds,
+    ])].filter((id) => id !== input.actorUserId);
     if (!userIds.length) return;
 
     const { data: profiles, error: profileError } = await admin
@@ -50,7 +55,8 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
     if (profileError || !profiles?.length) return;
 
     const matching = profiles.filter((profile) =>
-      Array.isArray(profile.roles) && profile.roles.some((role: string) => input.recipientRoles.includes(role))
+      (Array.isArray(profile.roles) && profile.roles.some((role: string) => input.recipientRoles.includes(role))) ||
+      directRecipientIds.has(profile.user_id)
     );
     if (!matching.length) return;
 
