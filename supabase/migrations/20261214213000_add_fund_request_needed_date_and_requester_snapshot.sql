@@ -38,7 +38,7 @@ declare
   v_project_name text;
   v_roles text[];
 begin
-  if p_actor_user_id is null or p_project_id is null or p_request_amount is null or p_request_amount <= 0 then
+  if p_actor_user_id is null or p_tenant_id is null or p_project_id is null or p_request_amount is null or p_request_amount <= 0 then
     raise exception 'Invalid fund request';
   end if;
   if p_needed_by is null then raise exception 'Needed-by date is required'; end if;
@@ -74,7 +74,7 @@ begin
 
   insert into public.audit_logs(tenant_id,actor_user_id,action,entity_type,entity_id,after_data)
   values(
-    p_tenant_id,p_actor_user_id,'fund_request.created','fund_request',
+    p_tenant_id,p_actor_user_id,'fund_request.created','fund_request',v_id::text,
     jsonb_build_object(
       'code',v_code,'project_id',p_project_id,'project_name',v_project_name,
       'request_amount',p_request_amount,'purpose',btrim(p_purpose),
