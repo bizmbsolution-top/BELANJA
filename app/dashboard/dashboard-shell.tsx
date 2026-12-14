@@ -21,6 +21,9 @@ type Props = {
   companyName: string;
   companyLogoUrl: string | null;
   canViewAp: boolean;
+  canViewCashBank: boolean;
+  canViewCashierFunds: boolean;
+  canViewExpenses: boolean;
 };
 
 type NotificationItem = {
@@ -37,6 +40,7 @@ type MenuItem = {
   href?: string;
   roles?: string[];
   requiresApView?: boolean;
+  requiresPermission?: "cash_bank.view" | "cashier_funds.view" | "expenses.view";
 };
 
 type MenuGroup = {
@@ -65,11 +69,11 @@ const groups: MenuGroup[] = [
   {
     title: "KEUANGAN",
     items: [
-      { label: "Kas & Bank", href: "/dashboard/kas-pembayaran", roles: ["Cashier", "Finance", "Management"] },
-      { label: "Dana Kasir", href: "/dashboard/permintaan-penggunaan-dana", roles: ["Cashier", "Finance", "Management"] },
+      { label: "Kas & Bank", href: "/dashboard/kas-pembayaran", roles: ["Cashier", "Finance", "Management"], requiresPermission: "cash_bank.view" },
+      { label: "Dana Kasir", href: "/dashboard/permintaan-penggunaan-dana", roles: ["Cashier", "Finance", "Management"], requiresPermission: "cashier_funds.view" },
       { label: "Penerimaan Piutang", href: "/dashboard/penerimaan-penjualan", roles: ["Finance"] },
 
-      { label: "Pengeluaran / Expenses", href: "/dashboard/pengeluaran", roles: ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"] },
+      { label: "Pengeluaran / Expenses", href: "/dashboard/pengeluaran", roles: ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"], requiresPermission: "expenses.view" },
     ],
   },
   {
@@ -115,7 +119,7 @@ function Brand({ companyName, companyLogoUrl }: { companyName: string; companyLo
   );
 }
 
-export default function DashboardShell({ children, email, displayName, roles, isSuperadmin, activeTenantId, availableTenants, availableRoles, activeRole, companyName, companyLogoUrl, canViewAp }: Props) {
+export default function DashboardShell({ children, email, displayName, roles, isSuperadmin, activeTenantId, availableTenants, availableRoles, activeRole, companyName, companyLogoUrl, canViewAp, canViewCashBank, canViewCashierFunds, canViewExpenses }: Props) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<"kegiatan" | "keuangan" | "lainnya" | null>(null);
@@ -217,7 +221,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
     .map((group) => ({
       ...group,
       items: group.items.filter((item) =>
-        (!item.requiresApView || canViewAp) && (isSuperadmin || !item.roles || item.roles.some((role) => roles.includes(role)))
+        (!item.requiresApView || canViewAp) && (!item.requiresPermission || (item.requiresPermission === "cash_bank.view" ? canViewCashBank : item.requiresPermission === "cashier_funds.view" ? canViewCashierFunds : canViewExpenses)) && (isSuperadmin || !item.roles || item.roles.some((role) => roles.includes(role)))
       ),
     }))
     .filter((group) => group.items.length > 0);
