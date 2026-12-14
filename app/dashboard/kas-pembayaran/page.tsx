@@ -1,4 +1,4 @@
-import { guardPage, requireAnyRole } from "@/lib/auth/authorization";
+import { guardPage, requireMenuViewPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import CashierPaymentManager, { type CashierAp, type CashierPayment, type CashierEvidence } from "./manager";
 
@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function KasPembayaranPage() {
-  const actor = await guardPage(() => requireAnyRole(["Cashier", "Finance", "Management"]));
+  const actor = await guardPage(() => requireMenuViewPermission("cash_bank.view", ["Cashier", "Finance", "Management"]));
   if (!actor.tenantId) throw new Error("Perusahaan aktif tidak ditemukan.");
   const admin = createAdminClient();
   const isSuperadmin = actor.tenantRole === "superadmin";
