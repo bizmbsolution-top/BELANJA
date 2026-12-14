@@ -7,6 +7,11 @@ export const revalidate = 0;
 
 const ROLES = ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"] as const;
 
+function applicantDisplayName(email: string | null | undefined) {
+  if (!email) return "Pengguna";
+  return email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase());
+}
+
 export default async function PengeluaranPage() {
   const actor = await guardPage(() => requireAnyRole(ROLES));
   const admin = createAdminClient();
@@ -42,12 +47,38 @@ export default async function PengeluaranPage() {
     throw new Error("Riwayat Expenses atau saldo Project gagal dimuat.");
   }
   const ledger = ledgerResult.data ?? [];
+  const creatorIds = [...new Set((rawExpenses ?? []).map(item => item.created_by).filter((id): id is string => Boolean(id)))];
+  const usersById = new Map<string, { email?: string }>();
+  if (creatorIds.length) {
+    let page = 1;
+    while (true) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) throw new Error("Identitas pengaju Expenses gagal dimuat.");
+      for (const user of data.users) {
+        if (creatorIds.includes(user.id)) usersById.set(user.id, { email: user.email });
+      }
+      if (creatorIds.every(id => usersById.has(id)) || data.users.length < 1000) break;
+      page += 1;
+    }
+  }
+  const [creatorProfiles, creatorMemberships] = creatorIds.length ? await Promise.all([
+    admin.from("tenant_user_access_profiles").select("user_id,roles").eq("tenant_id", actor.tenantId).in("user_id", creatorIds),
+    admin.from("tenant_memberships").select("user_id,tenant_role").eq("tenant_id", actor.tenantId).in("user_id", creatorIds),
+  ]) : [{ data: [], error: null }, { data: [], error: null }];
+  if (creatorProfiles.error || creatorMemberships.error) throw new Error("Role pengaju Expenses gagal dimuat.");
+  const rolesById = new Map((creatorProfiles.data ?? []).map(profile => [profile.user_id, Array.isArray(profile.roles) ? profile.roles.filter((role): role is string => typeof role === "string") : []]));
+  const membershipRoleById = new Map((creatorMemberships.data ?? []).map(membership => [membership.user_id, membership.tenant_role]));
+  const applicantById = new Map(creatorIds.map(id => {
+    const membershipRole = membershipRoleById.get(id);
+    const roles = membershipRole === "superadmin" ? ["Superadmin"] : rolesById.get(id) ?? [];
+    return [id, { name: applicantDisplayName(usersById.get(id)?.email), roles }] as const;
+  }));
   const personalExpenseRole = ["Procurement", "Sales", "Warehouse"].includes(activeRole ?? "");
   const initialItems = (rawExpenses ?? []).filter(item => {
     const withinProjectScope = item.project_id ? allowedIds.has(item.project_id) : broadAccess;
     const withinCreatorScope = !personalExpenseRole || item.created_by === actor.userId;
     return withinProjectScope && withinCreatorScope;
-  }) as unknown as Expense[];
+  }).map(item => ({ ...item, applicant: item.created_by ? applicantById.get(item.created_by) ?? { name: "Pengguna", roles: [] } : { name: "Pengguna", roles: [] } })) as unknown as Expense[];
   const balances: Record<string, number> = {};
   for (const row of ledger ?? []) balances[row.project_id] = (balances[row.project_id] ?? 0) + Number(row.amount);
   const canCreate = true;
