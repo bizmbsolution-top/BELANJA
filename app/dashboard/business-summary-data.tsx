@@ -36,6 +36,14 @@ export default async function BusinessSummaryData({ access, searchParams }: { ac
   if (projectsError) throw new Error("Daftar Project gagal dimuat.");
   const scopedIds = scope.scope_mode === "all" ? (projects ?? []).map((project) => project.id) : (projects ?? []).filter((project) => (scope.resource_ids ?? []).includes(project.id)).map((project) => project.id);
   const projectIds = scopedIds.length ? scopedIds : [ZERO_ID];
+  const { data: permissionRows, error: permissionError } = access.tenantRole === "superadmin"
+    ? { data: [{ permission_key: "cash_bank.view", effect: "allow" }, { permission_key: "cashier_funds.view", effect: "allow" }, { permission_key: "expenses.view", effect: "allow" }], error: null }
+    : await admin.from("tenant_user_permission_overrides").select("permission_key,effect").eq("tenant_id", access.tenantId).eq("user_id", access.userId).in("permission_key", ["cash_bank.view", "cashier_funds.view", "expenses.view"]);
+  if (permissionError) throw new Error("Izin menu Keuangan gagal diverifikasi.");
+  const permissions = new Map((permissionRows ?? []).map((row) => [row.permission_key, row.effect]));
+  const canViewCashBank = permissions.get("cash_bank.view") === "allow";
+  const canViewFunds = permissions.get("cashier_funds.view") === "allow";
+  const canViewExpenses = permissions.get("expenses.view") === "allow";
 
   const { data: purchaseRequests, error: requestError } = await admin.from("purchase_requests").select("id").eq("tenant_id", access.tenantId).in("project_id", projectIds);
   if (requestError) throw new Error("Data pembelian gagal dimuat.");
@@ -45,11 +53,11 @@ export default async function BusinessSummaryData({ access, searchParams }: { ac
     purchaseReceiptsResult,
   ] = await Promise.all([
     admin.from("sales_orders").select("final_amount").eq("tenant_id", access.tenantId).eq("status", "Selesai").gte("ba_date", range.from).lte("ba_date", range.to).in("project_id", projectIds),
-    admin.from("expenses").select("amount").eq("tenant_id", access.tenantId).gte("expense_date", range.from).lte("expense_date", range.to).in("project_id", projectIds).neq("status", "Dibatalkan"),
-    admin.from("expenses").select("amount").eq("tenant_id", access.tenantId).gte("expense_date", range.from).lte("expense_date", range.to).is("project_id", null).neq("status", "Dibatalkan"),
-    scope.scope_mode === "all" ? admin.from("finance_cash_ledger").select("entry_type,amount,transaction_at").eq("tenant_id", access.tenantId) : Promise.resolve({ data: [], error: null }),
-    admin.from("project_cash_ledger").select("entry_type,amount,created_at").eq("tenant_id", access.tenantId).in("project_id", projectIds),
-    admin.from("fund_requests").select("executed_amount").eq("tenant_id", access.tenantId).in("project_id", projectIds).eq("status", "Selesai").gte("executed_at", `${range.from}T00:00:00+07:00`).lte("executed_at", `${range.to}T23:59:59+07:00`),
+    canViewExpenses ? admin.from("expenses").select("amount").eq("tenant_id", access.tenantId).gte("expense_date", range.from).lte("expense_date", range.to).in("project_id", projectIds).neq("status", "Dibatalkan") : Promise.resolve({ data: [], error: null }),
+    canViewExpenses ? admin.from("expenses").select("amount").eq("tenant_id", access.tenantId).gte("expense_date", range.from).lte("expense_date", range.to).is("project_id", null).neq("status", "Dibatalkan") : Promise.resolve({ data: [], error: null }),
+    canViewCashBank && scope.scope_mode === "all" ? admin.from("finance_cash_ledger").select("entry_type,amount,transaction_at").eq("tenant_id", access.tenantId) : Promise.resolve({ data: [], error: null }),
+    canViewCashBank ? admin.from("project_cash_ledger").select("entry_type,amount,created_at").eq("tenant_id", access.tenantId).in("project_id", projectIds) : Promise.resolve({ data: [], error: null }),
+    canViewFunds ? admin.from("fund_requests").select("executed_amount").eq("tenant_id", access.tenantId).in("project_id", projectIds).eq("status", "Selesai").gte("executed_at", `${range.from}T00:00:00+07:00`).lte("executed_at", `${range.to}T23:59:59+07:00`) : Promise.resolve({ data: [], error: null }),
     requestIds.length ? admin.from("purchase_receipts").select("net_purchase_amount,gross_purchase_amount").eq("tenant_id", access.tenantId).in("purchase_request_id", requestIds).eq("status", "Diterima").gte("receipt_date", range.from).lte("receipt_date", range.to) : Promise.resolve({ data: [], error: null }),
   ]);
   const errors = [salesResult.error, expensesResult.error, generalExpensesResult.error, financeResult.error, projectCashResult.error, fundsResult.error, purchaseReceiptsResult.error];
@@ -82,10 +90,10 @@ export default async function BusinessSummaryData({ access, searchParams }: { ac
   const metrics = [
     { title: "Nilai Penjualan", value: money(sales), subtitle: "BA penjualan selesai pada periode terpilih", detail: "Nilai dari penjualan yang berstatus Selesai berdasarkan tanggal BA.", href: "/dashboard/laporan-penjualan", tone: "green" },
     { title: "Total Pembelian", value: money(purchases), subtitle: "Penerimaan pembelian berstatus Diterima", detail: "Nilai pembelian memakai nilai bersih penerimaan; nilai bruto digunakan bila nilai bersih belum tersedia.", href: "/dashboard/pembelian", tone: "blue" },
-    { title: "Total Pengeluaran", value: money(expenses), subtitle: "Expenses aktif, tidak termasuk pembatalan", detail: "Jumlah dokumen Expenses pada periode terpilih, termasuk pengeluaran umum tanpa Project.", href: "/dashboard/pengeluaran", tone: "orange" },
-    { title: "Posisi Kas", value: scope.scope_mode === "all" ? money(cashBalance) : money(projectCashBalance), subtitle: scope.scope_mode === "all" ? "Saldo Finance + Kas Project dalam scope" : "Saldo Kas Project dalam scope; ledger Finance tenant-wide tidak digabung", detail: "Saldo dihitung dari ledger kas yang tersedia dalam cakupan Project pengguna. Untuk scope Project terbatas, saldo Finance tenant-wide tidak ditambahkan.", href: "/dashboard/kas-pembayaran", tone: "purple" },
-    { title: "Dana Kasir", value: money(funds), subtitle: "Dana yang dieksekusi pada periode terpilih", detail: "Akumulasi executed amount dari permintaan dana yang berstatus Selesai dan dieksekusi pada periode terpilih; ini bukan saldo kas tersisa.", href: "/dashboard/permintaan-penggunaan-dana", tone: "cyan" },
-    { title: "Arus Kas", value: money(flow), subtitle: `Masuk ${money(inflow)} · Keluar ${money(outflow)}`, detail: "Arus kas bersih dihitung dari transaksi credit dikurangi debit pada ledger Finance (bila seluruh Project diizinkan) dan Kas Project dalam scope.", href: "/dashboard/laporan-keuangan", tone: "slate" },
+    { title: "Total Pengeluaran", value: canViewExpenses ? money(expenses) : "Tidak diizinkan", subtitle: canViewExpenses ? "Expenses aktif, tidak termasuk pembatalan" : "Akses belum diberikan Superadmin", detail: "Jumlah dokumen Expenses pada periode terpilih, termasuk pengeluaran umum tanpa Project.", href: canViewExpenses ? "/dashboard/pengeluaran" : undefined, tone: "orange" },
+    { title: "Posisi Kas", value: !canViewCashBank ? "Tidak diizinkan" : scope.scope_mode === "all" ? money(cashBalance) : money(projectCashBalance), subtitle: !canViewCashBank ? "Akses belum diberikan Superadmin" : scope.scope_mode === "all" ? "Saldo Finance + Kas Project dalam scope" : "Saldo Kas Project dalam scope; ledger Finance tenant-wide tidak digabung", detail: "Saldo dihitung dari ledger kas yang tersedia dalam cakupan Project pengguna. Untuk scope Project terbatas, saldo Finance tenant-wide tidak ditambahkan.", href: canViewCashBank ? "/dashboard/kas-pembayaran" : undefined, tone: "purple" },
+    { title: "Dana Kasir", value: canViewFunds ? money(funds) : "Tidak diizinkan", subtitle: canViewFunds ? "Dana yang dieksekusi pada periode terpilih" : "Akses belum diberikan Superadmin", detail: "Akumulasi executed amount dari permintaan dana yang berstatus Selesai dan dieksekusi pada periode terpilih; ini bukan saldo kas tersisa.", href: canViewFunds ? "/dashboard/permintaan-penggunaan-dana" : undefined, tone: "cyan" },
+    { title: "Arus Kas", value: canViewCashBank ? money(flow) : "Tidak diizinkan", subtitle: canViewCashBank ? `Masuk ${money(inflow)} · Keluar ${money(outflow)}` : "Akses belum diberikan Superadmin", detail: "Arus kas bersih dihitung dari transaksi credit dikurangi debit pada ledger Finance (bila seluruh Project diizinkan) dan Kas Project dalam scope.", href: canViewCashBank ? "/dashboard/laporan-keuangan" : undefined, tone: "slate" },
   ];
   return <BusinessSummary metrics={metrics} period={period} periodLabel={range.label} />;
 }
