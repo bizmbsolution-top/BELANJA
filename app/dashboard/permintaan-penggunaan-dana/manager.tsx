@@ -9,13 +9,14 @@ export type ProjectOption = { id: string; code: string; name: string };
 type FundDocument = { id: string; file_name: string; mime_type: string; file_size: number; uploaded_at: string };
 export type FundRequest = {
   id: string; code: string; project_id: string; request_amount: number; purpose: string; status: "Menunggu Eksekusi" | "Selesai";
-  requested_at: string; requested_by: string; executed_amount: number | null; payment_method: string | null;
+  requested_at: string; requested_by: string; needed_by: string | null; requester_name: string; requester_role: string; executed_amount: number | null; payment_method: string | null;
   execution_note: string | null; executed_at: string | null; executed_by: string | null;
   projects: { name: string; code: string } | null; fund_request_documents: FundDocument[];
 };
 const money = (v: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
 const amountInput = (v: string) => v.replace(/\D/g, "").slice(0, 16).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const dateTime = (v: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(v));
+const dateOnly = (v: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${v}T00:00:00.000Z`));
 const size = (v: number) => v < 1048576 ? `${Math.max(1, Math.round(v / 1024))} KB` : `${(v / 1048576).toFixed(1)} MB`;
 
 export default function FundRequestManager({ projects, requestProjects, initialRequests, balances, canRequest, canExecute }: {
@@ -27,6 +28,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   const [projectId, setProjectId] = useState(requestProjects[0]?.id ?? "");
   const [amount, setAmount] = useState("");
   const [purpose, setPurpose] = useState("");
+  const [neededBy, setNeededBy] = useState("");
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -39,14 +41,14 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   const filtered = useMemo(() => initialRequests.filter(r => {
     const q = query.trim().toLowerCase();
     return (filter === "Semua" || r.status === filter) &&
-      (!q || [r.code, r.purpose, r.projects?.name].some(v => v?.toLowerCase().includes(q)));
+      (!q || [r.code, r.purpose, r.projects?.name, r.requester_name].some(v => v?.toLowerCase().includes(q)));
   }), [initialRequests, filter, query]);
   async function submitRequest(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy("new"); setError(""); setMessage("");
-    const result = await createFundRequest({ projectId, amount: amount.replace(/\./g, ""), purpose });
+    const result = await createFundRequest({ projectId, amount: amount.replace(/\./g, ""), purpose, neededBy });
     setBusy("");
     if (!result.ok) { setError(result.error); return; }
-    setMessage("Permintaan dana berhasil diajukan ke Finance."); setShowForm(false); setAmount(""); setPurpose(""); router.refresh();
+    setMessage("Permintaan dana berhasil diajukan ke Finance."); setShowForm(false); setAmount(""); setPurpose(""); setNeededBy(""); router.refresh();
   }
   async function openEvidence(id: string) {
     const tab = window.open("about:blank", "_blank"); setBusy(id);
@@ -82,6 +84,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
       <form className={styles.form} onSubmit={submitRequest}>
         <label>Project *<select required value={projectId} onChange={e => setProjectId(e.target.value)}><option value="">Pilih Project</option>{requestProjects.map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
         <label>Nominal yang Diminta (Rp) *<input required inputMode="numeric" value={amount} onChange={e => setAmount(amountInput(e.target.value))} placeholder="0" /></label>
+        <label>Tanggal Dibutuhkan *<input required type="date" value={neededBy} onChange={e => setNeededBy(e.target.value)} /></label>
         <label className={styles.wide}>Tujuan / Keperluan Dana *<textarea required maxLength={1000} rows={3} value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="Jelaskan kebutuhan dana kasir..." /></label>
         <div className={styles.wide}><button className={styles.primary} disabled={busy === "new" || !requestProjects.length}>{busy === "new" ? "Mengirim..." : "Kirim Permintaan ke Finance"}</button></div>
       </form>
@@ -90,7 +93,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
       {!filtered.length ? <div className={styles.empty}><h3>Belum ada permintaan dana</h3><p>Permintaan yang diajukan Kasir akan tampil di sini.</p></div> :
       <div className={styles.list}>{filtered.map(r => <article className={styles.item} key={r.id}>
         <div className={styles.itemTop}><div><strong className={styles.code}>{r.code}</strong><span className={r.status === "Selesai" ? styles.done : styles.pending}>{r.status === "Selesai" ? "Telah Dieksekusi" : "Menunggu Eksekusi"}</span></div><time>{dateTime(r.requested_at)}</time></div>
-        <div className={styles.details}><div><small>PROJECT</small><strong>{r.projects?.code} · {r.projects?.name}</strong></div><div><small>NOMINAL DIMINTA</small><strong>{money(Number(r.request_amount))}</strong></div></div>
+        <div className={styles.details}><div><small>PENGAJU</small><strong>{r.requester_name}</strong><strong>{r.requester_role || "Cashier"}</strong></div><div><small>PROJECT</small><strong>{r.projects?.code} · {r.projects?.name}</strong></div><div><small>NOMINAL DIMINTA</small><strong>{money(Number(r.request_amount))}</strong></div><div><small>TANGGAL DIBUTUHKAN</small><strong>{r.needed_by ? dateOnly(r.needed_by) : "Belum dicatat"}</strong></div><div><small>TANGGAL PENGAJUAN</small><strong>{dateTime(r.requested_at)}</strong></div></div>
         <p className={styles.purpose}>{r.purpose}</p>
         {r.status === "Selesai" && <div className={styles.executed}><div><small>DANA DISERAHKAN</small><strong>{money(Number(r.executed_amount))}</strong></div><div><small>METODE</small><strong>{r.payment_method}</strong></div><div><small>WAKTU EKSEKUSI</small><strong>{r.executed_at ? dateTime(r.executed_at) : "—"}</strong></div></div>}
         {r.execution_note && <p className={styles.note}>Catatan Finance: {r.execution_note}</p>}
