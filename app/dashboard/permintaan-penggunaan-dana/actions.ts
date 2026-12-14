@@ -29,7 +29,7 @@ export async function createFundRequest(input: { projectId: string; amount: stri
     const amount = Number(input?.amount);
     const purpose = typeof input?.purpose === "string" ? input.purpose.trim() : "";
     const neededBy = typeof input?.neededBy === "string" ? input.neededBy.trim() : "";
-    const parsedNeededBy = /^\\d{4}-\\d{2}-\\d{2}$/.test(neededBy) ? new Date(`${neededBy}T00:00:00.000Z`) : null;
+    const parsedNeededBy = /^\d{4}-\d{2}-\d{2}$/.test(neededBy) ? new Date(`${neededBy}T00:00:00.000Z`) : null;
     if (!parsedNeededBy || Number.isNaN(parsedNeededBy.getTime()) || parsedNeededBy.toISOString().slice(0, 10) !== neededBy) {
       return { ok: false, error: "Tanggal Dibutuhkan wajib diisi dengan tanggal yang valid." };
     }
@@ -37,8 +37,10 @@ export async function createFundRequest(input: { projectId: string; amount: stri
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 9999999999999999) return { ok: false, error: "Nominal permintaan tidak valid." };
     if (!purpose || purpose.length > 1000) return { ok: false, error: "Tujuan penggunaan dana wajib diisi (maksimal 1.000 karakter)." };
     await assertProjectAccess(actor.userId, projectId, actor.tenantRole === "superadmin", actor.tenantId);
+    const requesterName = (actor.email || "Pengguna").split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase()).slice(0, 160);
     const { data, error } = await createAdminClient().rpc("create_fund_request_with_audit", {
       p_actor_user_id: actor.userId, p_project_id: projectId, p_request_amount: amount, p_purpose: purpose,
+      p_needed_by: neededBy, p_requester_name: requesterName, p_requester_role: "Cashier",
     });
     if (error || !data) return { ok: false, error: "Permintaan dana gagal disimpan. Periksa Project dan nominal." };
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
