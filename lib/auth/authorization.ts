@@ -393,6 +393,39 @@ export async function requirePlatformOwner(): Promise<AccessContext> {
   };
 }
 
+
+/**
+ * Requires visibility permission for a tenant menu and its active working role.
+ * Existing users retain legacy visibility through one-time migration grants;
+ * new users remain denied until a Superadmin explicitly grants access.
+ */
+export async function requireMenuViewPermission(
+  permission: "cash_bank.view" | "cashier_funds.view" | "expenses.view",
+  roles: readonly string[],
+): Promise<AccessContext> {
+  const context = await getAccessContext();
+  if (context.isOwner || !context.tenantId) {
+    throw new AuthorizationError("not-owner", "Platform Owner tidak memiliki akses menu tenant.");
+  }
+  if (context.tenantRole === "superadmin") return context;
+  if (!context.activeRole || !roles.includes(context.activeRole)) {
+    throw new AuthorizationError("role-not-permitted");
+  }
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("tenant_user_permission_overrides")
+    .select("effect")
+    .eq("tenant_id", context.tenantId)
+    .eq("user_id", context.userId)
+    .eq("permission_key", permission)
+    .maybeSingle();
+  if (error) throw new AuthorizationError("inactive", "Izin menu tidak dapat diverifikasi.");
+  if (data?.effect !== "allow") {
+    throw new AuthorizationError("role-not-permitted", "Superadmin belum memberikan izin untuk menu ini.");
+  }
+  return context;
+}
+
 /**
  * Requires tenant-scoped AP authorization.
  *
