@@ -1,0 +1,32 @@
+.page{max-width:1180px;margin:0 auto;padding:26px 22px 42px;color:var(--page-text,#172b4d)}
+.header{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.eyebrow{margin:0 0 7px;color:#7b8ba4;font-size:10px;font-weight:850;letter-spacing:.14em}
+.header h1{margin:0;font-size:clamp(23px,3vw,30px);line-height:1.2}
+.header p:not(.eyebrow){margin:7px 0 0;color:#78869b;font-size:12px}
+.filters{display:flex;align-items:center;gap:8px;padding:9px;border:1px solid #dce4ef;border-radius:11px;background:#fff}
+.filters label{font-size:11px;font-weight:750;color:#52627a}
+.filters select{min-height:34px;padding:0 9px;border:1px solid #dce4ef;border-radius:8px;background:#fff;color:#263b5c;font-size:11px}
+.filters button{min-height:34px;padding:0 12px;border:0;border-radius:8px;background:#1f5fbf;color:#fff;font-size:11px;font-weight:800;cursor:pointer}
+.context{margin:17px 0;color:#7b8798;font-size:11px}
+.context strong{color:#344563}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{display:flex;min-height:174px;flex-direction:column;gap:10px;padding:18px;border:1px solid #e1e7f0;border-radius:14px;background:#fff;color:#263b5c;text-decoration:none;box-shadow:0 5px 20px rgba(16,29,51,.045);transition:transform .15s ease,border-color .15s ease}
+.card:hover{transform:translateY(-2px);border-color:#9bb8e8}
+.title{font-size:12px;font-weight:800;color:#52627a}
+.value{font-size:clamp(18px,2.3vw,25px);line-height:1.2;overflow-wrap:anywhere;color:#172b4d;font-variant-numeric:tabular-nums}
+.subtitle{font-size:11px;color:#64748b;line-height:1.45}
+.detail{font-size:10px;color:#8793a5;line-height:1.5}
+.open{margin-top:auto;padding-top:4px;color:#1f5fbf;font-size:10px;font-weight:800}
+.card[data-tone="green"]{border-top:3px solid #16a34a}.card[data-tone="blue"]{border-top:3px solid #3b82f6}.card[data-tone="orange"]{border-top:3px solid #d97706}.card[data-tone="purple"]{border-top:3px solid #8b5cf6}.card[data-tone="cyan"]{border-top:3px solid #0891b2}.card[data-tone="slate"]{border-top:3px solid #64748b}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.page{padding:20px 14px 30px}.header{align-items:stretch}.filters{width:100%;justify-content:space-between}.filters select{flex:1;min-width:0}.grid{gap:10px}.card{min-height:164px;padding:14px;gap:8px}.value{font-size:18px}.detail{font-size:9px}}
+:global(.app[data-theme="dark"]) .page{color:#e5edf8}
+:global(.app[data-theme="dark"]) .header p:not(.eyebrow),:global(.app[data-theme="dark"]) .context{color:#aab8cc}
+:global(.app[data-theme="dark"]) .context strong{color:#e5edf8}
+:global(.app[data-theme="dark"]) .filters,:global(.app[data-theme="dark"]) .card{border-color:#34445c;background:#162338;color:#e5edf8}
+:global(.app[data-theme="dark"]) .filters label,:global(.app[data-theme="dark"]) .title{color:#c1cee0}
+:global(.app[data-theme="dark"]) .filters select{border-color:#43536c;background:#1c2b42;color:#f4f7fb}
+:global(.app[data-theme="dark"]) .value{color:#f4f7fb}
+:global(.app[data-theme="dark"]) .subtitle{color:#b7c4d7}
+:global(.app[data-theme="dark"]) .detail{color:#91a2ba}
+:global(.app[data-theme="dark"]) .open{color:#9fc2ff}
