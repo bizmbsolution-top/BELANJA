@@ -1,4 +1,4 @@
-import { guardPage, requireAnyRole } from "@/lib/auth/authorization";
+import { guardPage, requireMenuViewPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import ExpenseManager, { type Expense, type ExpenseCategory, type ProjectOption } from "./manager";
 
@@ -13,7 +13,7 @@ function applicantDisplayName(email: string | null | undefined) {
 }
 
 export default async function PengeluaranPage() {
-  const actor = await guardPage(() => requireAnyRole(ROLES));
+  const actor = await guardPage(() => requireMenuViewPermission("expenses.view", ROLES));
   const admin = createAdminClient();
   const [{ data: allProjects, error: projectError }, { data: categories, error: categoryError }, { data: overrides, error: permissionError }, scopeResult] = await Promise.all([
     admin.from("projects").select("id,code,name").eq("tenant_id", actor.tenantId).eq("is_active", true).order("name"),
