@@ -1,4 +1,4 @@
-import { guardPage, requireAnyRole } from "@/lib/auth/authorization";
+import { guardPage, requireMenuViewPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import FundRequestManager, { type FundRequest, type ProjectOption } from "./manager";
 
@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function FundRequestPage() {
-  const actor = await guardPage(() => requireAnyRole(["Cashier", "Finance", "Management"]));
+  const actor = await guardPage(() => requireMenuViewPermission("cashier_funds.view", ["Cashier", "Finance", "Management"]));
   const admin = createAdminClient();
   const needsCashierScope = actor.tenantRole !== "superadmin" && actor.roles.includes("Cashier");
   const [{ data: projects, error: projectError }, scopeResult] = await Promise.all([
