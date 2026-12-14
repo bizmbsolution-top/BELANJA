@@ -21,8 +21,17 @@ type UserRecord = {
     "fund_utilization.post_recognition": "unset" | "allow" | "deny";
     "payment.post": "unset" | "allow" | "deny";
     "payment.allocate": "unset" | "allow" | "deny";
-    "ap.create_edit": "unset" | "allow" | "deny";
+    "ap.view": "unset" | "allow" | "deny";
+    "ap.create": "unset" | "allow" | "deny";
+    "ap.update": "unset" | "allow" | "deny";
     "ap.submit": "unset" | "allow" | "deny";
+    "supplier.view": "unset" | "allow" | "deny";
+    "supplier.create": "unset" | "allow" | "deny";
+    "supplier.update": "unset" | "allow" | "deny";
+    "supplier.archive": "unset" | "allow" | "deny";
+    "cash_bank.view": "unset" | "allow" | "deny";
+    "cashier_funds.view": "unset" | "allow" | "deny";
+    "expenses.view": "unset" | "allow" | "deny";
   };
 };
 
@@ -49,7 +58,9 @@ const permissionSections = [
     permissions: [
       { id: "fund_utilization.post_recognition", label: "Posting Fund Utilization" },
       { id: "payment.post", label: "Posting Payment / Bayar Voucher Expenses" },
-      { id: "ap.create_edit", label: "Tambah/Ubah Pengeluaran (Draft AP)" },
+      { id: "ap.view", label: "Lihat Pengajuan AP" },
+      { id: "ap.create", label: "Buat Draft AP" },
+      { id: "ap.update", label: "Ubah Draft AP" },
       { id: "ap.submit", label: "Submit Pengeluaran AP" },
     ],
     note: "Kasir mengelola AP Project: buat/ubah Draft, submit, dan pembayaran tunai. Izin AP terpisah dan tetap wajib diaktifkan per pengguna.",
@@ -108,7 +119,7 @@ export default function UserAccess({ organizationName, initialUsers, initialProj
   const [saveError, setSaveError] = useState("");
 
   const selectedUser = useMemo(
-    () => users.find((user) => user.id === selectedId) ?? users[0] ?? { id: "", name: "Belum ada pengguna", email: "", roles: [], status: "Nonaktif" as const, scopes: { project: "none" as const, department: "none" as const, warehouse: "none" as const }, projectIds: [], warehouseIds: [], permissions: { "transaction.post_recognition": "unset" as const, "fund_utilization.post_recognition": "unset" as const, "payment.post": "unset" as const, "payment.allocate": "unset" as const, "ap.create_edit": "unset" as const, "ap.submit": "unset" as const } },
+    () => users.find((user) => user.id === selectedId) ?? users[0] ?? { id: "", name: "Belum ada pengguna", email: "", roles: [], status: "Nonaktif" as const, scopes: { project: "none" as const, department: "none" as const, warehouse: "none" as const }, projectIds: [], warehouseIds: [], permissions: { "transaction.post_recognition": "unset" as const, "fund_utilization.post_recognition": "unset" as const, "payment.post": "unset" as const, "payment.allocate": "unset" as const, "ap.view": "unset" as const, "ap.create": "unset" as const, "ap.update": "unset" as const, "ap.submit": "unset" as const, "supplier.view": "unset" as const, "supplier.create": "unset" as const, "supplier.update": "unset" as const, "supplier.archive": "unset" as const, "cash_bank.view": "unset" as const, "cashier_funds.view": "unset" as const, "expenses.view": "unset" as const } },
     [users, selectedId],
   );
 
