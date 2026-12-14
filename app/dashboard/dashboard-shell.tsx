@@ -394,7 +394,9 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     <small>{email}</small>
                     <small>{isSuperadmin ? "Superadmin" : roles.join(" · ")}</small>
                   </div>
-                  <NotificationPushControl />
+                  {!isSuperadmin && ["Procurement", "Cashier", "Finance", "Sales", "Management"].includes(activeRole ?? "") && (
+                    <NotificationPushControl />
+                  )}
                   <button className={styles.profileTheme} type="button" onClick={toggleTheme} aria-pressed={theme === "dark"}>
                     <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
                     {theme === "light" ? "Mode gelap" : "Mode terang"}
