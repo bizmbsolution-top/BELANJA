@@ -29,6 +29,9 @@ type UserRecord = {
     "supplier.create": "unset" | "allow" | "deny";
     "supplier.update": "unset" | "allow" | "deny";
     "supplier.archive": "unset" | "allow" | "deny";
+    "cash_bank.view": "unset" | "allow" | "deny";
+    "cashier_funds.view": "unset" | "allow" | "deny";
+    "expenses.view": "unset" | "allow" | "deny";
   };
 };
 
@@ -79,6 +82,16 @@ const permissionSections = [
       { id: "supplier.archive", label: "Arsipkan Supplier" },
     ],
     note: "Izin supplier bersifat individual saja: tidak diturunkan dari Role. Setiap pengguna harus mengaktifkan izin ini secara eksplisif.",
+  },
+  {
+    id: "Keuangan",
+    label: "Keuangan",
+    permissions: [
+      { id: "cash_bank.view", label: "Lihat Kas & Bank" },
+      { id: "cashier_funds.view", label: "Lihat Dana Kasir" },
+      { id: "expenses.view", label: "Lihat Expenses" },
+    ],
+    note: "Belum diatur mempertahankan akses awal berdasarkan Role. Izinkan atau Tolak untuk mengatur visibilitas menu secara individual. Hak tindakan transaksi tetap diatur terpisah.",
   },
   {
     id: "Finance",
@@ -134,13 +147,13 @@ export default function UserAccess({ organizationName, initialUsers, initialProj
   const [saveError, setSaveError] = useState("");
 
   const selectedUser = useMemo(
-    () => users.find((user) => user.id === selectedId) ?? users[0] ?? { id: "", name: "Belum ada pengguna", email: "", roles: [], status: "Nonaktif" as const, scopes: { project: "none" as const, department: "none" as const, warehouse: "none" as const },     projectIds: [], warehouseIds: [], permissions: { "transaction.post_recognition": "unset" as const, "fund_utilization.post_recognition": "unset" as const, "payment.post": "unset" as const, "payment.allocate": "unset" as const, "ap.create": "unset" as const, "ap.update": "unset" as const, "ap.view": "unset" as const, "ap.submit": "unset" as const, "supplier.view": "unset" as const, "supplier.create": "unset" as const, "supplier.update": "unset" as const, "supplier.archive": "unset" as const } },
+    () => users.find((user) => user.id === selectedId) ?? users[0] ?? { id: "", name: "Belum ada pengguna", email: "", roles: [], status: "Nonaktif" as const, scopes: { project: "none" as const, department: "none" as const, warehouse: "none" as const },     projectIds: [], warehouseIds: [], permissions: { "transaction.post_recognition": "unset" as const, "fund_utilization.post_recognition": "unset" as const, "payment.post": "unset" as const, "payment.allocate": "unset" as const, "ap.create": "unset" as const, "ap.update": "unset" as const, "ap.view": "unset" as const, "ap.submit": "unset" as const, "supplier.view": "unset" as const, "supplier.create": "unset" as const, "supplier.update": "unset" as const, "supplier.archive": "unset" as const, "cash_bank.view": "unset" as const, "cashier_funds.view": "unset" as const, "expenses.view": "unset" as const } },
     [users, selectedId],
   );
 
   // Permission sections are limited to the operational Roles selected for this user.
   const visiblePermissionSections = useMemo(
-    () => permissionSections.filter((section) => section.id === "AP" ? ["Procurement", "Cashier", "Sales", "Warehouse"].some((role) => selectedUser.roles.includes(role)) : selectedUser.roles.includes(section.id)),
+    () => permissionSections.filter((section) => section.id === "AP" ? ["Procurement", "Cashier", "Sales", "Warehouse"].some((role) => selectedUser.roles.includes(role)) : section.id === "Keuangan" ? ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"].some((role) => selectedUser.roles.includes(role)) : selectedUser.roles.includes(section.id)),
     [selectedUser.roles],
   );
   const currentPermissionSection = visiblePermissionSections.some((section) => section.id === activePermissionSection)
