@@ -59,16 +59,11 @@ export default async function FundRequestPage() {
     page += 1;
   }
 
-  const profilesResult = requesterIds.length
-    ? await admin.from("tenant_user_access_profiles").select("user_id,roles").eq("tenant_id", actor.tenantId).in("user_id", requesterIds)
-    : { data: [], error: null };
-  if (profilesResult.error) throw new Error("Role pengaju dana gagal dimuat.");
-  const rolesById = new Map((profilesResult.data ?? []).map(profile => [profile.user_id, profile.roles ?? []]));
   const requestsWithRequester = requestRows.map(request => ({
     ...request,
     requester_name: request.requester_name || requesterById.get(request.requested_by)?.name || "Pengguna tidak ditemukan",
     // Every row in this workflow was submitted through the Cashier-only action.
-    requester_role: request.requester_role || (rolesById.get(request.requested_by)?.includes("Cashier") ? "Cashier" : "Cashier"),
+    requester_role: request.requester_role || "Cashier",
   }));
 
   const balances: Record<string, number> = {};
