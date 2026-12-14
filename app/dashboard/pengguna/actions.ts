@@ -20,6 +20,9 @@ type PermissionSettings = {
   "supplier.create": PermissionSetting;
   "supplier.update": PermissionSetting;
   "supplier.archive": PermissionSetting;
+  "cash_bank.view": PermissionSetting;
+  "cashier_funds.view": PermissionSetting;
+  "expenses.view": PermissionSetting;
 };
 
 type ManagedUser = {
@@ -48,6 +51,9 @@ const DEFAULT_PERMISSIONS: PermissionSettings = {
   "supplier.create": "unset",
   "supplier.update": "unset",
   "supplier.archive": "unset",
+  "cash_bank.view": "unset",
+  "cashier_funds.view": "unset",
+  "expenses.view": "unset",
 };
 
 /**
@@ -207,6 +213,9 @@ export async function saveUserAccessProfile(input: {
       "supplier.create",
       "supplier.update",
       "supplier.archive",
+      "cash_bank.view",
+      "cashier_funds.view",
+      "expenses.view",
     ] as const;
 
     if (!userId) return { ok: false, error: "Pengguna tidak valid." };
