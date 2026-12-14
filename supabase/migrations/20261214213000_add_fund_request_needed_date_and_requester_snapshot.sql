@@ -17,10 +17,8 @@ create index if not exists fund_requests_needed_by_idx
   on public.fund_requests(tenant_id, needed_by)
   where needed_by is not null;
 
--- Replace the previous RPC signature; callers must now supply a requested date
--- and the requester identity captured at submission time.
-drop function if exists public.create_fund_request_with_audit(uuid,uuid,numeric,text);
-
+-- Add a new RPC overload so the current production app can continue using
+-- the existing four-argument function until the preview code is promoted.
 create or replace function public.create_fund_request_with_audit(
   p_actor_user_id uuid,
   p_tenant_id uuid,
