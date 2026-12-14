@@ -348,14 +348,6 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     {unreadCount > 0 && <button type="button" onClick={() => void markAllRead().catch(() => setNotificationsError("Notifikasi gagal diperbarui."))}>Tandai semua dibaca</button>}
                   </div>
                   <NotificationPushControl />
-                  {!isSuperadmin && (activeRole === "Procurement" || activeRole === "Finance") && (
-                    <div className={styles.notificationPushTest}>
-                      <button type="button" onClick={() => void sendPushTest()} disabled={pushTestLoading}>
-                        {pushTestLoading ? "Mengirim uji..." : "Kirim Notifikasi Uji"}
-                      </button>
-                      {pushTestMessage && <small role="status">{pushTestMessage}</small>}
-                    </div>
-                  )}
                   {notificationsLoading ? (
                     <p>Memuat notifikasi...</p>
                   ) : notificationsError ? (
@@ -407,6 +399,20 @@ export default function DashboardShell({ children, email, displayName, roles, is
                     <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
                     {theme === "light" ? "Mode gelap" : "Mode terang"}
                   </button>
+                  {!isSuperadmin && (activeRole === "Procurement" || activeRole === "Finance") && (
+                    <div>
+                      <button
+                        className={styles.profileTheme}
+                        type="button"
+                        onClick={() => void sendPushTest()}
+                        disabled={pushTestLoading}
+                      >
+                        <span aria-hidden="true">♧</span>
+                        {pushTestLoading ? "Mengirim uji..." : "Uji Notifikasi Perangkat"}
+                      </button>
+                      {pushTestMessage && <small role="status" className={styles.profileTestStatus}>{pushTestMessage}</small>}
+                    </div>
+                  )}
                   <form action={signOut}>
                     <button className={styles.profileLogout} type="submit">Keluar</button>
                   </form>
