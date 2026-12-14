@@ -22,12 +22,17 @@ async function assertProjectAccess(userId: string, projectId: string, isOwner: b
   }
 }
 
-export async function createFundRequest(input: { projectId: string; amount: string; purpose: string }): Promise<Result> {
+export async function createFundRequest(input: { projectId: string; amount: string; purpose: string; neededBy: string }): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Cashier"]);
     const projectId = typeof input?.projectId === "string" ? input.projectId : "";
     const amount = Number(input?.amount);
     const purpose = typeof input?.purpose === "string" ? input.purpose.trim() : "";
+    const neededBy = typeof input?.neededBy === "string" ? input.neededBy.trim() : "";
+    const parsedNeededBy = /^\\d{4}-\\d{2}-\\d{2}$/.test(neededBy) ? new Date(`${neededBy}T00:00:00.000Z`) : null;
+    if (!parsedNeededBy || Number.isNaN(parsedNeededBy.getTime()) || parsedNeededBy.toISOString().slice(0, 10) !== neededBy) {
+      return { ok: false, error: "Tanggal Dibutuhkan wajib diisi dengan tanggal yang valid." };
+    }
     if (!isUuid(projectId)) return { ok: false, error: "Project wajib dipilih." };
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 9999999999999999) return { ok: false, error: "Nominal permintaan tidak valid." };
     if (!purpose || purpose.length > 1000) return { ok: false, error: "Tujuan penggunaan dana wajib diisi (maksimal 1.000 karakter)." };
