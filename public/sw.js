@@ -13,6 +13,7 @@ self.addEventListener("push", (event) => {
     badge: "/logo_belanja.png",
     tag: typeof payload.id === "string" ? payload.id : "belanja-notification",
     renotify: false,
+    requireInteraction: true,
     silent: payload.silent === true,
     data: { url: typeof payload.url === "string" ? payload.url : "/dashboard" },
   };
