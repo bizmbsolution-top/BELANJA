@@ -84,7 +84,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
       <form className={styles.form} onSubmit={submitRequest}>
         <label>Project *<select required value={projectId} onChange={e => setProjectId(e.target.value)}><option value="">Pilih Project</option>{requestProjects.map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
         <label>Nominal yang Diminta (Rp) *<input required inputMode="numeric" value={amount} onChange={e => setAmount(amountInput(e.target.value))} placeholder="0" /></label>
-        <label>Tanggal Dibutuhkan *<input required type="date" value={neededBy} onChange={e => setNeededBy(e.target.value)} /></label>
+        <label className={`${styles.wide} ${styles.dateField}`}>Tanggal Dibutuhkan *<input required type="date" aria-label="Tanggal Dibutuhkan" value={neededBy} onChange={e => setNeededBy(e.target.value)} /><small>Pilih tanggal kapan dana harus sudah tersedia untuk kebutuhan Project.</small></label>
         <label className={styles.wide}>Tujuan / Keperluan Dana *<textarea required maxLength={1000} rows={3} value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="Jelaskan kebutuhan dana kasir..." /></label>
         <div className={styles.wide}><button className={styles.primary} disabled={busy === "new" || !requestProjects.length}>{busy === "new" ? "Mengirim..." : "Kirim Permintaan ke Finance"}</button></div>
       </form>
