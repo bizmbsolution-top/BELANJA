@@ -23,6 +23,7 @@ drop function if exists public.create_fund_request_with_audit(uuid,uuid,numeric,
 
 create or replace function public.create_fund_request_with_audit(
   p_actor_user_id uuid,
+  p_tenant_id uuid,
   p_project_id uuid,
   p_request_amount numeric,
   p_purpose text,
@@ -53,15 +54,17 @@ begin
   end if;
   if p_requester_role <> 'Cashier' then raise exception 'Invalid requester role'; end if;
 
-  select roles into v_roles
-  from public.tenant_user_access_profiles
-  where user_id=p_actor_user_id and is_active=true
-  limit 1;
+  select p.roles into v_roles
+  from public.tenant_user_access_profiles p
+  join public.tenant_memberships tm on tm.tenant_id=p.tenant_id and tm.user_id=p.user_id
+  join public.tenants t on t.id=tm.tenant_id
+  where p.tenant_id=p_tenant_id and p.user_id=p_actor_user_id
+    and p.is_active=true and tm.is_active=true and t.status='active';
   if not coalesce('Cashier'=any(v_roles),false) then raise exception 'Actor is not an active Cashier'; end if;
 
   select name into v_project_name
   from public.projects
-  where id=p_project_id and is_active=true;
+  where id=p_project_id and tenant_id=p_tenant_id and is_active=true;
   if v_project_name is null then raise exception 'Project is not active'; end if;
 
   insert into public.fund_requests(
@@ -87,9 +90,9 @@ begin
 end;
 $$;
 
-revoke all on function public.create_fund_request_with_audit(uuid,uuid,numeric,text,date,text,text)
+revoke all on function public.create_fund_request_with_audit(uuid,uuid,uuid,numeric,text,date,text,text)
   from public,anon,authenticated;
-grant execute on function public.create_fund_request_with_audit(uuid,uuid,numeric,text,date,text,text)
+grant execute on function public.create_fund_request_with_audit(uuid,uuid,uuid,numeric,text,date,text,text)
   to service_role;
 
 commit;
