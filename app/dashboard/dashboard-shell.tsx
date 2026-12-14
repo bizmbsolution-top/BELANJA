@@ -229,7 +229,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
   const mobileSections = {
     kegiatan: visibleGroups.filter((group) => group.title === "KEGIATAN"),
     keuangan: activeRole === "Management"
-      ? [{ title: "KEUANGAN", items: [{ label: "Ringkasan Bisnis", href: "/dashboard" }] }]
+      ? [{ title: "KEUANGAN", items: [{ label: "Ringkasan Bisnis", href: "/dashboard/ringkasan-bisnis" }] }]
       : visibleGroups.filter((group) => group.title === "KEUANGAN").map((group) => ({
           ...group,
           items: group.items.filter((item) =>
