@@ -41,19 +41,18 @@ export default async function BusinessSummaryData({ access, searchParams }: { ac
   if (requestError) throw new Error("Data pembelian gagal dimuat.");
   const requestIds = (purchaseRequests ?? []).map((request) => request.id);
   const [
-    salesResult, expensesResult, generalExpensesResult, receiptsResult, financeResult, projectCashResult, fundsResult,
+    salesResult, expensesResult, generalExpensesResult, financeResult, projectCashResult, fundsResult,
     purchaseReceiptsResult,
   ] = await Promise.all([
     admin.from("sales_orders").select("final_amount").eq("tenant_id", access.tenantId).eq("status", "Selesai").gte("ba_date", range.from).lte("ba_date", range.to).in("project_id", projectIds),
     admin.from("expenses").select("amount").eq("tenant_id", access.tenantId).gte("expense_date", range.from).lte("expense_date", range.to).in("project_id", projectIds).neq("status", "Dibatalkan"),
     admin.from("expenses").select("amount").eq("tenant_id", access.tenantId).gte("expense_date", range.from).lte("expense_date", range.to).is("project_id", null).neq("status", "Dibatalkan"),
-    admin.from("sales_order_receipts").select("amount,received_at").eq("tenant_id", access.tenantId).gte("received_at", range.from).lte("received_at", `${range.to}T23:59:59.999Z`),
     scope.scope_mode === "all" ? admin.from("finance_cash_ledger").select("entry_type,amount,transaction_at").eq("tenant_id", access.tenantId) : Promise.resolve({ data: [], error: null }),
     admin.from("project_cash_ledger").select("entry_type,amount,created_at").eq("tenant_id", access.tenantId).in("project_id", projectIds),
     admin.from("fund_requests").select("executed_amount").eq("tenant_id", access.tenantId).in("project_id", projectIds).eq("status", "Selesai").gte("executed_at", `${range.from}T00:00:00+07:00`).lte("executed_at", `${range.to}T23:59:59+07:00`),
     requestIds.length ? admin.from("purchase_receipts").select("net_purchase_amount,gross_purchase_amount").eq("tenant_id", access.tenantId).in("purchase_request_id", requestIds).eq("status", "Diterima").gte("receipt_date", range.from).lte("receipt_date", range.to) : Promise.resolve({ data: [], error: null }),
   ]);
-  const errors = [salesResult.error, expensesResult.error, generalExpensesResult.error, receiptsResult.error, financeResult.error, projectCashResult.error, fundsResult.error, purchaseReceiptsResult.error];
+  const errors = [salesResult.error, expensesResult.error, generalExpensesResult.error, financeResult.error, projectCashResult.error, fundsResult.error, purchaseReceiptsResult.error];
   if (errors.some(Boolean)) throw new Error("Ringkasan Keuangan gagal dimuat. Tidak ada angka parsial yang ditampilkan.");
 
   const sales = (salesResult.data ?? []).reduce((sum, row) => sum + num(row.final_amount), 0);
