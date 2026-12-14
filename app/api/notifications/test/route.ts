@@ -19,8 +19,8 @@ export async function POST() {
     return NextResponse.json({ error: "Status akses tidak dapat diverifikasi." }, { status: 500 });
   }
 
-  if (context.isOwner || !context.tenantId || !context.roles.some((role) => ["Procurement", "Finance"].includes(role))) {
-    return NextResponse.json({ error: "Uji notifikasi hanya tersedia untuk user Finance dan Procurement." }, { status: 403 });
+  if (context.isOwner || !context.tenantId || !context.roles.some((role) => ["Procurement", "Cashier", "Finance", "Sales", "Management"].includes(role))) {
+    return NextResponse.json({ error: "Uji notifikasi tidak tersedia untuk role ini." }, { status: 403 });
   }
 
   try {
