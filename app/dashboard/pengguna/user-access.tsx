@@ -91,7 +91,7 @@ const permissionSections = [
       { id: "cashier_funds.view", label: "Lihat Dana Kasir" },
       { id: "expenses.view", label: "Lihat Expenses" },
     ],
-    note: "Belum diatur mempertahankan akses awal berdasarkan Role. Izinkan atau Tolak untuk mengatur visibilitas menu secara individual. Hak tindakan transaksi tetap diatur terpisah.",
+    note: "Akses awal pengguna lama dipertahankan. Untuk pengguna baru, Superadmin perlu memilih Izinkan agar menu dapat dibuka. Tolak menonaktifkan akses; hak tindakan transaksi tetap diatur terpisah.",
   },
   {
     id: "Finance",
