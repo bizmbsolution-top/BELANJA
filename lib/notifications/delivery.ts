@@ -123,7 +123,10 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
         entity_type: input.entityType,
         entity_id: input.entityId,
         target_path: input.targetPath,
-        metadata: { project_id: input.projectId },
+        metadata: {
+          project_id: input.projectId,
+          recipient_roles: profile.roles.filter((role: string) => input.recipientRoles.includes(role)),
+        },
         dedupe_key: input.eventKey + ":" + input.entityId,
       }));
 
@@ -140,7 +143,7 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
     const { data: inserted, error } = await admin.from("notifications").upsert(rows, {
       onConflict: "tenant_id,recipient_user_id,dedupe_key",
       ignoreDuplicates: true,
-    }).select("id,tenant_id,recipient_user_id,title,body,target_path");
+    }).select("id,tenant_id,recipient_user_id,title,body,target_path,metadata");
     if (error) {
       console.error("[NOTIFICATION DELIVERY]", {
         eventKey: input.eventKey,
@@ -212,7 +215,7 @@ export async function notifyTenantUsers(input: {
       entity_type: input.entityType,
       entity_id: input.entityId,
       target_path: input.targetPath,
-      metadata: {},
+      metadata: { recipient_roles: ["original_applicant"] },
       dedupe_key: input.eventKey + ":" + input.entityId,
     }));
 
