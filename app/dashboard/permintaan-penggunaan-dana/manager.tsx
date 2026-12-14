@@ -45,7 +45,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   }), [initialRequests, filter, query]);
   async function submitRequest(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy("new"); setError(""); setMessage("");
-    const result = await createFundRequest({ projectId, amount: amount.replace(/\./g, ""), purpose });
+    const result = await createFundRequest({ projectId, amount: amount.replace(/\./g, ""), purpose, neededBy });
     setBusy("");
     if (!result.ok) { setError(result.error); return; }
     setMessage("Permintaan dana berhasil diajukan ke Finance."); setShowForm(false); setAmount(""); setPurpose(""); setNeededBy(""); router.refresh();
