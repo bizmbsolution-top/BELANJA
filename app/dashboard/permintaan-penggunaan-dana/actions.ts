@@ -39,7 +39,7 @@ export async function createFundRequest(input: { projectId: string; amount: stri
     await assertProjectAccess(actor.userId, projectId, actor.tenantRole === "superadmin", actor.tenantId);
     const requesterName = (actor.email || "Pengguna").split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase()).slice(0, 160);
     const { data, error } = await createAdminClient().rpc("create_fund_request_with_audit", {
-      p_actor_user_id: actor.userId, p_project_id: projectId, p_request_amount: amount, p_purpose: purpose,
+      p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId, p_project_id: projectId, p_request_amount: amount, p_purpose: purpose,
       p_needed_by: neededBy, p_requester_name: requesterName, p_requester_role: "Cashier",
     });
     if (error || !data) return { ok: false, error: "Permintaan dana gagal disimpan. Periksa Project dan nominal." };
