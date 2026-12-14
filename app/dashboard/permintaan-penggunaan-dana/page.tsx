@@ -29,12 +29,36 @@ export default async function FundRequestPage() {
   const visibleIds = visibleProjects.map(p => p.id);
   const [{ data: requests, error: requestError }, { data: ledger, error: ledgerError }] = await Promise.all([
     admin.from("fund_requests")
-      .select("id,code,project_id,request_amount,purpose,status,requested_at,requested_by,executed_amount,payment_method,execution_note,executed_at,executed_by,projects(name,code),fund_request_documents(id,file_name,mime_type,file_size,uploaded_at)").eq("tenant_id", actor.tenantId)
+      .select("id,code,project_id,request_amount,purpose,status,requested_at,requested_by,needed_by,requester_name,requester_role,executed_amount,payment_method,execution_note,executed_at,executed_by,projects(name,code),fund_request_documents(id,file_name,mime_type,file_size,uploaded_at)").eq("tenant_id", actor.tenantId)
       .in("project_id", visibleIds.length ? visibleIds : ["00000000-0000-0000-0000-000000000000"])
       .order("requested_at", { ascending: false }).limit(300),
     admin.from("project_cash_ledger").select("project_id,amount").eq("tenant_id", actor.tenantId).in("project_id", visibleIds.length ? visibleIds : ["00000000-0000-0000-0000-000000000000"]),
   ]);
   if (requestError || ledgerError) throw new Error("Data permintaan atau saldo dana gagal dimuat.");
+
+  const requestRows = requests ?? [];
+  const requesterIds = [...new Set(requestRows.map(r => r.requested_by))];
+  const requesterById = new Map<string, string>();
+  let userPage = 1;
+  while (requesterById.size < requesterIds.length) {
+    const { data, error } = await admin.auth.admin.listUsers({ page: userPage, perPage: 1000 });
+    if (error) throw new Error("Identitas pengaju dana gagal dimuat.");
+    for (const user of data.users) {
+      if (requesterIds.includes(user.id)) {
+        const metadata = user.user_metadata ?? {};
+        const metadataName = [metadata.full_name, metadata.name, metadata.display_name].find(value => typeof value === "string" && value.trim());
+        const emailName = (user.email ?? "pengguna").split("@")[0].replace(/[._-]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase());
+        requesterById.set(user.id, String(metadataName || emailName));
+      }
+    }
+    if (data.users.length < 1000) break;
+    userPage += 1;
+  }
+  const requestsWithRequester = requestRows.map(request => ({
+    ...request,
+    requester_name: request.requester_name || requesterById.get(request.requested_by) || "Pengguna tidak ditemukan",
+    requester_role: request.requester_role || "Cashier",
+  }));
   const projectFilter = visibleIds.length ? visibleIds : ["00000000-0000-0000-0000-000000000000"];
   const [{ data: disbursedFunds, error: fundsError }, { data: apRows, error: apError }, { data: expenseRows, error: expenseError }] = await Promise.all([
     admin.from("fund_requests").select("id,executed_amount").eq("tenant_id", actor.tenantId)
@@ -74,7 +98,7 @@ export default async function FundRequestPage() {
     project: expense.project_id ? projectById.get(expense.project_id) ?? null : null,
   }));
   return <FundRequestManager projects={visibleProjects} requestProjects={requestProjects}
-    initialRequests={(requests ?? []) as unknown as FundRequest[]} pendingExpenses={pendingExpenses}
+    initialRequests={requestsWithRequester as unknown as FundRequest[]} pendingExpenses={pendingExpenses}
     balances={balances} summary={summary}
     canRequest={actor.tenantRole === "superadmin" || (actor.roles.includes("Cashier") && requestProjects.length > 0)}
     canExecute={actor.tenantRole === "superadmin" || actor.roles.includes("Finance")} />;
