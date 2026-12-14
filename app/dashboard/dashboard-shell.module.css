@@ -179,6 +179,7 @@
 .profileIdentity strong,.notificationPanel strong{font-size:13px}
 .profileIdentity small{overflow:hidden;color:#78869b;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .profileTheme{display:flex;width:100%;align-items:center;gap:9px;margin-top:10px;padding:10px;border:1px solid #e1e7f0;border-radius:9px;background:#f7f9fc;color:#344563;text-align:left;font-size:12px;font-weight:700;cursor:pointer}
+.profileTestStatus{display:block;margin:6px 4px 0;color:#66758b;font-size:11px;line-height:1.45}
 .profileLogout{width:100%;margin-top:8px;padding:10px;border:1px solid #f0d3d3;border-radius:9px;background:#fff7f7;color:#b42318;font-size:12px;font-weight:800;cursor:pointer}
 .notificationPanel p{margin:10px 0 2px;color:#78869b;font-size:12px;line-height:1.5}
 .sidebarPowered{display:flex;align-items:center;justify-content:center;gap:6px;color:#8591a5;font-size:9px;font-weight:700;white-space:nowrap}
