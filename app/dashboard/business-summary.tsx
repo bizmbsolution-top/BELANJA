@@ -6,7 +6,7 @@ export default function BusinessSummary({ metrics, period, periodLabel }: { metr
   return <main className={styles.page}>
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>MANAGEMENT · RINGKASAN BISNIS</p><h1>Ringkasan Keuangan</h1><p>Gambaran kondisi bisnis berdasarkan data transaksi dan scope akses Anda.</p></div>
-      <form className={styles.filters} action="/dashboard/ringkasan-bisnis" method="get}>
+      <form className={styles.filters} action="/dashboard/ringkasan-bisnis" method="get">
         <label htmlFor="period">Periode</label>
         <select id="period" name="period" defaultValue={period}><option value="monthly">Bulan berjalan</option><option value="quarterly">Kuartal berjalan</option><option value="yearly">Tahun berjalan</option></select>
         <button type="submit">Terapkan</button>
