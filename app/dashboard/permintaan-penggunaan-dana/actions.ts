@@ -23,20 +23,34 @@ async function assertProjectAccess(userId: string, projectId: string, isOwner: b
   }
 }
 
-export async function createFundRequest(input: { projectId: string; amount: string; purpose: string }): Promise<Result> {
+export async function createFundRequest(input: { projectId: string; amount: string; purpose: string; neededBy: string }): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Cashier"]);
     const projectId = typeof input?.projectId === "string" ? input.projectId : "";
     const amount = Number(input?.amount);
     const purpose = typeof input?.purpose === "string" ? input.purpose.trim() : "";
+    const neededBy = typeof input?.neededBy === "string" ? input.neededBy.trim() : "";
+    const parsedNeededBy = /^\d{4}-\d{2}-\d{2}$/.test(neededBy) ? new Date(`${neededBy}T00:00:00.000Z`) : null;
+    if (!parsedNeededBy || Number.isNaN(parsedNeededBy.getTime()) || parsedNeededBy.toISOString().slice(0, 10) !== neededBy) {
+      return { ok: false, error: "Tanggal Dibutuhkan wajib diisi dengan tanggal yang valid." };
+    }
     if (!isUuid(projectId)) return { ok: false, error: "Project wajib dipilih." };
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 9999999999999999) return { ok: false, error: "Nominal permintaan tidak valid." };
     if (!purpose || purpose.length > 1000) return { ok: false, error: "Tujuan penggunaan dana wajib diisi (maksimal 1.000 karakter)." };
+    if (!actor.tenantId) return { ok: false, error: "Perusahaan aktif tidak ditemukan." };
     await assertProjectAccess(actor.userId, projectId, actor.tenantRole === "superadmin", actor.tenantId);
-    const { data, error } = await createAdminClient().rpc("create_fund_request_with_audit", {
-      p_actor_user_id: actor.userId, p_project_id: projectId, p_request_amount: amount, p_purpose: purpose,
+    const admin = createAdminClient();
+    const { data: authUserResult, error: authUserError } = await admin.auth.admin.getUserById(actor.userId);
+    if (authUserError) return { ok: false, error: "Identitas pengaju tidak dapat diverifikasi." };
+    const userMeta = authUserResult.user?.user_metadata ?? {};
+    const metadataName = [userMeta.full_name, userMeta.name, userMeta.display_name].find(value => typeof value === "string" && value.trim());
+    const emailName = actor.email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase());
+    const requesterName = String(metadataName || emailName || "Pengguna").trim().slice(0, 160);
+    const { data, error } = await admin.rpc("create_fund_request_with_audit", {
+      p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId, p_project_id: projectId, p_request_amount: amount, p_purpose: purpose,
+      p_needed_by: neededBy, p_requester_name: requesterName, p_requester_role: "Cashier",
     });
-    if (error || !data) return { ok: false, error: "Permintaan dana gagal disimpan. Periksa Project dan nominal." };
+    if (error || !data) return { ok: false, error: "Permintaan dana gagal disimpan. Periksa Project, tanggal, dan nominal." };
     await notifyTenantRoles({ tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Finance", "Management"], eventKey: "fund_request.created", title: "Pengajuan Dana Kasir", body: "Pengajuan dana baru menunggu tindak lanjut.", entityType: "fund_request", entityId: data as string, projectId, targetPath: "/dashboard/permintaan-penggunaan-dana" });
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
     return { ok: true, id: data as string };
@@ -44,7 +58,6 @@ export async function createFundRequest(input: { projectId: string; amount: stri
     return { ok: false, error: error instanceof Error ? error.message : "Akses atau penyimpanan permintaan dana gagal." };
   }
 }
-
 export async function uploadFundRequestDocuments(requestId: string, formData: FormData): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Finance"]);
