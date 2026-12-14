@@ -275,16 +275,19 @@ footer {
   border-radius: 50%;
   background: #030303;
   box-shadow: 0 0 32px rgba(202, 164, 83, .10), inset 0 0 24px rgba(202, 164, 83, .045);
-  animation: belanja-logo-float 7s ease-in-out infinite;
+  animation: belanja-logo-intro 1.35s cubic-bezier(.2,.75,.25,1) both,
+             belanja-logo-float 7s ease-in-out 1.35s infinite;
 }
 .auth-card .brand-mark::after {
   content: "";
   position: absolute;
+  z-index: 2;
   inset: -45% -70%;
   pointer-events: none;
-  background: linear-gradient(112deg, transparent 42%, rgba(255, 226, 157, .04) 47%, rgba(255, 226, 157, .48) 50%, rgba(255, 226, 157, .06) 53%, transparent 58%);
+  background: linear-gradient(112deg, transparent 42%, rgba(255, 226, 157, .08) 47%, rgba(255, 226, 157, .72) 50%, rgba(255, 226, 157, .10) 53%, transparent 58%);
+  mix-blend-mode: screen;
   transform: translateX(-75%) rotate(8deg);
-  animation: belanja-logo-shimmer 6.5s ease-in-out infinite;
+  animation: belanja-logo-shimmer 6.5s ease-in-out 1.1s infinite;
 }
 .auth-card .brand-mark-logo {
   position: relative;
@@ -360,6 +363,10 @@ footer {
 .auth-shell > footer {
   color: #716a5b;
   letter-spacing: .04em;
+}
+@keyframes belanja-logo-intro {
+  0% { opacity: 0; transform: translateY(12px) scale(.965); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes belanja-logo-float {
   0%, 100% { transform: translateY(0); }
