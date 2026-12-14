@@ -47,7 +47,7 @@ export default async function FundRequestPage() {
       const metadata = user.user_metadata ?? {};
       const metadataName = [metadata.full_name, metadata.name, metadata.display_name].find(value => typeof value === "string" && value.trim());
       const email = user.email ?? "pengguna";
-      const fallbackName = email.split("@")[0].replace(/[._-]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase());
+      const fallbackName = email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase());
       requesterById.set(user.id, String(metadataName || fallbackName));
     }
     if (data.users.length < 1000) break;
