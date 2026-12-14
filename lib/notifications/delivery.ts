@@ -15,6 +15,7 @@ type NotifyInput = {
   projectId: string;
   targetPath: string;
   recipientUserIds?: string[];
+  warehouseIds?: string[];
 };
 
 /**
@@ -85,10 +86,39 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
       }
     }
 
+    const warehouseScopedUserIds = new Set<string>();
+    if (input.recipientRoles.includes("Warehouse") && input.warehouseIds?.length) {
+      const warehouseUsers = matching
+        .filter((profile) => Array.isArray(profile.roles) && profile.roles.includes("Warehouse"))
+        .map((profile) => profile.user_id);
+      if (warehouseUsers.length) {
+        const { data: warehouseScopes, error: warehouseScopeError } = await admin
+          .from("tenant_user_work_scopes")
+          .select("user_id,scope_mode,resource_ids")
+          .eq("tenant_id", input.tenantId)
+          .eq("dimension", "warehouse")
+          .in("user_id", warehouseUsers);
+        if (warehouseScopeError) return;
+        for (const scope of warehouseScopes ?? []) {
+          if (scope.scope_mode === "all" ||
+            (scope.scope_mode === "selected" && Array.isArray(scope.resource_ids) &&
+              input.warehouseIds.some((id) => scope.resource_ids.includes(id)))) {
+            warehouseScopedUserIds.add(scope.user_id);
+          }
+        }
+      }
+    }
+
     const rows = matching
-      .filter((profile) => profile.roles.some((role: string) =>
-        ["Finance", "Management"].includes(role) && input.recipientRoles.includes(role)
-      ) || scopedUserIds.has(profile.user_id))
+      .filter((profile) => {
+        const hasFinanceOrManagement = profile.roles.some((role: string) =>
+          ["Finance", "Management"].includes(role) && input.recipientRoles.includes(role)
+        );
+        const hasProjectAccess = hasFinanceOrManagement || scopedUserIds.has(profile.user_id);
+        const needsWarehouseScope = input.recipientRoles.includes("Warehouse") &&
+          Array.isArray(profile.roles) && profile.roles.includes("Warehouse");
+        return hasProjectAccess && (!needsWarehouseScope || warehouseScopedUserIds.has(profile.user_id));
+      })
       .map((profile) => ({
         tenant_id: input.tenantId,
         recipient_user_id: profile.user_id,
