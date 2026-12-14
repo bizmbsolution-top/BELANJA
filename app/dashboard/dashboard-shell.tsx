@@ -224,14 +224,16 @@ export default function DashboardShell({ children, email, displayName, roles, is
 
   const mobileSections = {
     kegiatan: visibleGroups.filter((group) => group.title === "KEGIATAN"),
-    keuangan: visibleGroups.filter((group) => group.title === "KEUANGAN").map((group) => ({
-      ...group,
-      items: group.items.filter((item) => {
-        if (activeRole === "Management") return false;
-        if (["Procurement", "Sales", "Warehouse"].includes(activeRole ?? "")) return item.href === "/dashboard/pengeluaran";
-        return true;
-      }),
-    })).filter((group) => group.items.length > 0),
+    keuangan: activeRole === "Management"
+      ? [{ title: "KEUANGAN", items: [{ label: "Ringkasan Bisnis", href: "/dashboard" }] }]
+      : visibleGroups.filter((group) => group.title === "KEUANGAN").map((group) => ({
+          ...group,
+          items: group.items.filter((item) =>
+            ["Procurement", "Sales", "Warehouse"].includes(activeRole ?? "")
+              ? item.href === "/dashboard/pengeluaran"
+              : true
+          ),
+        })).filter((group) => group.items.length > 0),
     lainnya: visibleGroups.filter((group) => ["LAPORAN", "MASTER DATA", "ADMINISTRASI"].includes(group.title)),
   };
 
