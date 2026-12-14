@@ -25,6 +25,20 @@ alter table public.tenant_user_permission_overrides
     'expenses.view'
   ));
 
+-- One-time compatibility seed: keep the legacy role-based menu access for
+-- every user already configured in an active tenant. New users are not seeded.
+insert into public.tenant_user_permission_overrides
+  (tenant_id,user_id,permission_key,effect,created_by,updated_by)
+select p.tenant_id,p.user_id,v.permission_key,'allow',p.user_id,p.user_id
+from public.tenant_user_access_profiles p
+cross join lateral (values
+  ('cash_bank.view'::text, array['Cashier','Finance','Management']::text[]),
+  ('cashier_funds.view'::text, array['Cashier','Finance','Management']::text[]),
+  ('expenses.view'::text, array['Procurement','Sales','Cashier','Finance','Warehouse','Management']::text[])
+) as v(permission_key, eligible_roles)
+where p.is_active=true and p.roles && v.eligible_roles
+on conflict (tenant_id,user_id,permission_key) do nothing;
+
 -- Keep the existing audited access-profile RPC and add the two AP permission
 -- keys to its validation and persistence loops. Execution remains service_role-only.
 create or replace function public.save_tenant_user_access_profile_with_audit(
@@ -61,20 +75,6 @@ begin
     v_effect:=p_permissions->>v_permission_key;
     if coalesce(v_effect,'') not in ('unset','allow','deny') then raise exception 'Invalid permission effect for %',v_permission_key; end if;
   end loop;
-  -- Preserve existing access for users already assigned to this tenant before
-  -- these visibility controls existed. New users are not seeded and remain unset.
-  insert into public.tenant_user_permission_overrides(tenant_id,user_id,permission_key,effect)
-  select p.tenant_id,p.user_id,v.permission_key,'allow'
-  from public.tenant_user_access_profiles p
-  cross join lateral (values
-    ('cash_bank.view'::text, array['Cashier','Finance','Management']::text[]),
-    ('cashier_funds.view'::text, array['Cashier','Finance','Management']::text[]),
-    ('expenses.view'::text, array['Procurement','Sales','Cashier','Finance','Warehouse','Management']::text[])
-  ) as v(permission_key, eligible_roles)
-  where p.tenant_id=p_tenant_id and p.user_id=p_target_user_id
-    and p.roles && v.eligible_roles
-  on conflict (tenant_id,user_id,permission_key) do nothing;
-
   select jsonb_build_object(
     'roles',(select roles from public.tenant_user_access_profiles where tenant_id=p_tenant_id and user_id=p_target_user_id),
     'is_active',(select is_active from public.tenant_user_access_profiles where tenant_id=p_tenant_id and user_id=p_target_user_id),
