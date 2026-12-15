@@ -142,14 +142,14 @@ export async function submitExpense(expenseId: string): Promise<Result> {
 }
 export async function rejectExpense(expenseId: string, reason: string): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Cashier"]);
-    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Cashier") {
-      return { ok: false, error: "Pilih Mode Kerja Kasir untuk menolak pengajuan." };
+    const actor = await requireAnyRole(["Finance"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Finance") {
+      return { ok: false, error: "Pilih Mode Kerja Finance untuk menolak pengajuan." };
     }
     if (!uuid(expenseId)) return { ok: false, error: "Voucher tidak valid." };
     const cleanReason = typeof reason === "string" ? reason.trim() : "";
-    if (!cleanReason || cleanReason.length > 500) {
-      return { ok: false, error: "Alasan penolakan wajib diisi (maksimal 500 karakter)." };
+    if (!cleanReason || cleanReason.length > 1000) {
+      return { ok: false, error: "Alasan penolakan wajib diisi (maksimal 1.000 karakter)." };
     }
     const { data: current } = await getExpense(expenseId, actor.tenantId);
     if (!current || current.status !== "Menunggu Pembayaran") {
