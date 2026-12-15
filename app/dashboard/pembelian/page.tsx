@@ -5,7 +5,7 @@ import PurchaseManager, { type PurchasePageData } from "./purchase-manager";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const MODULE_ROLES = ["Procurement", "Cashier", "Finance", "Management"] as const;
+const MODULE_ROLES = ["Procurement", "Warehouse", "Cashier", "Finance", "Management"] as const;
 
 export default async function PembelianPage() {
   const actor = await requireAnyRole(MODULE_ROLES);
@@ -23,7 +23,7 @@ export default async function PembelianPage() {
   }
 
   let warehouseIds: string[] | null = null;
-  if (actor.activeRole === "Procurement" && actor.tenantRole !== "superadmin" && !actor.roles.includes("Finance") && !actor.roles.includes("Management")) {
+  if ((actor.activeRole === "Procurement" || actor.activeRole === "Warehouse") && actor.tenantRole !== "superadmin" && !actor.roles.includes("Finance") && !actor.roles.includes("Management")) {
     const { data: scope } = await admin.from("tenant_user_work_scopes").select("scope_mode,resource_ids").eq("tenant_id", actor.tenantId)
       .eq("user_id", actor.userId).eq("dimension", "warehouse").maybeSingle();
     if (!scope) warehouseIds = [];
@@ -47,7 +47,7 @@ export default async function PembelianPage() {
 
   let requestQuery = admin.from("purchase_requests").select("*").eq("tenant_id", actor.tenantId).order("created_at", { ascending: false }).limit(300);
   if (projectIds !== null) requestQuery = requestQuery.in("project_id", projectIds.length ? projectIds : ["00000000-0000-0000-0000-000000000000"]);
-  if (warehouseIds !== null && actor.activeRole === "Procurement") {
+  if (warehouseIds !== null && (actor.activeRole === "Procurement" || actor.activeRole === "Warehouse")) {
     requestQuery = requestQuery.in("warehouse_id", warehouseIds.length ? warehouseIds : ["00000000-0000-0000-0000-000000000000"]);
   }
   const { data: requests, error: requestError } = await requestQuery;
@@ -62,7 +62,7 @@ export default async function PembelianPage() {
       const metadata = user.user_metadata ?? {};
       const metadataName = typeof metadata.full_name === "string" ? metadata.full_name.trim()
         : typeof metadata.name === "string" ? metadata.name.trim() : "";
-      const emailName = (user.email ?? "").split("@")[0].replace(/[._-]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase());
+      const emailName = (user.email ?? "").split("@")[0].replace(/[._-]+/g, " ");
       requesterNames[user.id] = metadataName || emailName || "Pengguna";
     }
   }
