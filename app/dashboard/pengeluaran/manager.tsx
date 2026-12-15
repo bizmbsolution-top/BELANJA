@@ -149,7 +149,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
               <small>Jelaskan alasan secara lengkap. Maksimal 1.000 karakter.</small>
             </label>
             <div className={`${styles.itemActions} ${styles.rejectionActions}`}><button type="submit" className={styles.danger} disabled={busyId===item.id}>{busyId===item.id?"Menyimpan...":"Konfirmasi Tolak"}</button><button type="button" onClick={()=>{setRejectId("");setRejectReason("");}}>Batal</button></div>
-          </form>:<div className={styles.executeForm}><p>Jika ditolak, voucher tidak dapat dibayar dan alasan akan terlihat oleh pengaju.</p><button type="button" className={styles.cancelButton} disabled={busyId===item.id} onClick={()=>setRejectId(item.id)}>Tolak Pengajuan</button></div>}
+          </form>:<div className={styles.executeForm}><p>Jika ditolak, voucher tidak dapat dibayar dan alasan akan terlihat oleh pengaju.</p><button type="button" className={`${styles.cancelButton} ${styles.rejectionStartButton}`} disabled={busyId===item.id} onClick={()=>setRejectId(item.id)}>Tolak Pengajuan</button></div>}
         </section>}
       </div>}</article>)}</div>}
     </section>}
