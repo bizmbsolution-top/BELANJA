@@ -299,6 +299,72 @@ export async function cancelReceivedPurchase(paymentRequestId: string, reason: s
 }
 
 
+export async function cancelPurchaseRequestByRequester(requestId: string, reason: string): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Procurement"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement") {
+      return { ok: false, error: "Pilih Mode Kerja Pembelian untuk membatalkan permintaan." };
+    }
+    if (!(await hasPermission(actor.userId, "transaction.post_recognition", actor.tenantRole === "superadmin", actor.tenantId))) {
+      return { ok: false, error: "Permission Pembelian belum diberikan oleh Superadmin perusahaan." };
+    }
+    if (!uuid(requestId) || typeof reason !== "string" || reason.trim().length < 3 || reason.trim().length > 1000) {
+      return { ok: false, error: "Alasan pembatalan wajib diisi minimal 3 karakter." };
+    }
+    const admin = createAdminClient();
+    const { data: request, error } = await admin.from("purchase_requests")
+      .select("id,project_id,warehouse_id,created_by,status")
+      .eq("tenant_id", actor.tenantId).eq("id", requestId).maybeSingle();
+    if (error || !request) return { ok: false, error: "Permintaan pembelian tidak ditemukan." };
+    if (request.created_by !== actor.userId) return { ok: false, error: "Hanya Pengaju yang dapat membatalkan permintaan ini." };
+    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    await assertWarehouseAccess(actor.userId, request.project_id, request.warehouse_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    const { error: rpcError } = await admin.rpc("cancel_purchase_request_by_requester_with_audit", {
+      p_purchase_request_id: requestId,
+      p_actor_user_id: actor.userId,
+      p_tenant_id: actor.tenantId,
+      p_reason: reason.trim(),
+    });
+    if (rpcError) return { ok: false, error: rpcError.message || "Pembatalan permintaan gagal." };
+    revalidatePath("/dashboard/pembelian");
+    return { ok: true, id: requestId };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Pembatalan permintaan gagal." };
+  }
+}
+
+export async function rejectPurchasePayment(paymentRequestId: string, reason: string): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Finance"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Finance") {
+      return { ok: false, error: "Pilih Mode Kerja Finance untuk menolak pengajuan pembayaran." };
+    }
+    if (!(await hasPermission(actor.userId, "payment.post", actor.tenantRole === "superadmin", actor.tenantId))) {
+      return { ok: false, error: "Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
+    }
+    if (!uuid(paymentRequestId) || typeof reason !== "string" || reason.trim().length < 3 || reason.trim().length > 1000) {
+      return { ok: false, error: "Alasan penolakan wajib diisi minimal 3 karakter." };
+    }
+    const context = await getPaymentContext(paymentRequestId, actor.tenantId);
+    if (!context || context.payment.status !== "Menunggu Pembayaran") {
+      return { ok: false, error: "Pengajuan tidak tersedia untuk ditolak." };
+    }
+    await assertProjectAccess(actor.userId, context.request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    const { error } = await createAdminClient().rpc("reject_purchase_payment_with_audit", {
+      p_payment_request_id: paymentRequestId,
+      p_actor_user_id: actor.userId,
+      p_tenant_id: actor.tenantId,
+      p_reason: reason.trim(),
+    });
+    if (error) return { ok: false, error: error.message || "Penolakan pembayaran gagal." };
+    revalidatePath("/dashboard/pembelian");
+    return { ok: true, id: paymentRequestId };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Penolakan pembayaran gagal." };
+  }
+}
+
+
 export async function returnPurchaseLot(input: { lotId: string; weightKg: string; reason: string }): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Procurement"]);
