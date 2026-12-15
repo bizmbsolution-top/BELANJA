@@ -9,7 +9,7 @@ import styles from "./purchase.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
 
 type Lookup = { id: string; code: string; name: string };
-type RequestRow = { id: string; created_by?: string | null; code: string; request_date: string; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string };
+type RequestRow = { id: string; created_by?: string | null; cancellation_reason?: string | null; cancelled_at?: string | null; code: string; request_date: string; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string };
 type ReceiptRow = { id: string; code: string; purchase_request_id: string; receipt_date: string; value: number; value_unit: string; weight: number; weight_unit: string; accepted_weight_kg: number | null; rejected_weight_kg: number | null; received_weight_kg: number | null; rejection_reason: string | null; notes: string | null; status: string; decision_reason: string | null; completed_at: string | null; gross_purchase_amount?: number | null; supplier_credit_amount?: number | null; net_purchase_amount?: number | null };
 type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; paid_amount?: number | null; rejection_reason?: string | null; rejected_at?: string | null };
 type LotRow = { id: string; source_receipt_id: string; is_problematic: boolean; problematic_reason: string | null; is_cancelled: boolean; cancellation_reason: string | null; is_returned: boolean; returned_weight_kg: number };
@@ -107,7 +107,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const isCashier = data.actorRoles.includes("Cashier");
   const isFinance = data.actorRoles.includes("Finance") || data.actorRoles.includes("Superadmin");
   const [showRequest, setShowRequest] = useState(false);
-  const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | null>(null);
+  const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | "cancelled" | null>(null);
   const [filterSupplier, setFilterSupplier] = useState("");
   const [filterWarehouse, setFilterWarehouse] = useState("");
   const [filterFrom, setFilterFrom] = useState("");
@@ -180,6 +180,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const warehousesForProject = useMemo(() => data.warehouses.filter(w => data.warehouseProjects.some(m => m.warehouse_id === w.id && m.project_id === selectedProject)), [data.warehouses, data.warehouseProjects, selectedProject]);
   const pendingPayments = data.payments.filter(p => p.status === "Menunggu Pembayaran").length;
   const paidPayments = data.payments.filter(p => p.status === "Lunas").length;
+  const historicalPayments = data.payments.filter(p => ["Lunas", "Dibatalkan", "Ditolak"].includes(p.status)).length;
   const matchesRequest = (request: RequestRow | null) => {
     if (!request) return false;
     const supplier = lookup(data.suppliers, request.supplier_id);
@@ -196,6 +197,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   };
   const visibleRequests = data.requests.filter(request => {
     if (activeBucket === "receipt" && request.status !== "Menunggu Barang") return false;
+    if (activeBucket === "cancelled" && request.status !== "Dibatalkan") return false;
     return matchesRequest(request) && (!selectedRequestId || request.id === selectedRequestId);
   });
   const visiblePayments = data.payments.filter(payment => {
@@ -308,12 +310,13 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("draft"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>0</strong><span>Draft Pembelian</span><small>Belum disubmit</small></button>
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("receipt"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{data.requests.filter(r => r.status === "Menunggu Barang").length}</strong><span>Tunggu Penerimaan</span><small>Menunggu pemeriksaan barang</small></button>
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("payment"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{pendingPayments}</strong><span>Tunggu Pelunasan</span><small>Antrean pembayaran</small></button>
-        <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("paid"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{paidPayments}</strong><span>Pembelian Lunas</span><small>Riwayat pembayaran</small></button>
+        <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("paid"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{historicalPayments}</strong><span>Riwayat Pembayaran</span><small>{paidPayments} lunas · termasuk ditolak/dibatalkan</small></button>
+        <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("cancelled"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{data.requests.filter(r => r.status === "Dibatalkan").length}</strong><span>Permintaan Dibatalkan</span><small>Riwayat pembatalan Pengaju</small></button>
       </section>}
       {activeBucket && <section className={styles.section}>
         <div className={styles.sectionHeading}>
-          <div><h2>{activeBucket === "draft" ? "Draft Pembelian" : activeBucket === "receipt" ? "Tunggu Penerimaan" : activeBucket === "payment" ? "Tunggu Pelunasan" : "Pembelian Lunas"}</h2>
-          <p>{activeBucket === "draft" ? "Draft belum didukung pada alur penyimpanan saat ini." : activeBucket === "receipt" ? visibleRequests.length + " permintaan" : visiblePayments.length + " pengajuan pembayaran"}</p></div>
+          <div><h2>{activeBucket === "draft" ? "Draft Pembelian" : activeBucket === "receipt" ? "Tunggu Penerimaan" : activeBucket === "payment" ? "Tunggu Pelunasan" : activeBucket === "cancelled" ? "Permintaan Dibatalkan" : "Riwayat Pembayaran"}</h2>
+          <p>{activeBucket === "draft" ? "Draft belum didukung pada alur penyimpanan saat ini." : activeBucket === "receipt" || activeBucket === "cancelled" ? visibleRequests.length + " permintaan" : visiblePayments.length + " pengajuan pembayaran"}</p></div>
           <button type="button" className={styles.secondary} onClick={() => { setActiveBucket(null); setFilterSupplier(""); setFilterWarehouse(""); setFilterFrom(""); setFilterTo(""); setFilterSearch(""); setExpandedRequestId(null); setExpandedPaymentId(null); setSelectedRequestId(null); setSelectedPaymentId(null); }}>Kembali ke Status</button>
         </div>
         {activeBucket !== "draft" && <div className={styles.filterPanel}>
@@ -417,6 +420,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             {expandedRequestId === request.id && <>
             <div className={styles.facts}><span><small>Kategori</small><b>{category?.name ?? "—"}</b></span><span><small>Estimasi Berat</small><b>{Number(request.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Estimasi Kadar</small><b>{request.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Sudah diterima</small><b>{receivedKg.toLocaleString("id-ID")} kg</b></span><span><small>Harga/kg</small><b>{rupiah(Number(request.price_per_kg))}</b></span></div>
             {request.notes && <p className={styles.note}>{request.notes}</p>}
+            {request.status === "Dibatalkan" && request.cancellation_reason && <p className={styles.note}>Dibatalkan oleh Pengaju{request.cancelled_at ? " · " + new Date(request.cancelled_at).toLocaleString("id-ID") : ""}. Alasan: {request.cancellation_reason}</p>}
             {receipts.length > 0 && <div className={styles.receipts}><h4>Riwayat Penerimaan</h4>{receipts.map(receipt => {
               const docs = data.receiptDocs.filter(d => d.receipt_id === receipt.id), payment = data.payments.find(p => p.receipt_id === receipt.id);
               return <div className={styles.receiptRow} key={receipt.id}>
