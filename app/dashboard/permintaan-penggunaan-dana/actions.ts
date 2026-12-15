@@ -25,7 +25,8 @@ async function assertProjectAccess(userId: string, projectId: string, isOwner: b
 
 export async function createFundRequest(input: { projectId: string; amount: string; purpose: string; neededBy: string }): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Cashier"]);\n    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Cashier") return { ok: false, error: "Pilih Mode Kerja Kasir untuk tindakan ini." };
+    const actor = await requireAnyRole(["Cashier"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Cashier") return { ok: false, error: "Pilih Mode Kerja Kasir untuk tindakan ini." };
     const projectId = typeof input?.projectId === "string" ? input.projectId : "";
     const amount = Number(input?.amount);
     const purpose = typeof input?.purpose === "string" ? input.purpose.trim() : "";
@@ -60,7 +61,8 @@ export async function createFundRequest(input: { projectId: string; amount: stri
 }
 export async function uploadFundRequestDocuments(requestId: string, formData: FormData): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Finance"]);\n    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Finance") return { ok: false, error: "Pilih Mode Kerja Finance untuk tindakan ini." };
+    const actor = await requireAnyRole(["Finance"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Finance") return { ok: false, error: "Pilih Mode Kerja Finance untuk tindakan ini." };
     if (!isUuid(requestId)) return { ok: false, error: "Permintaan dana tidak valid." };
     const admin = createAdminClient();
     const { data: request } = await admin.from("fund_requests").select("id,project_id,status").eq("tenant_id",actor.tenantId).eq("id", requestId).maybeSingle();
@@ -96,7 +98,8 @@ export async function uploadFundRequestDocuments(requestId: string, formData: Fo
 
 export async function openFundRequestDocument(documentId: string): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Cashier", "Finance", "Management"]);\n    if (actor.tenantRole !== "superadmin" && !["Cashier", "Finance", "Management"].includes(actor.activeRole ?? "")) return { ok: false, error: "Pilih Mode Kerja yang berwenang untuk membuka bukti." };
+    const actor = await requireAnyRole(["Cashier", "Finance", "Management"]);
+    if (actor.tenantRole !== "superadmin" && !["Cashier", "Finance", "Management"].includes(actor.activeRole ?? "")) return { ok: false, error: "Pilih Mode Kerja yang berwenang untuk membuka bukti." };
     if (!isUuid(documentId)) return { ok: false, error: "Dokumen tidak valid." };
     const admin = createAdminClient();
     const { data: doc } = await admin.from("fund_request_documents").select("storage_path,fund_request_id").eq("tenant_id",actor.tenantId).eq("id", documentId).maybeSingle();
@@ -114,7 +117,8 @@ export async function openFundRequestDocument(documentId: string): Promise<Resul
 
 export async function executeFundRequest(input: { requestId: string; amount: string; paymentMethod: string; note: string }): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Finance"]);\n    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Finance") return { ok: false, error: "Pilih Mode Kerja Finance untuk tindakan ini." };
+    const actor = await requireAnyRole(["Finance"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Finance") return { ok: false, error: "Pilih Mode Kerja Finance untuk tindakan ini." };
     const requestId = typeof input?.requestId === "string" ? input.requestId : "";
     const amount = Number(input?.amount);
     const method = input?.paymentMethod;
@@ -144,7 +148,8 @@ export async function executeFundRequest(input: { requestId: string; amount: str
 
 export async function rejectFundRequest(input: { requestId: string; reason: string }): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Finance"]);\n    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Finance") return { ok: false, error: "Pilih Mode Kerja Finance untuk tindakan ini." };
+    const actor = await requireAnyRole(["Finance"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Finance") return { ok: false, error: "Pilih Mode Kerja Finance untuk tindakan ini." };
     const requestId = typeof input?.requestId === "string" ? input.requestId : "";
     const reason = typeof input?.reason === "string" ? input.reason.trim() : "";
     if (!isUuid(requestId)) return { ok: false, error: "Permintaan dana tidak valid." };
@@ -168,7 +173,8 @@ export async function rejectFundRequest(input: { requestId: string; reason: stri
 
 export async function cancelFundRequest(input: { requestId: string; reason: string }): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Cashier"]);\n    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Cashier") return { ok: false, error: "Pilih Mode Kerja Kasir untuk tindakan ini." };
+    const actor = await requireAnyRole(["Cashier"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Cashier") return { ok: false, error: "Pilih Mode Kerja Kasir untuk tindakan ini." };
     const requestId = typeof input?.requestId === "string" ? input.requestId : "";
     const reason = typeof input?.reason === "string" ? input.reason.trim() : "";
     if (!isUuid(requestId)) return { ok: false, error: "Permintaan dana tidak valid." };
