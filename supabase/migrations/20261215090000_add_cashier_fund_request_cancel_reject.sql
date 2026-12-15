@@ -15,14 +15,42 @@ alter table public.fund_requests
   check (status in ('Menunggu Eksekusi','Selesai','Ditolak','Dibatalkan'));
 
 alter table public.fund_requests
+  drop constraint if exists fund_requests_check;
+alter table public.fund_requests
   drop constraint if exists fund_requests_decision_fields_check;
 alter table public.fund_requests
-  add constraint fund_requests_decision_fields_check check (
-    (status <> 'Ditolak' or (rejected_at is not null and rejected_by is not null and length(btrim(coalesce(rejection_reason,''))) between 1 and 1000))
-    and
-    (status <> 'Dibatalkan' or (cancelled_at is not null and cancelled_by is not null and length(btrim(coalesce(cancellation_reason,''))) between 1 and 1000))
-    and
-    (status <> 'Selesai' or (executed_at is not null and executed_by is not null))
+  add constraint fund_requests_check check (
+    (
+      status = 'Menunggu Eksekusi'
+      and executed_amount is null and payment_method is null and executed_at is null and executed_by is null
+      and rejected_at is null and rejected_by is null and rejection_reason is null
+      and cancelled_at is null and cancelled_by is null and cancellation_reason is null
+    )
+    or
+    (
+      status = 'Selesai'
+      and executed_amount >= request_amount and payment_method is not null and executed_at is not null and executed_by is not null
+      and rejected_at is null and rejected_by is null and rejection_reason is null
+      and cancelled_at is null and cancelled_by is null and cancellation_reason is null
+    )
+    or
+    (
+      status = 'Ditolak'
+      and executed_amount is null and payment_method is null and executed_at is null and executed_by is null
+      and rejected_at is not null and rejected_by is not null
+      and length(btrim(coalesce(rejection_reason,''))) between 1 and 1000
+      and cancelled_at is null and cancelled_by is null and cancellation_reason is null
+    )
+    or
+    (
+      status = 'Dibatalkan'
+      and (
+        (cancelled_at is null and cancelled_by is null and cancellation_reason is null)
+        or
+        (cancelled_at is not null and cancelled_by is not null
+          and length(btrim(coalesce(cancellation_reason,''))) between 1 and 1000)
+      )
+    )
   );
 
 alter table public.audit_logs drop constraint if exists audit_logs_action_check;
