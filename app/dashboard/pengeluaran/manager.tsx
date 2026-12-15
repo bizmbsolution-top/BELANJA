@@ -26,9 +26,9 @@ const dateTime = (v: string) => new Intl.DateTimeFormat("id-ID",{dateStyle:"medi
 const bytes = (v: number) => v<1048576?`${Math.max(1,Math.round(v/1024))} KB`:`${(v/1048576).toFixed(1)} MB`;
 const statusLabel = (s: Expense["status"]) => s==="Menunggu Pembayaran"?"Menunggu Pembayaran":s==="Dibayar"?"Dibayar":s;
 
-export default function ExpenseManager({categories,projects,initialItems,balances,canCreate,canPay,canReject,canViewBalances,canCancel}:{
+export default function ExpenseManager({categories,projects,initialItems,balances,canCreate,canPay,canReject,canViewBalances,canCancel,canCancelSubmitted}:{
   categories:ExpenseCategory[];projects:ProjectOption[];initialItems:Expense[];balances:Record<string,number>;
-  canCreate:boolean;canPay:boolean;canReject:boolean;canViewBalances:boolean;canCancel:boolean;
+  canCreate:boolean;canPay:boolean;canReject:boolean;canViewBalances:boolean;canCancel:boolean;canCancelSubmitted:boolean;
 }) {
   const router=useRouter();
   const [showForm,setShowForm]=useState(false),[saving,setSaving]=useState(false);
@@ -164,7 +164,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
           {!!item.expense_documents?.length&&<div className={styles.docList}>{item.expense_documents.map(d=><div className={styles.doc} key={d.id}><span className={styles.fileIcon}>{d.mime_type==="application/pdf"?"PDF":"IMG"}</span><span className={styles.fileName}><strong>{d.file_name}</strong><small>{bytes(Number(d.file_size))}</small></span><button type="button" onClick={()=>viewDoc(d.id)}>Lihat</button><button type="button" className={styles.delete} onClick={()=>deleteDoc(d.id)}>Hapus</button></div>)}</div>}
         </div>}
         {item.status!=="Draft"&&!!item.expense_documents?.length&&<div className={styles.docs}><strong>Dokumen Pengajuan ({item.expense_documents.length})</strong><div className={styles.docList}>{item.expense_documents.map(d=><div className={styles.doc} key={d.id}><span className={styles.fileIcon}>{d.mime_type==="application/pdf"?"PDF":"IMG"}</span><span className={styles.fileName}><strong>{d.file_name}</strong><small>{bytes(Number(d.file_size))}</small></span><button type="button" onClick={()=>viewDoc(d.id)}>Lihat</button></div>)}</div></div>}
-        {canCancel&&(item.status==="Draft"||item.status==="Menunggu Pembayaran")&&<div className={styles.itemActions}>{cancelId===item.id?<form className={styles.cancelForm} onSubmit={e=>cancel(item.id,e)}><label>Alasan pembatalan *<textarea required rows={2} maxLength={500} value={cancelReason} onChange={e=>setCancelReason(e.target.value)}/></label><button className={styles.danger} disabled={busyId===item.id}>Konfirmasi Pembatalan</button><button type="button" onClick={()=>{setCancelId("");setCancelReason("");}}>Kembali</button></form>:<button type="button" className={styles.cancelButton} onClick={()=>setCancelId(item.id)}>Batalkan Voucher</button>}</div>}
+        {canCancel&&(item.status==="Draft"||(canCancelSubmitted&&item.status==="Menunggu Pembayaran"))&&<div className={styles.itemActions}>{cancelId===item.id?<form className={styles.cancelForm} onSubmit={e=>cancel(item.id,e)}><label>Alasan pembatalan *<textarea required rows={2} maxLength={500} value={cancelReason} onChange={e=>setCancelReason(e.target.value)}/></label><button className={styles.danger} disabled={busyId===item.id}>Konfirmasi Pembatalan</button><button type="button" onClick={()=>{setCancelId("");setCancelReason("");}}>Kembali</button></form>:<button type="button" className={styles.cancelButton} onClick={()=>setCancelId(item.id)}>Batalkan Voucher</button>}</div>}
       </div>}</article>)}</div>}
     </section>}
     <p className={styles.note}>Draft dapat diubah. Setelah Submit, voucher terkunci dan menunggu Kasir. Pembayaran harus penuh; saldo tidak cukup berarti pembayaran diblokir. Voucher yang sudah dibayar tidak dapat dibatalkan.</p>
