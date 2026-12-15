@@ -68,7 +68,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
     e.preventDefault();setBusyId(id);setError("");setMessage("");
     const result=await rejectExpense(id,rejectReason);setBusyId("");
     if(!result.ok){setError(result.error);return;}
-    setRejectId("");setRejectReason("");setMessage("Pengajuan ditolak oleh Finance. Alasan tersimpan pada riwayat voucher.");router.refresh();
+    setRejectId("");setRejectReason("");setMessage("Pengajuan ditolak oleh Kasir. Alasan tersimpan pada riwayat voucher.");router.refresh();
   }
   async function cancel(id:string,e:FormEvent<HTMLFormElement>){
     e.preventDefault();setBusyId(id);setError("");setMessage("");
@@ -107,9 +107,9 @@ export default function ExpenseManager({categories,projects,initialItems,balance
     <section className={styles.statusGrid} aria-label="Status voucher">
       {([
         ["Draft","Draft","Voucher belum disubmit"],
-        ["Menunggu Pembayaran","Menunggu Pembayaran","Menunggu keputusan Kasir / Finance"],
+        ["Menunggu Pembayaran","Menunggu Pembayaran","Menunggu proses Kasir"],
         ["Dibayar","Dibayar","Pembayaran selesai"],
-        ["Dibatalkan","Dibatalkan","Riwayat pembatalan"],["Ditolak","Ditolak","Pengajuan ditolak Finance"]
+        ["Dibatalkan","Dibatalkan","Riwayat pembatalan"],["Ditolak","Ditolak","Pengajuan ditolak Kasir"]
       ] as const).map(([status,label,description])=><button type="button" key={status} className={selectedStatus===status?styles.statusWidgetActive:styles.statusWidget} onClick={()=>{setSelectedStatus(status);setSelectedDetailId("");setFilter("Semua");setQuery("");}}>
         <strong>{initialItems.filter(item=>item.status===status).length}</strong><span>{label}</span><small>{description}</small>
       </button>)}
@@ -129,7 +129,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
     {canViewBalances&&<section className={styles.balances??styles.panel}><div className={styles.listHead}><div><h2>Saldo Kasir per Project</h2><p>Saldo bersama Project. Berkurang hanya setelah pembayaran voucher berhasil.</p></div></div>
       <div className={styles.summary}>{projects.map(p=><div key={p.id}><strong>{money(balances[p.id]??0)}</strong><span>{p.code} · {p.name}</span></div>)}</div>
     </section>}
-    {(canPay||canReject)&&selectedStatus==="Menunggu Pembayaran"&&<section className={styles.panel}><div className={styles.listHead}><div><h2>{canReject?"Antrean Pengajuan Finance":"Antrean Pembayaran Kasir"}</h2><p>{paymentQueue.length} voucher menunggu {canReject?"keputusan Finance":"proses pembayaran Kasir"}</p></div><button type="button" className={styles.backButton} onClick={()=>{setSelectedStatus("");setSelectedDetailId("");}}>Kembali ke Status</button></div>
+    {(canPay||canReject)&&selectedStatus==="Menunggu Pembayaran"&&<section className={styles.panel}><div className={styles.listHead}><div><h2>{canReject?"Antrean Pengajuan Kasir":"Antrean Pembayaran Kasir"}</h2><p>{paymentQueue.length} voucher menunggu {canReject?"proses Kasir":"proses pembayaran Kasir"}</p></div><button type="button" className={styles.backButton} onClick={()=>{setSelectedStatus("");setSelectedDetailId("");}}>Kembali ke Status</button></div>
       {!paymentQueue.length?<div className={styles.empty}><h3>Antrean pembayaran kosong</h3><p>Voucher yang sudah disubmit staf akan muncul di sini.</p></div>:<div className={styles.list}>{paymentQueue.filter(item=>!selectedDetailId||item.id===selectedDetailId).map(item=><article className={styles.item} key={item.id}>
         <button type="button" className={styles.cardOpen} onClick={()=>setSelectedDetailId(item.id)}><div className={styles.itemTop}><div><span className={styles.code}>{item.code}</span><span className={styles.pending}>Menunggu Pembayaran</span></div><time>{date(item.expense_date)}</time></div>
         <div className={styles.itemMain}><div><h3>{item.code} · {item.description}</h3><p>{item.projects?item.projects.code+" · "+item.projects.name:"Project tidak tersedia"} · {item.expense_categories?.name??"Kategori tidak tersedia"}</p></div><strong className={styles.amount}>{money(Number(item.amount))}</strong></div><div className={styles.applicant}><div><span>Pengaju</span><strong>{item.applicant?.name ?? "Nama tidak tersedia"}</strong></div><div><span>Role</span><strong>{item.applicant?.roles?.join(" · ") || "Role tidak tersedia"}</strong></div></div></button>{selectedDetailId===item.id&&<div className={styles.detailBody}><div className={styles.detailToolbar}><strong>Detail Pembayaran · {item.code}</strong><button type="button" onClick={()=>setSelectedDetailId("")}>Kembali ke Daftar</button></div>
@@ -142,7 +142,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
           </div>}
           <button type="button" className={styles.primary} disabled={busyId===item.id||((paymentMethods[item.id]??"Transfer")==="Transfer"&&!(item.expense_payment_documents?.length))} onClick={()=>makePayment(item)}>{busyId===item.id?"Memproses...":"Konfirmasi Bayar Penuh"}</button>
         </div></section>}
-        {canReject&&<section className={styles.settlementPanel}><div className={styles.settlementHeading}><span>KEPUTUSAN FINANCE</span><strong>Tolak pengajuan voucher</strong></div>
+        {canReject&&<section className={styles.settlementPanel}><div className={styles.settlementHeading}><span>KEPUTUSAN KASIR</span><strong>Tolak pengajuan voucher</strong></div>
           {rejectId===item.id?<form className={styles.executeForm} onSubmit={e=>reject(item.id,e)}>
             <label>Alasan penolakan *<textarea required rows={3} maxLength={1000} value={rejectReason} onChange={e=>setRejectReason(e.target.value)} placeholder="Jelaskan alasan pengajuan ditolak"/></label>
             <div className={styles.itemActions}><button type="submit" className={styles.danger} disabled={busyId===item.id}>{busyId===item.id?"Menyimpan...":"Konfirmasi Tolak"}</button><button type="button" onClick={()=>{setRejectId("");setRejectReason("");}}>Batal</button></div>
@@ -156,7 +156,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
         <div className={styles.itemMain}><div><h3>{item.code} · {item.description}</h3><p>{item.projects?item.projects.code+" · "+item.projects.name:"Riwayat sebelum alur voucher"} · {item.expense_categories?.name??"Kategori tidak tersedia"}</p></div><strong className={styles.amount}>{money(Number(item.amount))}</strong></div><div className={styles.applicant}><div><span>Pengaju</span><strong>{item.applicant?.name ?? "Nama tidak tersedia"}</strong></div><div><span>Role</span><strong>{item.applicant?.roles?.join(" · ") || "Role tidak tersedia"}</strong></div></div></button>{selectedDetailId===item.id&&<div className={styles.detailBody}><div className={styles.detailToolbar}><strong>Detail {item.code}</strong><button type="button" onClick={()=>setSelectedDetailId("")}>Kembali ke Daftar</button></div>
         {item.status==="Dibayar"&&<p className={styles.note}>Dibayar penuh · {item.paid_method??item.payment_method} · {item.paid_at?dateTime(item.paid_at):"waktu tidak tersedia"}</p>}
         {item.status==="Dibatalkan"&&<p className={styles.cancelNote}>Dibatalkan: {item.cancellation_reason}</p>}
-        {item.status==="Ditolak"&&<p className={styles.cancelNote}>Ditolak oleh {item.rejected_by_name || "Finance"}{item.rejected_at?` · ${dateTime(item.rejected_at)}`:""}<br/>Alasan: {item.rejection_reason}</p>}
+        {item.status==="Ditolak"&&<p className={styles.cancelNote}>Ditolak oleh {item.rejected_by_name || "Kasir"}{item.rejected_at?` · ${dateTime(item.rejected_at)}`:""}<br/>Alasan: {item.rejection_reason}</p>}
         {item.status==="Dibayar"&&!!item.expense_payment_documents?.length&&<div className={styles.docs}><strong>Bukti Pembayaran ({item.expense_payment_documents.length})</strong><div className={styles.docList}>{item.expense_payment_documents.map(d=><div className={styles.doc} key={d.id}><span className={styles.fileIcon}>{d.mime_type==="application/pdf"?"PDF":"IMG"}</span><span className={styles.fileName}><strong>{d.file_name}</strong><small>{bytes(Number(d.file_size))}</small></span><button type="button" onClick={()=>viewPaymentEvidence(d.id)}>Lihat</button></div>)}</div></div>}
 
         {item.status==="Draft"&&canCreate&&<div className={styles.itemActions}><button type="button" onClick={()=>startEdit(item)}>Ubah Draft</button><button type="button" className={styles.primary} onClick={()=>sendVoucher(item.id)} disabled={busyId===item.id}>{busyId===item.id?"Mengirim...":"Submit ke Kasir"}</button></div>}
