@@ -35,7 +35,10 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   const [executeId, setExecuteId] = useState("");
   const [actualAmount, setActualAmount] = useState("");
   const [method, setMethod] = useState("Transfer");
-  const [note, setNote] = useState("");\n  const [decisionId, setDecisionId] = useState("");\n  const [decisionType, setDecisionType] = useState<"reject" | "cancel">("reject");\n  const [decisionReason, setDecisionReason] = useState("");
+  const [note, setNote] = useState("");
+  const [decisionId, setDecisionId] = useState("");
+  const [decisionType, setDecisionType] = useState<"reject" | "cancel">("reject");
+  const [decisionReason, setDecisionReason] = useState("");
   const [filter, setFilter] = useState("Semua");
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => initialRequests.filter(r => {
