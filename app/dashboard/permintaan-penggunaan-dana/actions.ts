@@ -140,3 +140,53 @@ export async function executeFundRequest(input: { requestId: string; amount: str
     return { ok: false, error: error instanceof Error ? error.message : "Akses atau eksekusi dana gagal." };
   }
 }
+
+
+export async function rejectFundRequest(input: { requestId: string; reason: string }): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Finance"]);
+    const requestId = typeof input?.requestId === "string" ? input.requestId : "";
+    const reason = typeof input?.reason === "string" ? input.reason.trim() : "";
+    if (!isUuid(requestId)) return { ok: false, error: "Permintaan dana tidak valid." };
+    if (!reason || reason.length > 1000) return { ok: false, error: "Alasan penolakan wajib diisi (maksimal 1.000 karakter)." };
+    if (!actor.tenantId) return { ok: false, error: "Perusahaan aktif tidak ditemukan." };
+    const admin = createAdminClient();
+    const { data: request, error: lookupError } = await admin.from("fund_requests")
+      .select("project_id,status").eq("tenant_id", actor.tenantId).eq("id", requestId).maybeSingle();
+    if (lookupError || !request || request.status !== "Menunggu Eksekusi") return { ok: false, error: "Pengajuan tidak ditemukan atau sudah diproses." };
+    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.tenantId);
+    const { error } = await admin.rpc("reject_fund_request_with_audit", {
+      p_fund_request_id: requestId, p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId, p_reason: reason,
+    });
+    if (error) return { ok: false, error: error.message.includes("Finance role") ? "Role Finance diperlukan." : "Penolakan gagal. Pengajuan mungkin sudah diproses." };
+    revalidatePath("/dashboard/permintaan-penggunaan-dana");
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Penolakan pengajuan gagal." };
+  }
+}
+
+export async function cancelFundRequest(input: { requestId: string; reason: string }): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Cashier"]);
+    const requestId = typeof input?.requestId === "string" ? input.requestId : "";
+    const reason = typeof input?.reason === "string" ? input.reason.trim() : "";
+    if (!isUuid(requestId)) return { ok: false, error: "Permintaan dana tidak valid." };
+    if (!reason || reason.length > 1000) return { ok: false, error: "Alasan pembatalan wajib diisi (maksimal 1.000 karakter)." };
+    if (!actor.tenantId) return { ok: false, error: "Perusahaan aktif tidak ditemukan." };
+    const admin = createAdminClient();
+    const { data: request, error: lookupError } = await admin.from("fund_requests")
+      .select("project_id,status,requested_by").eq("tenant_id", actor.tenantId).eq("id", requestId).maybeSingle();
+    if (lookupError || !request || request.status !== "Menunggu Eksekusi") return { ok: false, error: "Pengajuan tidak ditemukan atau sudah diproses." };
+    if (request.requested_by !== actor.userId) return { ok: false, error: "Hanya pengaju yang dapat membatalkan permintaan ini." };
+    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.tenantId);
+    const { error } = await admin.rpc("cancel_fund_request_with_audit", {
+      p_fund_request_id: requestId, p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId, p_reason: reason,
+    });
+    if (error) return { ok: false, error: error.message.includes("Only the requester") ? "Hanya pengaju yang dapat membatalkan permintaan ini." : "Pembatalan gagal. Pengajuan mungkin sudah diproses." };
+    revalidatePath("/dashboard/permintaan-penggunaan-dana");
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Pembatalan pengajuan gagal." };
+  }
+}
