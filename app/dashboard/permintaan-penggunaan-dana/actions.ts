@@ -106,7 +106,7 @@ export async function openFundRequestDocument(documentId: string): Promise<Resul
     if (!doc) return { ok: false, error: "Dokumen tidak ditemukan." };
     const { data: request } = await admin.from("fund_requests").select("project_id").eq("tenant_id",actor.tenantId).eq("id", doc.fund_request_id).maybeSingle();
     if (!request) return { ok: false, error: "Permintaan dana tidak ditemukan." };
-    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin" || actor.roles.includes("Finance") || actor.roles.includes("Management"), actor.tenantId);
+    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin" || ["Finance", "Management"].includes(actor.activeRole ?? ""), actor.tenantId);
     const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(doc.storage_path, 60);
     if (error || !data?.signedUrl) return { ok: false, error: "Bukti gagal dibuka." };
     return { ok: true, url: data.signedUrl };
