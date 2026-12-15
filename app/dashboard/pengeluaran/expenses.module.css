@@ -394,3 +394,7 @@
 :global([data-theme="dark"]) .rejectionTextarea{background:#1c2b42;border-color:#43536c;color:#e5edf8}
 :global([data-theme="dark"]) .rejectionActions button.danger{background:#402923}
 @media(max-width:700px){.rejectionTextarea{min-height:150px}.rejectionActions{flex-direction:column-reverse}.rejectionActions button{width:100%;min-height:42px}}
+
+
+/* Comfortable height for the primary cashier rejection action. */
+.rejectionStartButton{display:inline-flex!important;align-items:center;justify-content:center;min-height:48px!important;padding:13px 20px!important;line-height:1.4!important;font-size:13px!important;font-weight:800!important;white-space:normal;text-align:center;box-sizing:border-box}
