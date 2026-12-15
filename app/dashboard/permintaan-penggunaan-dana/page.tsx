@@ -57,6 +57,9 @@ export default async function FundRequestPage() {
     ...request,
     requester_name: request.requester_name || requesterById.get(request.requested_by) || "Pengguna tidak ditemukan",
     requester_role: request.requester_role || "Cashier",
+    executor_name: request.executed_by ? requesterById.get(request.executed_by) || "Pengguna tidak ditemukan" : null,
+    rejector_name: request.rejected_by ? requesterById.get(request.rejected_by) || "Pengguna tidak ditemukan" : null,
+    canceller_name: request.cancelled_by ? requesterById.get(request.cancelled_by) || "Pengguna tidak ditemukan" : null,
   }));
 
   const balances: Record<string, number> = {};
@@ -64,5 +67,5 @@ export default async function FundRequestPage() {
   return <FundRequestManager projects={visibleProjects} requestProjects={requestProjects}
     initialRequests={requestsWithRequester as unknown as FundRequest[]} balances={balances}
     canRequest={actor.tenantRole === "superadmin" || (actor.roles.includes("Cashier") && requestProjects.length > 0)}
-    canExecute={actor.tenantRole === "superadmin" || actor.roles.includes("Finance")} />;
+    canExecute={actor.tenantRole === "superadmin" || actor.roles.includes("Finance")} currentUserId={actor.userId} />;
 }
