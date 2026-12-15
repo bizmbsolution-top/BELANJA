@@ -143,9 +143,12 @@ export default function ExpenseManager({categories,projects,initialItems,balance
           <button type="button" className={styles.primary} disabled={busyId===item.id||((paymentMethods[item.id]??"Transfer")==="Transfer"&&!(item.expense_payment_documents?.length))} onClick={()=>makePayment(item)}>{busyId===item.id?"Memproses...":"Konfirmasi Bayar Penuh"}</button>
         </div></section>}
         {canReject&&<section className={styles.settlementPanel}><div className={styles.settlementHeading}><span>KEPUTUSAN KASIR</span><strong>Tolak pengajuan voucher</strong></div>
-          {rejectId===item.id?<form className={styles.executeForm} onSubmit={e=>reject(item.id,e)}>
-            <label>Alasan penolakan *<textarea required rows={3} maxLength={1000} value={rejectReason} onChange={e=>setRejectReason(e.target.value)} placeholder="Jelaskan alasan pengajuan ditolak"/></label>
-            <div className={styles.itemActions}><button type="submit" className={styles.danger} disabled={busyId===item.id}>{busyId===item.id?"Menyimpan...":"Konfirmasi Tolak"}</button><button type="button" onClick={()=>{setRejectId("");setRejectReason("");}}>Batal</button></div>
+          {rejectId===item.id?<form className={`${styles.executeForm} ${styles.rejectionForm}`} onSubmit={e=>reject(item.id,e)}>
+            <label className={styles.rejectionLabel}>Alasan penolakan *
+              <textarea className={styles.rejectionTextarea} required rows={5} maxLength={1000} value={rejectReason} onChange={e=>setRejectReason(e.target.value)} placeholder="Tuliskan alasan penolakan secara jelas agar pengaju memahami keputusan Kasir."/>
+              <small>Jelaskan alasan secara lengkap. Maksimal 1.000 karakter.</small>
+            </label>
+            <div className={`${styles.itemActions} ${styles.rejectionActions}`}><button type="submit" className={styles.danger} disabled={busyId===item.id}>{busyId===item.id?"Menyimpan...":"Konfirmasi Tolak"}</button><button type="button" onClick={()=>{setRejectId("");setRejectReason("");}}>Batal</button></div>
           </form>:<div className={styles.executeForm}><p>Jika ditolak, voucher tidak dapat dibayar dan alasan akan terlihat oleh pengaju.</p><button type="button" className={styles.cancelButton} disabled={busyId===item.id} onClick={()=>setRejectId(item.id)}>Tolak Pengajuan</button></div>}
         </section>}
       </div>}</article>)}</div>}
