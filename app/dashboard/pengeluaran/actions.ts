@@ -140,6 +140,40 @@ export async function submitExpense(expenseId: string): Promise<Result> {
     };
   }
 }
+export async function rejectExpense(expenseId: string, reason: string): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Cashier"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Cashier") {
+      return { ok: false, error: "Pilih Mode Kerja Kasir untuk menolak pengajuan." };
+    }
+    if (!uuid(expenseId)) return { ok: false, error: "Voucher tidak valid." };
+    const cleanReason = typeof reason === "string" ? reason.trim() : "";
+    if (!cleanReason || cleanReason.length > 500) {
+      return { ok: false, error: "Alasan penolakan wajib diisi (maksimal 500 karakter)." };
+    }
+    const { data: current } = await getExpense(expenseId, actor.tenantId);
+    if (!current || current.status !== "Menunggu Pembayaran") {
+      return { ok: false, error: "Pengajuan tidak ditemukan atau sudah diproses." };
+    }
+    await assertProjectAccess(actor.userId, current.project_id, actor.tenantRole === "superadmin", actor.tenantId);
+    const { error } = await createAdminClient().rpc("reject_expense_with_audit", {
+      p_expense_id: expenseId,
+      p_actor_user_id: actor.userId,
+      p_tenant_id: actor.tenantId,
+      p_reason: cleanReason,
+    });
+    if (error) {
+      console.error("[EXPENSE REJECTION RPC ERROR]", error);
+      return { ok: false, error: "Pengajuan gagal ditolak. Voucher mungkin sudah diproses." };
+    }
+    revalidatePath("/dashboard/pengeluaran");
+    revalidatePath("/dashboard/ap");
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Akses penolakan pengajuan ditolak." };
+  }
+}
+
 export async function payExpense(input: { expenseId: string; paymentMethod: string }): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Cashier"]);
