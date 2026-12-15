@@ -3,19 +3,19 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createPurchaseRequest, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase } from "./actions";
+import { createPurchaseRequest, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, cancelPurchaseRequestByRequester, rejectPurchasePayment } from "./actions";
 import { createSupplier } from "../supplier/actions";
 import styles from "./purchase.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
 
 type Lookup = { id: string; code: string; name: string };
-type RequestRow = { id: string; code: string; request_date: string; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string };
+type RequestRow = { id: string; created_by?: string | null; code: string; request_date: string; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string };
 type ReceiptRow = { id: string; code: string; purchase_request_id: string; receipt_date: string; value: number; value_unit: string; weight: number; weight_unit: string; accepted_weight_kg: number | null; rejected_weight_kg: number | null; received_weight_kg: number | null; rejection_reason: string | null; notes: string | null; status: string; decision_reason: string | null; completed_at: string | null; gross_purchase_amount?: number | null; supplier_credit_amount?: number | null; net_purchase_amount?: number | null };
 type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; paid_amount?: number | null };
 type LotRow = { id: string; source_receipt_id: string; is_problematic: boolean; problematic_reason: string | null; is_cancelled: boolean; cancellation_reason: string | null; is_returned: boolean; returned_weight_kg: number };
 type DocRow = { id: string; receipt_id?: string; payment_request_id?: string; evidence_type?: string; file_name: string; mime_type?: string; signed_url: string | null };
 type SupplierCreditRow = { id: string; supplier_id: string; returned_weight_kg: number; unit_price_per_kg: number; credit_amount: number; remaining_amount: number; status: string; return_code: string };
-export type PurchasePageData = { actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[] };
+export type PurchasePageData = { actorRoles: string[]; requesterNames: Record<string, string>; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[] };
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
@@ -104,6 +104,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const router = useRouter();
   const isProcurement = data.actorRoles.includes("Procurement") || data.actorRoles.includes("Superadmin");
   const isCashier = data.actorRoles.includes("Cashier");
+  const isFinance = data.actorRoles.includes("Finance") || data.actorRoles.includes("Superadmin");
   const [showRequest, setShowRequest] = useState(false);
   const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | null>(null);
   const [filterSupplier, setFilterSupplier] = useState("");
@@ -198,7 +199,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   });
   const visiblePayments = data.payments.filter(payment => {
     if (activeBucket === "payment" && payment.status !== "Menunggu Pembayaran") return false;
-    if (activeBucket === "paid" && !["Lunas","Dibatalkan"].includes(payment.status)) return false;
+    if (activeBucket === "paid" && !["Lunas","Dibatalkan","Ditolak"].includes(payment.status)) return false;
     if (activeBucket !== "payment" && activeBucket !== "paid") return false;
     const receipt = data.receipts.find(row => row.id === payment.receipt_id);
     const request = receipt ? data.requests.find(row => row.id === receipt.purchase_request_id) ?? null : null;
@@ -256,6 +257,30 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setPaymentBusy(null);
     if (!result.ok) { setError(result.error); return; }
     setMessage("Pembayaran berhasil dicatat dan saldo Project diperbarui."); router.refresh();
+  }
+
+  async function handleCancelPurchaseRequest(requestId: string) {
+    const reason = window.prompt("Alasan pembatalan permintaan pembelian (wajib):");
+    if (reason === null) return;
+    if (reason.trim().length < 3) { setError("Alasan pembatalan wajib diisi minimal 3 karakter."); return; }
+    setPaymentBusy(requestId); setError(""); setMessage("");
+    const result = await cancelPurchaseRequestByRequester(requestId, reason.trim());
+    setPaymentBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("Permintaan pembelian dibatalkan oleh Pengaju. Alasan tersimpan di riwayat Audit Log.");
+    router.refresh();
+  }
+
+  async function handleRejectPayment(paymentId: string) {
+    const reason = window.prompt("Alasan penolakan pembayaran oleh Finance (wajib):");
+    if (reason === null) return;
+    if (reason.trim().length < 3) { setError("Alasan penolakan wajib diisi minimal 3 karakter."); return; }
+    setPaymentBusy(paymentId); setError(""); setMessage("");
+    const result = await rejectPurchasePayment(paymentId, reason.trim());
+    setPaymentBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("Pengajuan pembayaran ditolak oleh Finance. Alasan tersimpan di riwayat Audit Log.");
+    router.refresh();
   }
 
   async function handleCancelReceivedPurchase(paymentId: string) {
@@ -385,7 +410,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const receipts = data.receipts.filter(r => r.purchase_request_id === request.id);
           const receivedKg = receipts.reduce((sum,r) => sum + Number(r.accepted_weight_kg ?? (r.status === "Diterima" ? Number(r.weight) * (r.weight_unit === "ton" ? 1000 : 1) : 0)),0);
           return <article className={styles.requestCard} key={request.id}>
-            <div className={styles.cardTop}><div><span className={styles.code}>{request.code}</span><span className={styles.pending}>{request.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div>{isProcurement && request.status === "Menunggu Barang" && <button type="button" className={styles.secondary} onClick={() => { setError(""); setReceiptFor(request); }}>+ Catat Penerimaan</button>}</div>
+            <div className={styles.cardTop}><div><span className={styles.code}>{request.code}</span><span className={styles.pending}>{request.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p><small>Pengaju: {request.created_by ? data.requesterNames[request.created_by] ?? "Pengguna" : "Tidak tercatat"}</small></div><div className={styles.paymentLine}>{isProcurement && request.status === "Menunggu Barang" && <><button type="button" className={styles.secondary} onClick={() => { setError(""); setReceiptFor(request); }}>+ Catat Penerimaan</button>{request.created_by === undefined || request.created_by === null || request.created_by === "" ? null : request.created_by && <button type="button" className={styles.secondary} disabled={paymentBusy === request.id || request.created_by !== data.actorUserId} onClick={() => void handleCancelPurchaseRequest(request.id)}>{paymentBusy === request.id ? "Memproses..." : "Batalkan Permintaan"}</button>}</>}</div></div>
             <div className={styles.cardQuickFacts}><span><small>Estimasi Berat</small><b>{Number(request.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Estimasi Kadar</small><b>{request.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Tanggal</small><b>{dateLabel(request.request_date)}</b></span></div>
             <button type="button" className={styles.detailToggle} aria-expanded={expandedRequestId === request.id} onClick={() => { const next = selectedRequestId === request.id ? null : request.id; setSelectedRequestId(next); setExpandedRequestId(next); }}>{selectedRequestId === request.id ? "Kembali ke Daftar" : "Lihat Detail"} <span>{expandedRequestId === request.id ? "−" : "+"}</span></button>
             {expandedRequestId === request.id && <>
@@ -416,7 +441,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const docs = data.paymentDocs.filter(d => d.payment_request_id === payment.id);
           const lot = receipt ? data.lots.find(l => l.source_receipt_id === receipt.id) : null;
           return <article className={styles.paymentCard} key={payment.id}>
-            <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div><strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong></div>
+            <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : payment.status === "Ditolak" || payment.status === "Dibatalkan" ? styles.bad : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div><strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong></div>
+            {payment.status === "Ditolak" && payment.rejection_reason && <p className={styles.note}>Ditolak oleh Finance · {payment.rejected_at ? new Date(payment.rejected_at).toLocaleString("id-ID") : ""}. Alasan: {payment.rejection_reason}</p>}
             {lot && <div className={styles.paymentLine}>
               {lot.is_problematic ? <span className={styles.bad}>Karantina</span> : <span className={styles.good}>Stok aktif / dapat diperiksa di Persediaan</span>}
               {Number(lot.returned_weight_kg)>0 && <span className={styles.bad}>{lot.is_returned?"Return seluruhnya":`Return lama · ${Number(lot.returned_weight_kg).toLocaleString("id-ID")} kg`}</span>}
@@ -468,6 +494,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 {paymentBusy === payment.id ? "Memproses..." : "Batalkan Penerimaan"}
               </button>
             </div>}
+            {isFinance && payment.status === "Menunggu Pembayaran" && <div className={styles.paymentLine}><button type="button" className={styles.secondary} disabled={paymentBusy === payment.id} onClick={() => void handleRejectPayment(payment.id)}>{paymentBusy === payment.id ? "Memproses..." : "Tolak Pengajuan Pembayaran"}</button></div>}
             {isCashier && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierActions}>
               <PaymentEvidenceUploadForm
                 busy={paymentBusy === payment.id}
