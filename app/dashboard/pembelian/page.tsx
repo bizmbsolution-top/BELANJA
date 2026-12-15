@@ -53,6 +53,19 @@ export default async function PembelianPage() {
   const { data: requests, error: requestError } = await requestQuery;
   if (requestError) throw new Error("Data permintaan pembelian gagal dimuat.");
   const requestIds = (requests ?? []).map(row => row.id);
+  const requesterIds = [...new Set((requests ?? []).map(row => row.created_by).filter((id): id is string => Boolean(id)))];
+  const requesterNames: Record<string, string> = {};
+  if (requesterIds.length) {
+    const { data: authUsers } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    for (const user of authUsers?.users ?? []) {
+      if (!requesterIds.includes(user.id)) continue;
+      const metadata = user.user_metadata ?? {};
+      const metadataName = typeof metadata.full_name === "string" ? metadata.full_name.trim()
+        : typeof metadata.name === "string" ? metadata.name.trim() : "";
+      const emailName = (user.email ?? "").split("@")[0].replace(/[._-]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase());
+      requesterNames[user.id] = metadataName || emailName || "Pengguna";
+    }
+  }
   const { data: receipts } = requestIds.length
     ? await admin.from("purchase_receipts").select("*").eq("tenant_id", actor.tenantId).in("purchase_request_id", requestIds).order("created_at", { ascending: false })
     : { data: [] };
@@ -95,7 +108,7 @@ export default async function PembelianPage() {
   const data: PurchasePageData = {
     actorRoles: actor.tenantRole === "superadmin" ? ["Superadmin"] : actor.activeRole ? [actor.activeRole] : [],
     projects: scopedProjects, suppliers: suppliers ?? [], categories: categories ?? [], warehouses: scopedWarehouses,
-    requests: requests ?? [], receipts: receipts ?? [], payments: payments ?? [], lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
+    requests: requests ?? [], requesterNames, receipts: receipts ?? [], payments: payments ?? [], lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
     receiptDocs: signedReceiptDocs, paymentDocs: signedPaymentDocs, warehouseProjects: mappings ?? [],
     supplierCredits: (supplierCredits ?? []).map(credit => ({
       ...credit,
