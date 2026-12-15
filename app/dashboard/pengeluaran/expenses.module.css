@@ -380,3 +380,17 @@
   .applicant strong { font-size: 17px; }
   .applicant > div:last-child strong { font-size: 15px; }
 }
+
+
+/* Form alasan penolakan Kasir: lebar penuh, nyaman dibaca dan ditulis. */
+.rejectionForm{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%;min-width:0;align-items:stretch}
+.rejectionLabel{display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px!important;width:100%;min-width:0;font-size:13px!important}
+.rejectionTextarea{display:block;width:100%;min-width:0;min-height:132px;box-sizing:border-box;padding:12px 14px;border:1px solid #b9c9e3;border-radius:9px;background:var(--surface,#fff);color:inherit;font:inherit;font-size:14px;line-height:1.55;resize:vertical;white-space:pre-wrap}
+.rejectionTextarea:focus{outline:2px solid #155eef55;border-color:#155eef}
+.rejectionLabel small{font-size:11px;font-weight:500;color:var(--muted,#62718a)}
+.rejectionActions{display:flex;justify-content:flex-end;gap:9px;width:100%;margin-top:0}
+.rejectionActions button{min-width:112px;min-height:40px;padding:9px 14px;font-size:12px}
+.rejectionActions button.danger{background:#fff5f3;color:#b42318}
+:global([data-theme="dark"]) .rejectionTextarea{background:#1c2b42;border-color:#43536c;color:#e5edf8}
+:global([data-theme="dark"]) .rejectionActions button.danger{background:#402923}
+@media(max-width:700px){.rejectionTextarea{min-height:150px}.rejectionActions{flex-direction:column-reverse}.rejectionActions button{width:100%;min-height:42px}}
