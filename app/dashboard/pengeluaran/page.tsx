@@ -91,7 +91,7 @@ export default async function PengeluaranPage() {
     <div style={{ padding: "22px 28px 0" }}><a href="/dashboard/laporan" style={{ display: "inline-flex", padding: "9px 13px", border: "1px solid var(--border, #d8e0ec)", borderRadius: 9, color: "var(--accent, #315fc5)", fontSize: 12, fontWeight: 750, textDecoration: "none" }}>← Kembali ke Pusat Laporan</a></div>
     <ExpenseManager categories={(categories ?? []) as ExpenseCategory[]} projects={projects}
     initialItems={initialItems} balances={balances} canCreate={canCreate} canPay={canPay} canReject={canReject} canViewBalances={canViewBalances}
-    canCancel={actor.tenantRole === "superadmin" || ["Procurement","Sales","Cashier","Finance"].includes(activeRole ?? "")}
+    canCancel={actor.tenantRole === "superadmin" || ["Procurement","Sales","Warehouse","Cashier","Finance"].includes(activeRole ?? "")}
     canCancelSubmitted={actor.tenantRole === "superadmin" || ["Cashier","Finance"].includes(activeRole ?? "")} />
   </>;
 }
