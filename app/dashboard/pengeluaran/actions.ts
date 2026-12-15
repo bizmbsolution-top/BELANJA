@@ -275,7 +275,10 @@ export async function cancelExpense(expenseId: string, reason: string): Promise<
     if (!cleanReason || cleanReason.length > 500) return { ok: false, error: "Alasan pembatalan wajib diisi (maksimal 500 karakter)." };
     const { data: current } = await getExpense(expenseId, actor.tenantId);
     if (!current || !["Draft", "Menunggu Pembayaran"].includes(current.status)) return { ok: false, error: "Voucher yang sudah dibayar tidak dapat dibatalkan." };
-    if (["Procurement", "Sales", "Warehouse"].includes(actor.activeRole ?? "")) {\n      if (current.created_by !== actor.userId) return { ok: false, error: "Anda hanya dapat membatalkan voucher yang Anda ajukan." };\n      if (current.status !== "Draft") return { ok: false, error: "Pembelian, Penjualan, dan Gudang hanya dapat membatalkan voucher sebelum disubmit ke Kasir." };\n    }
+    if (["Procurement", "Sales", "Warehouse"].includes(actor.activeRole ?? "")) {
+      if (current.created_by !== actor.userId) return { ok: false, error: "Anda hanya dapat membatalkan voucher yang Anda ajukan." };
+      if (current.status !== "Draft") return { ok: false, error: "Pembelian, Penjualan, dan Gudang hanya dapat membatalkan voucher sebelum disubmit ke Kasir." };
+    }
     await assertProjectAccess(actor.userId, current.project_id, actor.tenantRole === "superadmin", actor.tenantId);
     const { error } = await createAdminClient().rpc("cancel_expense_with_audit", { p_expense_id: expenseId, p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId, p_reason: cleanReason });
     if (error) { console.error("[EXPENSE CANCELLATION RPC ERROR]", error); return { ok: false, error: "Pembatalan gagal disimpan. Periksa status voucher atau coba muat ulang halaman." }; }
