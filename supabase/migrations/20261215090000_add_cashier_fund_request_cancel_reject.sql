@@ -36,7 +36,7 @@ alter table public.audit_logs add constraint audit_logs_action_check check (acti
 'lot.created','lot.marked_problematic','lot.restored_normal','lot.cancelled','lot.returned','lot.quarantined',
 'customer.created','customer.updated','sales_draft.created','sales.dispatched','sales.finalized','sales.ba_document_uploaded','sales_expense_master.created','sales_expense_master.updated',
 'sales.expenses_generated','expense.sales_ba_draft_created','expense.sales_ba_submitted','sales_expense_period.closed','sales.settlement_received','sales.invoice_deduction_created','sales.invoice_deduction_updated',
-'purchase_return.draft_created','purchase_return.posted','purchase_return.cancelled','purchase_return.credit_decision_set','purchase_receipt.credit_applied','purchase_receipt.credit_reversed'
+'purchase_return.draft_created','purchase_return.posted','purchase_return.cancelled','purchase_return.credit_decision_set','purchase_receipt.credit_applied','purchase_receipt.credit_reversed','expense.ap_payment_posted','finance.opening_balance.set'
 ]::text[]));
 
 alter table public.audit_logs drop constraint if exists audit_logs_entity_type_check;
@@ -45,7 +45,7 @@ alter table public.audit_logs add constraint audit_logs_entity_type_check check 
 'expense','expense_document','expense_payment_document','project','fund_request','fund_request_document',
 'purchase_request','purchase_receipt','purchase_payment_request','purchase_receipt_document',
 'purchase_payment_document','inventory_lot','customer','sales_order','sales_expense_master',
-'sales_expense_closing','sales_order_settlement','sales_invoice_deduction_component','purchase_return'
+'sales_expense_closing','sales_order_settlement','sales_invoice_deduction_component','purchase_return','expense_payment','finance_cash_ledger'
 ]::text[]));
 
 create or replace function public.reject_fund_request_with_audit(
