@@ -277,8 +277,8 @@ export async function cancelExpense(expenseId: string, reason: string): Promise<
     if (!current || !["Draft", "Menunggu Pembayaran"].includes(current.status)) return { ok: false, error: "Voucher yang sudah dibayar tidak dapat dibatalkan." };
     if (["Procurement", "Sales"].includes(actor.activeRole ?? "") && current.status !== "Draft") return { ok: false, error: "Pembelian dan Penjualan hanya dapat membatalkan voucher sebelum disubmit ke Kasir." };
     await assertProjectAccess(actor.userId, current.project_id, actor.tenantRole === "superadmin", actor.tenantId);
-    const { error } = await createAdminClient().rpc("cancel_expense_with_audit", { p_expense_id: expenseId, p_actor_user_id: actor.userId, p_reason: cleanReason });
-    if (error) return { ok: false, error: "Voucher gagal dibatalkan." };
+    const { error } = await createAdminClient().rpc("cancel_expense_with_audit", { p_expense_id: expenseId, p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId, p_reason: cleanReason });
+    if (error) { console.error("[EXPENSE CANCELLATION RPC ERROR]", error); return { ok: false, error: "Pembatalan gagal disimpan. Periksa status voucher atau coba muat ulang halaman." }; }
     revalidatePath("/dashboard/pengeluaran");
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Akses pembatalan gagal." }; }
