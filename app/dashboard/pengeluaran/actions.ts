@@ -268,14 +268,14 @@ export async function openExpensePaymentEvidence(documentId: string): Promise<Re
 
 export async function cancelExpense(expenseId: string, reason: string): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Procurement", "Sales", "Cashier", "Finance"]);
-    if (actor.tenantRole !== "superadmin" && !["Procurement", "Sales", "Cashier", "Finance"].includes(actor.activeRole ?? "")) return { ok:false,error:"Pilih Mode Kerja yang berwenang untuk membatalkan voucher." };
+    const actor = await requireAnyRole(["Procurement", "Sales", "Warehouse", "Cashier", "Finance"]);
+    if (actor.tenantRole !== "superadmin" && !["Procurement", "Sales", "Warehouse", "Cashier", "Finance"].includes(actor.activeRole ?? "")) return { ok:false,error:"Pilih Mode Kerja yang berwenang untuk membatalkan voucher." };
     if (!uuid(expenseId)) return { ok: false, error: "Voucher tidak valid." };
     const cleanReason = typeof reason === "string" ? reason.trim() : "";
     if (!cleanReason || cleanReason.length > 500) return { ok: false, error: "Alasan pembatalan wajib diisi (maksimal 500 karakter)." };
     const { data: current } = await getExpense(expenseId, actor.tenantId);
     if (!current || !["Draft", "Menunggu Pembayaran"].includes(current.status)) return { ok: false, error: "Voucher yang sudah dibayar tidak dapat dibatalkan." };
-    if (["Procurement", "Sales"].includes(actor.activeRole ?? "") && current.status !== "Draft") return { ok: false, error: "Pembelian dan Penjualan hanya dapat membatalkan voucher sebelum disubmit ke Kasir." };
+    if (["Procurement", "Sales", "Warehouse"].includes(actor.activeRole ?? "")) {\n      if (current.created_by !== actor.userId) return { ok: false, error: "Anda hanya dapat membatalkan voucher yang Anda ajukan." };\n      if (current.status !== "Draft") return { ok: false, error: "Pembelian, Penjualan, dan Gudang hanya dapat membatalkan voucher sebelum disubmit ke Kasir." };\n    }
     await assertProjectAccess(actor.userId, current.project_id, actor.tenantRole === "superadmin", actor.tenantId);
     const { error } = await createAdminClient().rpc("cancel_expense_with_audit", { p_expense_id: expenseId, p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId, p_reason: cleanReason });
     if (error) { console.error("[EXPENSE CANCELLATION RPC ERROR]", error); return { ok: false, error: "Pembatalan gagal disimpan. Periksa status voucher atau coba muat ulang halaman." }; }
