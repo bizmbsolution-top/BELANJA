@@ -33,7 +33,7 @@ export default async function PengeluaranPage() {
   const activeRole = actor.tenantRole === "superadmin" ? "Superadmin" : actor.activeRole;
   const canViewBalances = actor.tenantRole === "superadmin" || ["Cashier", "Finance", "Management"].includes(activeRole ?? "");
   const [{ data: rawExpenses, error: expenseError }, ledgerResult] = await Promise.all([
-    admin.from("expenses").select("id,code,expense_date,project_id,expense_category_id,description,amount,payment_method,paid_method,paid_at,paid_amount,submitted_at,status,cancellation_reason,cancelled_at,created_at,created_by,expense_categories!expenses_category_tenant_fk(name),projects!expenses_project_tenant_fk(code,name),expense_documents(id,file_name,mime_type,file_size,uploaded_at),expense_payment_documents(id,file_name,mime_type,file_size,uploaded_at)").eq("tenant_id", actor.tenantId)
+    admin.from("expenses").select("id,code,expense_date,project_id,expense_category_id,description,amount,payment_method,paid_method,paid_at,paid_amount,submitted_at,status,cancellation_reason,cancelled_at,rejection_reason,rejected_at,rejected_by,created_at,created_by,expense_categories!expenses_category_tenant_fk(name),projects!expenses_project_tenant_fk(code,name),expense_documents(id,file_name,mime_type,file_size,uploaded_at),expense_payment_documents(id,file_name,mime_type,file_size,uploaded_at)").eq("tenant_id", actor.tenantId)
       .order("created_at", { ascending: false }).limit(300),
     canViewBalances
       ? admin.from("project_cash_ledger").select("project_id,amount").eq("tenant_id", actor.tenantId).in("project_id", projects.length ? projects.map(p => p.id) : ["00000000-0000-0000-0000-000000000000"])
@@ -84,10 +84,11 @@ export default async function PengeluaranPage() {
   const canCreate = true;
   const permissionMap = new Map((overrides ?? []).map(row => [row.permission_key, row.effect]));
   const canPay = actor.tenantRole === "superadmin" || (activeRole === "Cashier" && permissionMap.get("payment.post") === "allow");
+  const canReject = actor.tenantRole === "superadmin" || activeRole === "Cashier";
   return <>
     <div style={{ padding: "22px 28px 0" }}><a href="/dashboard/laporan" style={{ display: "inline-flex", padding: "9px 13px", border: "1px solid var(--border, #d8e0ec)", borderRadius: 9, color: "var(--accent, #315fc5)", fontSize: 12, fontWeight: 750, textDecoration: "none" }}>← Kembali ke Pusat Laporan</a></div>
     <ExpenseManager categories={(categories ?? []) as ExpenseCategory[]} projects={projects}
-    initialItems={initialItems} balances={balances} canCreate={canCreate} canPay={canPay} canViewBalances={canViewBalances}
+    initialItems={initialItems} balances={balances} canCreate={canCreate} canPay={canPay} canReject={canReject} canViewBalances={canViewBalances}
     canCancel={actor.tenantRole === "superadmin" || ["Procurement","Sales","Cashier","Finance"].includes(activeRole ?? "")} />
   </>;
 }
