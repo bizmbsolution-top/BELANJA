@@ -339,9 +339,6 @@ export async function rejectPurchasePayment(paymentRequestId: string, reason: st
     if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Finance") {
       return { ok: false, error: "Pilih Mode Kerja Finance untuk menolak pengajuan pembayaran." };
     }
-    if (!(await hasPermission(actor.userId, "payment.post", actor.tenantRole === "superadmin", actor.tenantId))) {
-      return { ok: false, error: "Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
-    }
     if (!uuid(paymentRequestId) || typeof reason !== "string" || reason.trim().length < 3 || reason.trim().length > 1000) {
       return { ok: false, error: "Alasan penolakan wajib diisi minimal 3 karakter." };
     }
