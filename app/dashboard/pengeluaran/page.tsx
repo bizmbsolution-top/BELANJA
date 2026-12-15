@@ -48,16 +48,18 @@ export default async function PengeluaranPage() {
   }
   const ledger = ledgerResult.data ?? [];
   const creatorIds = [...new Set((rawExpenses ?? []).map(item => item.created_by).filter((id): id is string => Boolean(id)))];
+  const rejectedByIds = [...new Set((rawExpenses ?? []).map(item => item.rejected_by).filter((id): id is string => Boolean(id)))];
+  const identityIds = [...new Set([...creatorIds, ...rejectedByIds])];
   const usersById = new Map<string, { email?: string }>();
-  if (creatorIds.length) {
+  if (identityIds.length) {
     let page = 1;
     while (true) {
       const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) throw new Error("Identitas pengaju Expenses gagal dimuat.");
       for (const user of data.users) {
-        if (creatorIds.includes(user.id)) usersById.set(user.id, { email: user.email });
+        if (identityIds.includes(user.id)) usersById.set(user.id, { email: user.email });
       }
-      if (creatorIds.every(id => usersById.has(id)) || data.users.length < 1000) break;
+      if (identityIds.every(id => usersById.has(id)) || data.users.length < 1000) break;
       page += 1;
     }
   }
@@ -78,7 +80,7 @@ export default async function PengeluaranPage() {
     const withinProjectScope = item.project_id ? allowedIds.has(item.project_id) : broadAccess;
     const withinCreatorScope = !personalExpenseRole || item.created_by === actor.userId;
     return withinProjectScope && withinCreatorScope;
-  }).map(item => ({ ...item, applicant: item.created_by ? applicantById.get(item.created_by) ?? { name: "Pengguna", roles: [] } : { name: "Pengguna", roles: [] } })) as unknown as Expense[];
+  }).map(item => ({ ...item, applicant: item.created_by ? applicantById.get(item.created_by) ?? { name: "Pengguna", roles: [] } : { name: "Pengguna", roles: [] }, rejected_by_name: item.rejected_by ? applicantDisplayName(usersById.get(item.rejected_by)?.email) : null })) as unknown as Expense[];
   const balances: Record<string, number> = {};
   for (const row of ledger ?? []) balances[row.project_id] = (balances[row.project_id] ?? 0) + Number(row.amount);
   const canCreate = true;
