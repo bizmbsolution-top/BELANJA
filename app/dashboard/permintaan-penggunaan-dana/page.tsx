@@ -29,14 +29,14 @@ export default async function FundRequestPage() {
   const visibleIds = visibleProjects.map(p => p.id);
   const [{ data: requests, error: requestError }, { data: ledger, error: ledgerError }] = await Promise.all([
     admin.from("fund_requests")
-      .select("id,code,project_id,request_amount,purpose,status,requested_at,requested_by,needed_by,requester_name,requester_role,executed_amount,payment_method,execution_note,executed_at,executed_by,projects(name,code),fund_request_documents(id,file_name,mime_type,file_size,uploaded_at)").eq("tenant_id", actor.tenantId)
+      .select("id,code,project_id,request_amount,purpose,status,requested_at,requested_by,needed_by,requester_name,requester_role,executed_amount,payment_method,execution_note,executed_at,executed_by,rejected_at,rejected_by,rejection_reason,cancelled_at,cancelled_by,cancellation_reason,projects(name,code),fund_request_documents(id,file_name,mime_type,file_size,uploaded_at)").eq("tenant_id", actor.tenantId)
       .in("project_id", visibleIds.length ? visibleIds : ["00000000-0000-0000-0000-000000000000"])
       .order("requested_at", { ascending: false }).limit(300),
     admin.from("project_cash_ledger").select("project_id,amount").eq("tenant_id", actor.tenantId).in("project_id", visibleIds.length ? visibleIds : ["00000000-0000-0000-0000-000000000000"]),
   ]);
   if (requestError || ledgerError) throw new Error("Data permintaan atau saldo dana gagal dimuat.");
   const requestRows = requests ?? [];
-  const requesterIds = [...new Set(requestRows.filter(r => !r.requester_name).map(r => r.requested_by))];
+  const requesterIds = [...new Set(requestRows.flatMap(r => [r.requested_by, r.executed_by, r.rejected_by, r.cancelled_by].filter((id): id is string => Boolean(id))))];
   const requesterById = new Map<string, string>();
   let userPage = 1;
   while (requesterById.size < requesterIds.length && userPage <= 20) {
