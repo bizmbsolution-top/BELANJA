@@ -153,7 +153,7 @@ export default function UserAccess({ organizationName, initialUsers, initialProj
 
   // Permission sections are limited to the operational Roles selected for this user.
   const visiblePermissionSections = useMemo(
-    () => permissionSections.filter((section) => section.id === "AP" ? ["Procurement", "Cashier", "Sales", "Warehouse"].some((role) => selectedUser.roles.includes(role)) : section.id === "Keuangan" ? ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"].some((role) => selectedUser.roles.includes(role)) : selectedUser.roles.includes(section.id)),
+    () => permissionSections.filter((section) => section.id === "AP" ? ["Procurement", "Cashier", "Sales", "Warehouse"].some((role) => selectedUser.roles.includes(role)) : section.id === "Supplier" ? ["Procurement", "Finance", "Management"].some((role) => selectedUser.roles.includes(role)) : section.id === "Keuangan" ? ["Procurement", "Sales", "Cashier", "Finance", "Warehouse", "Management"].some((role) => selectedUser.roles.includes(role)) : selectedUser.roles.includes(section.id)),
     [selectedUser.roles],
   );
   const currentPermissionSection = visiblePermissionSections.some((section) => section.id === activePermissionSection)
