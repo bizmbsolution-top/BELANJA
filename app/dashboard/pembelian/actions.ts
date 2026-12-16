@@ -466,3 +466,259 @@ export async function setPurchaseReturnCreditDecision(creditId: string, decision
     return { ok: false, error: error instanceof Error ? error.message : "Keputusan penyelesaian Return gagal." };
   }
 }
+
+
+const DOWN_PAYMENT_BUCKET = "purchase-down-payment-evidence";
+
+async function getDownPaymentContext(id: string, tenantId: string | null) {
+  const admin = createAdminClient();
+  const { data: dp } = await admin.from("purchase_down_payment_requests")
+    .select("id,tenant_id,purchase_request_id,project_id,supplier_id,status,amount,code")
+    .eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  if (!dp) return null;
+  const { data: request } = await admin.from("purchase_requests")
+    .select("id,code,project_id,warehouse_id,supplier_id,status")
+    .eq("tenant_id", tenantId).eq("id", dp.purchase_request_id).maybeSingle();
+  if (!request) return null;
+  return { dp, request };
+}
+
+async function uploadDownPaymentFiles(args: {
+  downPaymentId: string;
+  tenantId: string;
+  actorUserId: string;
+  files: File[];
+  documentType: "request_support" | "payment_proof";
+}) {
+  const admin = createAdminClient();
+  const uploadedPaths: string[] = [];
+  for (const file of args.files) {
+    if (file.size > MAX_FILE || !["application/pdf", "image/jpeg", "image/png"].includes(file.type)) {
+      throw new Error("Dokumen DP harus PDF, JPG, atau PNG dan maksimal 10 MB per file.");
+    }
+    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-100) || "dokumen-dp";
+    const path = args.tenantId + "/" + args.downPaymentId + "/" + crypto.randomUUID() + "_" + safeName;
+    const { error: uploadError } = await admin.storage.from(DOWN_PAYMENT_BUCKET)
+      .upload(path, file, { contentType: file.type, upsert: false });
+    if (uploadError) throw new Error("Dokumen " + file.name + " gagal diunggah.");
+    uploadedPaths.push(path);
+    const { error: recordError } = await admin.from("purchase_down_payment_documents").insert({
+      tenant_id: args.tenantId,
+      down_payment_id: args.downPaymentId,
+      bucket_id: DOWN_PAYMENT_BUCKET,
+      document_type: args.documentType,
+      storage_path: path,
+      file_name: file.name.slice(0, 255),
+      mime_type: file.type,
+      file_size: file.size,
+      uploaded_by: args.actorUserId,
+    });
+    if (recordError) {
+      await admin.storage.from(DOWN_PAYMENT_BUCKET).remove([path]);
+      throw new Error("Pencatatan dokumen " + file.name + " gagal.");
+    }
+  }
+  return uploadedPaths;
+}
+
+export async function createPurchaseDownPaymentRequest(formData: FormData): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Procurement"]);
+    if (actor.activeRole !== "Procurement" && actor.tenantRole !== "superadmin") {
+      return { ok: false, error: "Pilih Mode Kerja Pembelian untuk membuat permintaan DP." };
+    }
+    if (!(await hasPermission(actor.userId, "transaction.post_recognition", actor.tenantRole === "superadmin", actor.tenantId))) {
+      return { ok: false, error: "Permission transaksi belum diberikan oleh Superadmin perusahaan." };
+    }
+    const requestId = String(formData.get("requestId") ?? "");
+    const amount = Number(String(formData.get("amount") ?? "").replace(/[^0-9.]/g, ""));
+    const expectedDate = String(formData.get("expectedDeliveryDate") ?? "");
+    const note = String(formData.get("requestNote") ?? "").trim();
+    if (!uuid(requestId) || !Number.isFinite(amount) || amount <= 0 ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(expectedDate) || note.length > 1000) {
+      return { ok: false, error: "PO, nilai DP, dan tanggal perkiraan kedatangan wajib valid." };
+    }
+    const { data: request } = await getRequest(requestId, actor.tenantId);
+    if (!request || request.status !== "Menunggu Barang") {
+      return { ok: false, error: "PO tidak tersedia untuk permintaan DP." };
+    }
+    await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    await assertWarehouseAccess(actor.userId, request.project_id, request.warehouse_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+
+    const files = formData.getAll("supportFiles").filter((v): v is File => v instanceof File && v.size > 0);
+    if (!files.length || files.length > 15 || files.reduce((sum, file) => sum + file.size, 0) > 20 * 1024 * 1024) {
+      return { ok: false, error: "Lampirkan 1–15 dokumen pendukung dengan total maksimal 20 MB." };
+    }
+    for (const file of files) {
+      if (file.size > MAX_FILE || !["application/pdf", "image/jpeg", "image/png"].includes(file.type)) {
+        return { ok: false, error: "Dokumen DP harus PDF, JPG, atau PNG dan maksimal 10 MB per file." };
+      }
+    }
+
+    const admin = createAdminClient();
+    const { data: dpId, error } = await admin.rpc("create_purchase_down_payment_request_with_audit", {
+      p_purchase_request_id: requestId,
+      p_amount: amount,
+      p_actor_user_id: actor.userId,
+      p_expected_delivery_date: expectedDate,
+      p_request_note: note || null,
+    });
+    if (error || !dpId) return { ok: false, error: error?.message ?? "Permintaan DP gagal dibuat." };
+
+    await uploadDownPaymentFiles({
+      downPaymentId: dpId as string,
+      tenantId: actor.tenantId!,
+      actorUserId: actor.userId,
+      files,
+      documentType: "request_support",
+    });
+
+    await notifyTenantRoles({
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      recipientRoles: ["Cashier"],
+      eventKey: "purchase.down_payment.requested",
+      title: "Permintaan DP Pembelian",
+      body: "Permintaan DP " + request.code + " menunggu pemeriksaan Kasir.",
+      entityType: "purchase_down_payment_request",
+      entityId: dpId as string,
+      projectId: request.project_id,
+      targetPath: "/dashboard/pembelian",
+    });
+    revalidatePath("/dashboard/pembelian");
+    return { ok: true, id: dpId as string };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Permintaan DP gagal disimpan." };
+  }
+}
+
+export async function approvePurchaseDownPayment(downPaymentId: string): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Cashier"]);
+    if (actor.activeRole !== "Cashier" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Kasir untuk menyetujui DP." };
+    if (!(await hasPermission(actor.userId, "payment.post", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
+    if (!uuid(downPaymentId)) return { ok: false, error: "Permintaan DP tidak valid." };
+    const context = await getDownPaymentContext(downPaymentId, actor.tenantId);
+    if (!context) return { ok: false, error: "Permintaan DP tidak ditemukan." };
+    await assertProjectAccess(actor.userId, context.request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    const { error } = await createAdminClient().rpc("approve_purchase_down_payment_with_audit", {
+      p_down_payment_id: downPaymentId, p_actor_user_id: actor.userId,
+    });
+    if (error) return { ok: false, error: error.message };
+    await notifyTenantRoles({
+      tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Procurement"],
+      eventKey: "purchase.down_payment.approved", title: "DP Disetujui",
+      body: "Permintaan DP " + context.request.code + " disetujui. Silakan lanjutkan pembayaran.",
+      entityType: "purchase_down_payment_request", entityId: downPaymentId,
+      projectId: context.request.project_id, targetPath: "/dashboard/pembelian",
+    });
+    revalidatePath("/dashboard/pembelian");
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Persetujuan DP gagal." }; }
+}
+
+export async function rejectPurchaseDownPayment(downPaymentId: string, reason: string): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Cashier"]);
+    if (actor.activeRole !== "Cashier" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Kasir untuk menolak DP." };
+    if (!(await hasPermission(actor.userId, "payment.post", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
+    if (!uuid(downPaymentId) || reason.trim().length < 3 || reason.trim().length > 1000) return { ok: false, error: "Alasan penolakan wajib diisi." };
+    const context = await getDownPaymentContext(downPaymentId, actor.tenantId);
+    if (!context) return { ok: false, error: "Permintaan DP tidak ditemukan." };
+    await assertProjectAccess(actor.userId, context.request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    const { error } = await createAdminClient().rpc("reject_purchase_down_payment_with_audit", {
+      p_down_payment_id: downPaymentId, p_actor_user_id: actor.userId, p_rejection_reason: reason.trim(),
+    });
+    if (error) return { ok: false, error: error.message };
+    await notifyTenantRoles({
+      tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Procurement"],
+      eventKey: "purchase.down_payment.rejected", title: "DP Ditolak",
+      body: "Permintaan DP " + context.request.code + " ditolak dan PO dibatalkan.",
+      entityType: "purchase_down_payment_request", entityId: downPaymentId,
+      projectId: context.request.project_id, targetPath: "/dashboard/pembelian",
+    });
+    revalidatePath("/dashboard/pembelian");
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Penolakan DP gagal." }; }
+}
+
+export async function uploadPurchaseDownPaymentEvidence(downPaymentId: string, formData: FormData): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Cashier"]);
+    if (actor.activeRole !== "Cashier" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Kasir untuk mengunggah bukti DP." };
+    if (!(await hasPermission(actor.userId, "payment.post", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
+    if (!uuid(downPaymentId)) return { ok: false, error: "Permintaan DP tidak valid." };
+    const context = await getDownPaymentContext(downPaymentId, actor.tenantId);
+    if (!context || context.dp.status !== "Disetujui") return { ok: false, error: "DP belum disetujui untuk dibayar." };
+    await assertProjectAccess(actor.userId, context.request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    const files = formData.getAll("files").filter((v): v is File => v instanceof File && v.size > 0);
+    if (!files.length || files.length > 15 || files.reduce((sum, file) => sum + file.size, 0) > 20 * 1024 * 1024) return { ok: false, error: "Pilih 1–15 file bukti dengan total maksimal 20 MB." };
+    await uploadDownPaymentFiles({ downPaymentId, tenantId: actor.tenantId!, actorUserId: actor.userId, files, documentType: "payment_proof" });
+    revalidatePath("/dashboard/pembelian");
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Bukti DP gagal diunggah." }; }
+}
+
+export async function payPurchaseDownPayment(downPaymentId: string): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Cashier"]);
+    if (actor.activeRole !== "Cashier" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Kasir untuk membayar DP." };
+    if (!(await hasPermission(actor.userId, "payment.post", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
+    if (!uuid(downPaymentId)) return { ok: false, error: "Permintaan DP tidak valid." };
+    const context = await getDownPaymentContext(downPaymentId, actor.tenantId);
+    if (!context || context.dp.status !== "Disetujui") return { ok: false, error: "DP belum disetujui atau sudah diproses." };
+    await assertProjectAccess(actor.userId, context.request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    const { error } = await createAdminClient().rpc("pay_purchase_down_payment_with_audit", {
+      p_down_payment_id: downPaymentId, p_actor_user_id: actor.userId,
+    });
+    if (error) return { ok: false, error: error.message };
+    await notifyTenantRoles({
+      tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Procurement", "Finance", "Management"],
+      eventKey: "purchase.down_payment.paid", title: "DP Pembelian Dibayar",
+      body: "Pembayaran DP untuk PO " + context.request.code + " telah dicatat.",
+      entityType: "purchase_down_payment_request", entityId: downPaymentId,
+      projectId: context.request.project_id, targetPath: "/dashboard/pembelian",
+    });
+    revalidatePath("/dashboard/pembelian");
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Pembayaran DP gagal." }; }
+}
+
+export async function setSupplierReceivableDecision(
+  receivableId: string, acceptOffset: boolean, note: string
+): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Procurement"]);
+    if (actor.activeRole !== "Procurement" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Pembelian untuk mencatat keputusan supplier." };
+    if (!(await hasPermission(actor.userId, "transaction.post_recognition", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission transaksi belum diberikan oleh Superadmin perusahaan." };
+    if (!uuid(receivableId) || typeof acceptOffset !== "boolean" || note.trim().length > 1000) return { ok: false, error: "Keputusan piutang supplier tidak valid." };
+    const admin = createAdminClient();
+    const { data: receivable } = await admin.from("supplier_receivables")
+      .select("id,source_down_payment_id,supplier_id,status,remaining_amount")
+      .eq("tenant_id", actor.tenantId).eq("id", receivableId).maybeSingle();
+    if (!receivable) return { ok: false, error: "Piutang supplier tidak ditemukan." };
+    const context = await getDownPaymentContext(receivable.source_down_payment_id, actor.tenantId);
+    if (!context) return { ok: false, error: "Sumber piutang supplier tidak ditemukan." };
+    await assertProjectAccess(actor.userId, context.request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    await assertWarehouseAccess(actor.userId, context.request.project_id, context.request.warehouse_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    const { error } = await admin.rpc("set_supplier_receivable_decision_with_audit", {
+      p_supplier_receivable_id: receivableId, p_actor_user_id: actor.userId,
+      p_accept_offset: acceptOffset, p_decision_note: note.trim() || null,
+    });
+    if (error) return { ok: false, error: error.message };
+    await notifyTenantRoles({
+      tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Cashier", "Finance"],
+      eventKey: acceptOffset ? "supplier.receivable.offset_accepted" : "supplier.receivable.offset_refused",
+      title: acceptOffset ? "Pemotongan Piutang Disetujui" : "Pemotongan Piutang Ditolak",
+      body: "Keputusan supplier untuk piutang " + rupiahPlaceholder(receivable.remaining_amount) + " telah dicatat.",
+      entityType: "supplier_receivable", entityId: receivableId,
+      projectId: context.request.project_id, targetPath: "/dashboard/pembelian",
+    });
+    revalidatePath("/dashboard/pembelian");
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Keputusan supplier gagal disimpan." }; }
+}
+
+function rupiahPlaceholder(value: number) {
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(value));
+}
