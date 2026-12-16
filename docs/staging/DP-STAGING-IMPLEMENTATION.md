@@ -67,3 +67,23 @@ Production changes: prohibited during this work.
 4. Run static checks and targeted tests on a disposable/local database or a verified Staging backup.
 5. Only then apply the migration to Staging and deploy the branch Preview for role-by-role testing.
 6. Do not touch Production.
+
+
+## Follow-up security and notification audit (read-only Staging + branch review)
+
+- The current application authorization pattern in `app/dashboard/pembelian/actions.ts` is server-side: `requireAnyRole(["Procurement"])`, active-role check, tenant-bound admin queries, project/warehouse scope checks, and individual permission lookup from `tenant_user_permission_overrides`.
+- The established permission keys relevant to this workflow are `transaction.post_recognition` for Procurement-side purchase actions and `payment.post` for Cashier payment actions. The access-policy module treats the existing permission model as fail-closed for sensitive actions. DP actions must not be authorized only by hiding UI controls; server actions must repeat role, permission, tenant, project, and warehouse checks.
+- The Owner/Superadmin user-access editor and its database RPC maintain a strict permission-key allow-list. This implementation should reuse the existing purchase/payment permissions rather than silently inventing new keys or bypassing the access editor. If later product requirements demand DP-specific grants, that must be a separate coordinated UI + TypeScript + SQL allow-list change.
+- Existing notification delivery is `notifyTenantRoles` in `lib/notifications/delivery.ts`: it resolves active tenant memberships and active role profiles, filters project scope, excludes the actor, uses tenant/recipient/dedupe uniqueness, and sends push notifications best-effort. DP reminders should use the same tenant/role resolution and stable dedupe keys.
+- Storage audit: the existing purchase evidence buckets are configured as private buckets (`public=false` in Supabase Storage). No authenticated Storage object policies were returned for `storage.objects`; current application uploads use the server-side admin client. The DP evidence bucket should likewise be private, accessed only through server-side authorization and short-lived signed URLs. Do not make it public.
+- Existing receipt/payment document metadata is tenant-scoped and queried with the active tenant. DP document metadata and every Storage path must follow the same pattern, with the tenant ID as the first path segment.
+- Notification tables include tenant, recipient, actor, event key, entity reference, target path, metadata, and dedupe key. Existing delivery code is suitable for event-driven DP status notifications; H-1/due-day scheduling still needs a verified scheduler mechanism before implementation. Do not assume a cron job exists.
+
+## Implementation guardrails refined after this audit
+
+1. Reuse `transaction.post_recognition` for Procurement PO/DP/offset-confirmation actions and `payment.post` for Cashier DP payment/rejection actions, in addition to exact active role checks and project/warehouse scope validation.
+2. Keep DP evidence private; issue signed URLs only after tenant and role checks.
+3. Implement H-1 and due-day reminders only after verifying the repository's actual scheduled-job mechanism. Until then, do not claim automatic reminders are live.
+4. Keep supplier receivable ledger and its allocations separate from `purchase_return_supplier_credits`.
+5. Extend the existing receipt-completion RPC carefully so DP and supplier offsets are calculated atomically without changing the no-DP behavior.
+6. No database migration has been applied and no Storage bucket or transaction has been created by this audit.
