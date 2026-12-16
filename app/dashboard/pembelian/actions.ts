@@ -281,6 +281,12 @@ export async function cancelReceivedPurchase(paymentRequestId: string, reason: s
     const { data: request } = await admin.from("purchase_requests")
       .select("id,project_id,warehouse_id").eq("tenant_id", actor.tenantId).eq("id", receipt.purchase_request_id).maybeSingle();
     if (!request) return { ok: false, error: "Permintaan pembelian tidak ditemukan." };
+    const { data: paidDp } = await admin.from("purchase_down_payment_requests")
+      .select("id,status,paid_amount").eq("tenant_id", actor.tenantId)
+      .eq("purchase_request_id", receipt.purchase_request_id).in("status", ["Lunas", "Selesai"]).maybeSingle();
+    if (paidDp && Number(paidDp.paid_amount ?? 0) > 0) {
+      return { ok: false, error: "Penerimaan tidak dapat dibatalkan karena DP sudah dibayar. Pengembalian DP supplier memerlukan proses khusus." };
+    }
     await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
     await assertWarehouseAccess(actor.userId, request.project_id, request.warehouse_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
     const { error } = await admin.rpc("cancel_received_purchase_with_audit", {
