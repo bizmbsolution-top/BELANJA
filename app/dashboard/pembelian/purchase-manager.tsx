@@ -373,7 +373,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <button type="button" className={styles.secondary} onClick={() => { setFilterSupplier(""); setFilterWarehouse(""); setFilterFrom(""); setFilterTo(""); setFilterSearch(""); }}>Reset Filter</button>
         </div>}
 
-        {activeBucket === "dp" && <div className={styles.records}>
+        {activeBucket === "dp" && <div className={styles.receipts}>
           {data.downPayments.length === 0 ? <div className={styles.empty}><h3>Belum ada permintaan DP</h3><p>Permintaan Down Payment dari Procurement akan tampil di sini.</p></div> : data.downPayments.map(dp => {
             const po = data.downPaymentOrders.find(row => row.id === dp.purchase_request_id);
             const supplier = lookup(data.suppliers, dp.supplier_id);
@@ -398,7 +398,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             </article>;
           })}
         </div>}
-        {activeBucket === "receivable" && <div className={styles.records}>
+        {activeBucket === "receivable" && <div className={styles.receipts}>
           {data.supplierReceivables.length === 0 ? <div className={styles.empty}><h3>Belum ada piutang supplier</h3><p>Piutang muncul jika DP yang dibayar melebihi nilai akhir barang yang diterima.</p></div> : data.supplierReceivables.map(item => {
             const dp = data.downPayments.find(row => row.id === item.source_down_payment_id);
             const po = dp ? data.downPaymentOrders.find(row => row.id === dp.purchase_request_id) : null;
