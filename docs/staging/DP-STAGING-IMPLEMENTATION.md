@@ -125,3 +125,31 @@ For an accepted receipt:
 5. `net_payable = max(gross_amount - eligible_receivable_offset - return_credit_applied - dp_paid, 0)`.
 6. If paid DP exceeds the remaining amount due, create a new supplier receivable for the excess; never create a negative payment or silently discard the excess.
 7. Persist each applied amount and source allocation in the same database transaction as receipt completion and payment-request creation. Cashier payment remains blocked if any receivable proposed for offset is refused or has not yet been confirmed by Procurement.
+
+## Migration foundation authored (16 Dec 2026)
+
+File: `supabase/migrations/20261216090000_purchase_down_payment_foundation.sql`
+
+GitHub branch only; **not applied** to Supabase Staging or Production.
+
+The first schema-only migration adds:
+- Optional expected delivery date on each PO.
+- One optional DP request per PO, with review/payment lifecycle and tenant-composite relationships to PO, project, and supplier.
+- Private DP evidence metadata with the existing 10 MB PDF/JPEG/PNG constraints.
+- A separate supplier receivable balance and allocation history, distinct from Return Supplier credits.
+- A new nullable DP source on Project Cash Ledger, preserving the existing four source types and enforcing exactly one source.
+- RLS enabled on all four new tables, with no direct client policies; access is intended to remain server-mediated.
+- A private Storage bucket for DP payment evidence.
+
+The migration intentionally does not yet:
+- Replace the active receipt completion RPC or payment RPC.
+- Add DP payment/rejection/supplier-decision RPCs.
+- Add app UI/actions, notification delivery, or scheduled reminders.
+- Apply itself to any database.
+
+Pre-application review items:
+1. Validate generated migration against the exact Staging schema and run it only on Staging after explicit approval.
+2. Implement atomic, tenant-validated RPCs for request, Cashier payment/rejection, Procurement supplier decision, receipt settlement, and supplier receivable allocation.
+3. Preserve existing no-DP receipt behavior byte-for-byte in outcomes and regression-test inventory/credit/payment flows.
+4. Add server actions and role/project/warehouse checks, then DP queue and PO controls.
+5. Add reminder scheduler and verify private evidence upload/download before enabling the feature.
