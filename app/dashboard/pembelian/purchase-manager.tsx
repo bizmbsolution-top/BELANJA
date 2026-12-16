@@ -479,7 +479,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
 
       {dpFor && <section className={styles.formCard}>
         <div className={styles.formTitle}><div><h2>Ajukan Down Payment · {dpFor.code}</h2><p>{lookup(data.suppliers, dpFor.supplier_id)?.name ?? "Supplier"} · {lookup(data.projects, dpFor.project_id)?.name ?? "Project"}</p></div><button type="button" className={styles.close} onClick={() => setDpFor(null)}>×</button></div>
-        <div className={styles.notice}>Nilai DP maksimal sebesar estimasi nilai PO. Lampirkan rincian kesepakatan atau foto pendukung agar Kasir dapat memeriksanya.</div>
+        <div className={styles.notice}><strong>Nilai Pembelian 100%: {rupiah(Number(dpFor.estimated_weight_kg) * Number(dpFor.price_per_kg))}</strong><span>Nilai ini adalah total estimasi PO (berat × harga/kg) dan menjadi acuan penentuan nominal DP. Nilai DP tidak boleh melebihi 100% ini.</span></div>
         <form className={styles.form} onSubmit={handleDownPaymentSubmit}>
           <label>Nilai DP (Rp)<input name="amount" type="number" min="1" max={Math.floor(Number(dpFor.estimated_weight_kg) * Number(dpFor.price_per_kg))} step="1" required placeholder="Masukkan nilai DP" /></label>
           <label>Perkiraan Tanggal Barang Tiba<input name="expectedDeliveryDate" type="date" min={new Date().toISOString().slice(0,10)} defaultValue={dpFor.expected_delivery_date ?? ""} required /></label>
