@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createPurchaseRequest, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, createPurchaseDownPaymentRequest, approvePurchaseDownPayment, rejectPurchaseDownPayment, uploadPurchaseDownPaymentEvidence, payPurchaseDownPayment, setSupplierReceivableDecision } from "./actions";
+import { createPurchaseRequest, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, createPurchaseDownPaymentRequest, approvePurchaseDownPayment, rejectPurchaseDownPayment, uploadPurchaseDownPaymentEvidence, uploadPurchaseDownPaymentSupport, payPurchaseDownPayment, setSupplierReceivableDecision } from "./actions";
 import { createSupplier } from "../supplier/actions";
 import styles from "./purchase.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
@@ -241,6 +241,16 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setDpFor(null); router.refresh();
   }
 
+
+  async function handleDPSupportUpload(id: string, form: HTMLFormElement) {
+    setPaymentBusy(id); setError(""); setMessage("");
+    const result = await uploadPurchaseDownPaymentSupport(id, new FormData(form));
+    setPaymentBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("Dokumen pendukung DP berhasil diunggah.");
+    form.reset(); router.refresh();
+  }
+
   async function handleApproveDP(id: string) {
     setPaymentBusy(id); setError(""); setMessage("");
     const result = await approvePurchaseDownPayment(id);
@@ -384,6 +394,11 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             return <article className={styles.paymentCard} key={dp.id}>
               <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
               {dp.request_note && <p className={styles.note}>{dp.request_note}</p>}
+              {isProcurement && dp.status === "Menunggu Persetujuan" && supportDocs.length === 0 && <form className={styles.cashierActions} onSubmit={event => { event.preventDefault(); void handleDPSupportUpload(dp.id, event.currentTarget); }}>
+                <label>Unggah Dokumen Pendukung<input name="files" type="file" accept="application/pdf,image/jpeg,image/png" multiple required disabled={paymentBusy === dp.id} /><small>PDF, JPG, PNG · maksimal 15 file · 10 MB per file.</small></label>
+                <button type="submit" className={styles.secondary} disabled={paymentBusy === dp.id}>{paymentBusy === dp.id ? "Mengunggah..." : "Unggah Dokumen"}</button>
+              </form>}
+
               {po && <div className={styles.facts}><span><small>Estimasi Berat PO</small><b>{Number(po.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Harga/kg</small><b>{rupiah(Number(po.price_per_kg))}</b></span><span><small>Estimasi Nilai PO</small><b>{rupiah(Number(po.estimated_weight_kg) * Number(po.price_per_kg))}</b></span><span><small>Estimasi Kadar</small><b>{po.estimated_value == null ? "—" : Number(po.estimated_value).toLocaleString("id-ID") + " %"}</b></span></div>}
               {po?.notes && <p className={styles.note}>Catatan PO: {po.notes}</p>}
               <div className={styles.docLinks}>{supportDocs.map(doc => doc.signed_url && <a key={doc.id} href={doc.signed_url} target="_blank" rel="noreferrer">Dokumen pendukung · {doc.file_name}</a>)}</div>
