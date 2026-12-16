@@ -109,6 +109,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const router = useRouter();
   const isProcurement = data.actorRoles.includes("Procurement") || data.actorRoles.includes("Superadmin");
   const isCashier = data.actorRoles.includes("Cashier");
+  const isFinance = data.actorRoles.includes("Finance");
   const [showRequest, setShowRequest] = useState(false);
   const requestFormRef = useRef<HTMLFormElement>(null);
   const [draftBusy, setDraftBusy] = useState<string | null>(null);
@@ -144,6 +145,15 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [supplierFormError, setSupplierFormError] = useState("");
   const [pendingSupplierName, setPendingSupplierName] = useState("");
   const [supplierForm, setSupplierForm] = useState({ name: "", contactPerson: "", phone: "", email: "", address: "", notes: "" });
+
+  useEffect(() => {
+    const downPaymentId = new URLSearchParams(window.location.search).get("downPaymentId");
+    if (!downPaymentId) return;
+    setActiveBucket("dp");
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById(`down-payment-${downPaymentId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }));
+  }, []);
 
   useEffect(() => {
     if (!receiptFor) return;
@@ -187,7 +197,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const warehousesForProject = useMemo(() => data.warehouses.filter(w => data.warehouseProjects.some(m => m.warehouse_id === w.id && m.project_id === selectedProject)), [data.warehouses, data.warehouseProjects, selectedProject]);
   const pendingPayments = data.payments.filter(p => p.status === "Menunggu Pembayaran").length;
   const paidPayments = data.payments.filter(p => p.status === "Lunas").length;
-  const pendingDPs = data.downPayments.filter(dp => dp.status === "Menunggu Persetujuan").length;
+  const pendingDPs = data.downPayments.filter(dp => ["Menunggu Persetujuan", "Disetujui"].includes(dp.status)).length;
   const openReceivables = data.supplierReceivables.filter(item => Number(item.remaining_amount) > 0).length;
   const matchesRequest = (request: RequestRow | null) => {
     if (!request) return false;
@@ -423,7 +433,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             const docs = data.downPaymentDocs.filter(doc => doc.down_payment_id === dp.id);
             const supportDocs = docs.filter(doc => doc.document_type === "request_support");
             const paymentDocs = docs.filter(doc => doc.document_type === "payment_proof");
-            return <article className={styles.paymentCard} key={dp.id}>
+            return <article className={styles.paymentCard} id={`down-payment-${dp.id}`} key={dp.id}>
               <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"} {overdue && <span className={styles.bad}>Terlambat</span>}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
               {dp.request_note && <p className={styles.note}>{dp.request_note}</p>}
               {isProcurement && dp.status === "Menunggu Persetujuan" && supportDocs.length === 0 && <form className={styles.cashierActions} onSubmit={event => { event.preventDefault(); void handleDPSupportUpload(dp.id, event.currentTarget); }}>
@@ -439,7 +449,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 <button type="button" className={styles.primary} disabled={paymentBusy === dp.id} onClick={() => void handleApproveDP(dp.id)}>{paymentBusy === dp.id ? "Memproses..." : "Setujui DP"}</button>
                 <button type="button" className={styles.secondary} disabled={paymentBusy === dp.id} onClick={() => void handleRejectDP(dp.id)}>Tolak DP & Batalkan PO</button>
               </div>}
-              {isCashier && dp.status === "Disetujui" && <div className={styles.cashierActions}>
+              {(isCashier || isFinance) && dp.status === "Disetujui" && <div className={styles.cashierActions}>
                 <PaymentEvidenceUploadForm busy={paymentBusy === dp.id} onUpload={form => void handleDPEvidenceUpload(dp.id, form)} />
                 <button type="button" className={styles.primary} disabled={paymentBusy === dp.id || paymentDocs.length === 0} onClick={() => void handlePayDP(dp.id)}>{paymentBusy === dp.id ? "Memproses..." : "Bayar DP"}</button>
                 {paymentDocs.length === 0 && <small>Unggah bukti transfer sebelum pembayaran DP dapat dicatat.</small>}
