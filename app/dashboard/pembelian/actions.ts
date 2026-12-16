@@ -40,7 +40,7 @@ async function assertWarehouseAccess(userId: string, projectId: string, warehous
   if (scope.scope_mode !== "selected" || !scope.resource_ids?.includes(warehouseId)) throw new Error("Warehouse di luar area kerja akun Anda.");
 }
 async function getRequest(id: string, tenantId: string | null) {
-  return createAdminClient().from("purchase_requests").select("id,project_id,warehouse_id,status,price_per_kg,code").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  return createAdminClient().from("purchase_requests").select("id,project_id,warehouse_id,status,price_per_kg,estimated_weight_kg,code").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
 }
 async function getPaymentContext(id: string, tenantId: string | null) {
   const admin = createAdminClient();
@@ -492,11 +492,12 @@ async function uploadDownPaymentFiles(args: {
 }) {
   const admin = createAdminClient();
   const uploadedPaths: string[] = [];
-  for (const file of args.files) {
-    if (file.size > MAX_FILE || !["application/pdf", "image/jpeg", "image/png"].includes(file.type)) {
-      throw new Error("Dokumen DP harus PDF, JPG, atau PNG dan maksimal 10 MB per file.");
-    }
-    const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-100) || "dokumen-dp";
+  try {
+    for (const file of args.files) {
+      if (file.size > MAX_FILE || !["application/pdf", "image/jpeg", "image/png"].includes(file.type)) {
+        throw new Error("Dokumen DP harus PDF, JPG, atau PNG dan maksimal 10 MB per file.");
+      }
+      const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-100) || "dokumen-dp";
     const path = args.tenantId + "/" + args.downPaymentId + "/" + crypto.randomUUID() + "_" + safeName;
     const { error: uploadError } = await admin.storage.from(DOWN_PAYMENT_BUCKET)
       .upload(path, file, { contentType: file.type, upsert: false });
@@ -513,12 +514,18 @@ async function uploadDownPaymentFiles(args: {
       file_size: file.size,
       uploaded_by: args.actorUserId,
     });
-    if (recordError) {
-      await admin.storage.from(DOWN_PAYMENT_BUCKET).remove([path]);
-      throw new Error("Pencatatan dokumen " + file.name + " gagal.");
+      if (recordError) throw new Error("Pencatatan dokumen " + file.name + " gagal.");
     }
+    return uploadedPaths;
+  } catch (error) {
+    if (uploadedPaths.length) {
+      await admin.from("purchase_down_payment_documents").delete()
+        .eq("tenant_id", args.tenantId).eq("down_payment_id", args.downPaymentId)
+        .in("storage_path", uploadedPaths);
+      await admin.storage.from(DOWN_PAYMENT_BUCKET).remove(uploadedPaths);
+    }
+    throw error;
   }
-  return uploadedPaths;
 }
 
 export async function createPurchaseDownPaymentRequest(formData: FormData): Promise<Result> {
@@ -542,6 +549,8 @@ export async function createPurchaseDownPaymentRequest(formData: FormData): Prom
     if (!request || request.status !== "Menunggu Barang") {
       return { ok: false, error: "PO tidak tersedia untuk permintaan DP." };
     }
+    const estimatedPoValue = Number(request.estimated_weight_kg) * Number(request.price_per_kg);
+    if (amount > estimatedPoValue) return { ok: false, error: "Nilai DP tidak boleh melebihi estimasi nilai PO (berat estimasi × harga per kg)." };
     await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
     await assertWarehouseAccess(actor.userId, request.project_id, request.warehouse_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
 
