@@ -59,3 +59,8 @@
 :global([data-theme="dark"]) .previewItem,:global([data-theme="dark"]) .savedProofItem{background:#1c2b42;border-color:#43536c}
 :global([data-theme="dark"]) .previewImage,:global([data-theme="dark"]) .savedProofImage,:global([data-theme="dark"]) .previewPdf{background:#25354b}
 @media(max-width:720px){.previewItem,.savedProofItem{width:min(150px,100%)}}
+/* Ringkasan nilai PO 100% pada form Down Payment. */
+.notice:has(strong){display:grid;gap:5px}
+.notice strong{font-size:14px;color:#1e293b}
+.notice span{line-height:1.5}
+:global([data-theme="dark"]) .notice strong{color:#f1f5f9}
