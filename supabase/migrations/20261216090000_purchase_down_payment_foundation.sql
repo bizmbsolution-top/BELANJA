@@ -110,6 +110,8 @@ create table if not exists public.supplier_receivables (
   decided_by uuid references auth.users(id) on delete restrict,
   created_at timestamptz not null default now(),
   created_by uuid references auth.users(id) on delete restrict,
+  updated_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id) on delete restrict,
   constraint supplier_receivables_tenant_id_id_key unique (tenant_id, id),
   constraint supplier_receivables_source_dp_key unique (tenant_id, source_down_payment_id),
   constraint supplier_receivables_source_receipt_key unique (tenant_id, source_receipt_id),
@@ -148,6 +150,8 @@ create table if not exists public.supplier_receivable_allocations (
   reversed_at timestamptz,
   reversed_by uuid references auth.users(id) on delete restrict,
   reversal_reason text,
+  updated_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id) on delete restrict,
   constraint supplier_receivable_allocations_receivable_fk
     foreign key (tenant_id, supplier_receivable_id)
     references public.supplier_receivables (tenant_id, id) on delete restrict,
