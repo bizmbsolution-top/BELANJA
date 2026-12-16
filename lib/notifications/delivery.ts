@@ -5,7 +5,7 @@ import { sendNotificationPushes } from "@/lib/notifications/push";
 
 type NotifyInput = {
   tenantId: string | null;
-  actorUserId: string;
+  actorUserId: string | null;
   recipientRoles: string[];
   eventKey: string;
   title: string;
@@ -45,7 +45,7 @@ export async function notifyTenantRoles(input: NotifyInput): Promise<void> {
       return;
     }
 
-    const userIds = members.map((row) => row.user_id).filter((id) => id !== input.actorUserId);
+    const userIds = members.map((row) => row.user_id).filter((id) => !input.actorUserId || id !== input.actorUserId);
     if (!userIds.length) {
       console.warn("[NOTIFICATION DELIVERY]", { eventKey: input.eventKey, stage: "membership_lookup", result: "no_other_recipients" });
       return;
