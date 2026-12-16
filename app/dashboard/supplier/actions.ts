@@ -1,6 +1,6 @@
 "use server";
 
-import { requireSupplierPermission } from "@/lib/auth/authorization";
+import { AuthorizationError, requireSupplierPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type SupplierInput = {
@@ -83,8 +83,9 @@ export async function createSupplier(input: SupplierInput): Promise<ActionResult
     // can still select the returned ID and avoid duplicate submissions.
     if (readError || !created) return { ok: true, id: data };
     return { ok: true, id: data, supplier: created as SupplierCreated };
-  } catch {
-    return { ok: false, error: "Akses atau penyimpanan supplier gagal. Silakan muat ulang halaman." };
+  } catch (error) {
+    if (error instanceof AuthorizationError) return { ok: false, error: error.message };
+    return { ok: false, error: "Penyimpanan supplier gagal karena layanan akses tidak dapat diverifikasi. Silakan muat ulang halaman." };
   }
 }
 
@@ -124,7 +125,8 @@ export async function updateSupplier(
       return { ok: false, error: "Perubahan supplier gagal disimpan. Silakan periksa data dan coba lagi." };
     }
     return { ok: true };
-  } catch {
-    return { ok: false, error: "Akses atau perubahan supplier gagal. Silakan muat ulang halaman." };
+  } catch (error) {
+    if (error instanceof AuthorizationError) return { ok: false, error: error.message };
+    return { ok: false, error: "Perubahan supplier gagal karena layanan akses tidak dapat diverifikasi. Silakan muat ulang halaman." };
   }
 }
