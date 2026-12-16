@@ -110,7 +110,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const isProcurement = data.actorRoles.includes("Procurement") || data.actorRoles.includes("Superadmin");
   const isCashier = data.actorRoles.includes("Cashier");
   const [showRequest, setShowRequest] = useState(false);
-  const requestFormRef = useRef<HTMLFormElement>(null);\n  const [draftBusy, setDraftBusy] = useState<string | null>(null);
+  const requestFormRef = useRef<HTMLFormElement>(null);
+  const [draftBusy, setDraftBusy] = useState<string | null>(null);
   const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | "dp" | "receivable" | null>(null);
   const [filterSupplier, setFilterSupplier] = useState("");
   const [filterWarehouse, setFilterWarehouse] = useState("");
