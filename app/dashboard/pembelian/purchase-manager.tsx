@@ -617,7 +617,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               ))}
             </div>
             </>}
-            {isProcurement && (payment.status === "Menunggu Pembayaran" || (payment.status === "Lunas" && payment.payment_method === "Supplier Credit" && Number(payment.paid_amount ?? 0) === 0)) && <div className={styles.paymentLine}>
+            {isProcurement && dpPaidAmount <= 0 && (payment.status === "Menunggu Pembayaran" || (payment.status === "Lunas" && payment.payment_method === "Supplier Credit" && Number(payment.paid_amount ?? 0) === 0)) && <div className={styles.paymentLine}>
               <button type="button" className={styles.secondary} disabled={paymentBusy === payment.id} onClick={() => void handleCancelReceivedPurchase(payment.id)}>
                 {paymentBusy === payment.id ? "Memproses..." : "Batalkan Penerimaan"}
               </button>
