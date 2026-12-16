@@ -601,6 +601,25 @@ export async function createPurchaseDownPaymentRequest(formData: FormData): Prom
   }
 }
 
+
+export async function uploadPurchaseDownPaymentSupport(downPaymentId: string, formData: FormData): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Procurement"]);
+    if (actor.activeRole !== "Procurement" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Pembelian untuk mengunggah dokumen pendukung DP." };
+    if (!(await hasPermission(actor.userId, "transaction.post_recognition", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission transaksi belum diberikan oleh Superadmin perusahaan." };
+    if (!uuid(downPaymentId)) return { ok: false, error: "Permintaan DP tidak valid." };
+    const context = await getDownPaymentContext(downPaymentId, actor.tenantId);
+    if (!context || context.dp.status !== "Menunggu Persetujuan") return { ok: false, error: "Dokumen pendukung hanya dapat ditambah saat DP menunggu persetujuan." };
+    await assertProjectAccess(actor.userId, context.request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    await assertWarehouseAccess(actor.userId, context.request.project_id, context.request.warehouse_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
+    const files = formData.getAll("files").filter((v): v is File => v instanceof File && v.size > 0);
+    if (!files.length || files.length > 15 || files.reduce((sum, file) => sum + file.size, 0) > 20 * 1024 * 1024) return { ok: false, error: "Pilih 1–15 dokumen dengan total maksimal 20 MB." };
+    await uploadDownPaymentFiles({ downPaymentId, tenantId: actor.tenantId!, actorUserId: actor.userId, files, documentType: "request_support" });
+    revalidatePath("/dashboard/pembelian");
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Dokumen pendukung DP gagal diunggah." }; }
+}
+
 export async function approvePurchaseDownPayment(downPaymentId: string): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Cashier"]);
