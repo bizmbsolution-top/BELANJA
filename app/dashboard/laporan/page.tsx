@@ -24,6 +24,13 @@ export default async function ReportCenterPage() {
       ],
     },
     {
+      title: "Keuangan",
+      description: "Pantau posisi saldo Finance dan Kas Project.",
+      cards: [
+        ...(canSeeManagement ? [{ title: "Laporan Keuangan", description: "Posisi saldo Finance, total Kas Project, dan rekening koran per sumber kas.", href: "/dashboard/laporan-keuangan", tag: "Kas & Bank" }] : []),
+      ],
+    },
+    {
       title: "Biaya dan Pembayaran",
       description: "Lihat biaya yang melekat pada BA serta voucher pengeluaran operasional.",
       cards: [
