@@ -33,7 +33,7 @@ export default async function SupplierPage() {
 
   const purchases = purchaseRows ?? [];
   const purchaseIds = purchases.map((row) => row.id);
-  const projectIds = [...new Set(purchases.map((row) => row.project_id).filter(Boolean))];
+  const projectIds = [...new Set(purchases.map((row) => row.project_id).filter((id): id is string => Boolean(id)))];
 
   const [receiptResult, receivableResult, dpResult, creditResult, projectResult] = await Promise.all([
     purchaseIds.length
