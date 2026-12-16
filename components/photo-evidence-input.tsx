@@ -72,6 +72,14 @@ export default function PhotoEvidenceInput({
     formInputRef.current.files = transfer.files;
   }, [files]);
 
+  useEffect(() => {
+    const form = formInputRef.current?.form;
+    if (!form) return;
+    const clearOnReset = () => setFiles([]);
+    form.addEventListener("reset", clearOnReset);
+    return () => form.removeEventListener("reset", clearOnReset);
+  }, []);
+
   const addFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.currentTarget.files ?? []);
     if (selected.length) {
