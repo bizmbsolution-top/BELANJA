@@ -1,0 +1,233 @@
+-- BELANJA: Purchase Down Payment foundation
+-- Staging-first. This migration is authored for review and has NOT been applied.
+-- It deliberately does not replace the active receipt/payment RPCs yet.
+
+begin;
+
+-- Composite keys make tenant ownership part of every new relationship.
+create unique index if not exists purchase_requests_tenant_id_id_uidx
+  on public.purchase_requests (tenant_id, id);
+
+create unique index if not exists purchase_receipts_tenant_id_id_uidx
+  on public.purchase_receipts (tenant_id, id);
+
+create unique index if not exists suppliers_tenant_id_id_uidx
+  on public.suppliers (tenant_id, id);
+
+create unique index if not exists projects_tenant_id_id_uidx
+  on public.projects (tenant_id, id);
+
+alter table public.purchase_requests
+  add column if not exists expected_delivery_date date;
+
+comment on column public.purchase_requests.expected_delivery_date is
+  'Expected supplier delivery date; used for H-1, due-date and overdue reminders.';
+
+create table if not exists public.purchase_down_payment_requests (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete restrict,
+  purchase_request_id uuid not null,
+  project_id uuid not null,
+  supplier_id uuid not null,
+  code text not null,
+  amount numeric(18,2) not null check (amount > 0),
+  status text not null default 'Menunggu Persetujuan'
+    check (status in (
+      'Menunggu Persetujuan',
+      'Ditolak',
+      'Disetujui',
+      'Lunas',
+      'Sebagian Dilunasi',
+      'Selesai'
+    )),
+  request_note text,
+  rejection_reason text,
+  requested_at timestamptz not null default now(),
+  requested_by uuid not null references auth.users(id) on delete restrict,
+  reviewed_at timestamptz,
+  reviewed_by uuid references auth.users(id) on delete restrict,
+  paid_at timestamptz,
+  paid_by uuid references auth.users(id) on delete restrict,
+  paid_amount numeric(18,2),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint purchase_down_payment_paid_amount_check
+    check (paid_amount is null or (paid_amount >= 0 and paid_amount <= amount)),
+  constraint purchase_down_payment_code_tenant_key unique (tenant_id, code),
+  constraint purchase_down_payment_one_per_po_key unique (tenant_id, purchase_request_id),
+  constraint purchase_down_payment_tenant_id_id_key unique (tenant_id, id),
+  constraint purchase_down_payment_po_tenant_fk
+    foreign key (tenant_id, purchase_request_id)
+    references public.purchase_requests (tenant_id, id) on delete restrict,
+  constraint purchase_down_payment_project_tenant_fk
+    foreign key (tenant_id, project_id)
+    references public.projects (tenant_id, id) on delete restrict,
+  constraint purchase_down_payment_supplier_tenant_fk
+    foreign key (tenant_id, supplier_id)
+    references public.suppliers (tenant_id, id) on delete restrict
+);
+
+create index if not exists purchase_down_payment_queue_idx
+  on public.purchase_down_payment_requests (tenant_id, status, requested_at desc);
+
+create index if not exists purchase_down_payment_project_idx
+  on public.purchase_down_payment_requests (tenant_id, project_id, status);
+
+create table if not exists public.purchase_down_payment_documents (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete restrict,
+  down_payment_id uuid not null,
+  bucket_id text not null default 'purchase-down-payment-evidence'
+    check (bucket_id = 'purchase-down-payment-evidence'),
+  storage_path text not null unique,
+  file_name text not null,
+  mime_type text not null
+    check (mime_type in ('application/pdf', 'image/jpeg', 'image/png')),
+  file_size bigint not null check (file_size > 0 and file_size <= 10485760),
+  uploaded_at timestamptz not null default now(),
+  uploaded_by uuid not null references auth.users(id) on delete restrict,
+  constraint purchase_down_payment_documents_tenant_fk
+    foreign key (tenant_id, down_payment_id)
+    references public.purchase_down_payment_requests (tenant_id, id) on delete restrict
+);
+
+create index if not exists purchase_down_payment_documents_parent_idx
+  on public.purchase_down_payment_documents (tenant_id, down_payment_id);
+
+-- A separate receivable ledger is intentionally used; Return Supplier credits
+-- keep their existing lifecycle and are not mixed with DP overpayments.
+create table if not exists public.supplier_receivables (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete restrict,
+  supplier_id uuid not null,
+  source_down_payment_id uuid not null,
+  source_receipt_id uuid not null,
+  original_amount numeric(18,2) not null check (original_amount > 0),
+  remaining_amount numeric(18,2) not null check (remaining_amount >= 0),
+  status text not null default 'Menunggu Konfirmasi Supplier'
+    check (status in ('Menunggu Konfirmasi Supplier', 'Disetujui', 'Ditolak', 'Habis Digunakan')),
+  supplier_decision_note text,
+  decided_at timestamptz,
+  decided_by uuid references auth.users(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  created_by uuid references auth.users(id) on delete restrict,
+  constraint supplier_receivables_tenant_id_id_key unique (tenant_id, id),
+  constraint supplier_receivables_source_dp_key unique (tenant_id, source_down_payment_id),
+  constraint supplier_receivables_source_receipt_key unique (tenant_id, source_receipt_id),
+  constraint supplier_receivables_supplier_tenant_fk
+    foreign key (tenant_id, supplier_id)
+    references public.suppliers (tenant_id, id) on delete restrict,
+  constraint supplier_receivables_dp_tenant_fk
+    foreign key (tenant_id, source_down_payment_id)
+    references public.purchase_down_payment_requests (tenant_id, id) on delete restrict,
+  constraint supplier_receivables_receipt_tenant_fk
+    foreign key (tenant_id, source_receipt_id)
+    references public.purchase_receipts (tenant_id, id) on delete restrict,
+  constraint supplier_receivables_amount_bounds_check
+    check (remaining_amount <= original_amount),
+  constraint supplier_receivables_decision_fields_check
+    check (
+      (status = 'Menunggu Konfirmasi Supplier' and decided_at is null and decided_by is null)
+      or
+      (status <> 'Menunggu Konfirmasi Supplier' and decided_at is not null and decided_by is not null)
+    )
+);
+
+create index if not exists supplier_receivables_supplier_balance_idx
+  on public.supplier_receivables (tenant_id, supplier_id, status)
+  where remaining_amount > 0;
+
+create table if not exists public.supplier_receivable_allocations (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete restrict,
+  supplier_receivable_id uuid not null,
+  receipt_id uuid not null,
+  purchase_request_id uuid not null,
+  amount numeric(18,2) not null check (amount > 0),
+  created_at timestamptz not null default now(),
+  created_by uuid references auth.users(id) on delete restrict,
+  reversed_at timestamptz,
+  reversed_by uuid references auth.users(id) on delete restrict,
+  reversal_reason text,
+  constraint supplier_receivable_allocations_receivable_fk
+    foreign key (tenant_id, supplier_receivable_id)
+    references public.supplier_receivables (tenant_id, id) on delete restrict,
+  constraint supplier_receivable_allocations_receipt_fk
+    foreign key (tenant_id, receipt_id)
+    references public.purchase_receipts (tenant_id, id) on delete restrict,
+  constraint supplier_receivable_allocations_po_fk
+    foreign key (tenant_id, purchase_request_id)
+    references public.purchase_requests (tenant_id, id) on delete restrict,
+  constraint supplier_receivable_allocations_tenant_id_id_key unique (tenant_id, id)
+);
+
+create unique index if not exists supplier_receivable_allocations_active_pair_uidx
+  on public.supplier_receivable_allocations (tenant_id, supplier_receivable_id, receipt_id)
+  where reversed_at is null;
+
+create index if not exists supplier_receivable_allocations_receipt_idx
+  on public.supplier_receivable_allocations (tenant_id, receipt_id)
+  where reversed_at is null;
+
+-- Cash ledger source extension: retain the existing four source types and
+-- add DP as the fifth mutually-exclusive source.
+alter table public.project_cash_ledger
+  add column if not exists purchase_down_payment_id uuid;
+
+alter table public.project_cash_ledger
+  drop constraint if exists project_cash_ledger_source_check;
+
+alter table public.project_cash_ledger
+  add constraint project_cash_ledger_source_check
+  check (
+    num_nonnulls(
+      fund_request_id,
+      expense_id,
+      purchase_payment_request_id,
+      expense_payment_id,
+      purchase_down_payment_id
+    ) = 1
+  );
+
+alter table public.project_cash_ledger
+  add constraint project_cash_ledger_down_payment_tenant_fk
+  foreign key (tenant_id, purchase_down_payment_id)
+  references public.purchase_down_payment_requests (tenant_id, id)
+  on delete restrict;
+
+create unique index if not exists project_cash_ledger_down_payment_uidx
+  on public.project_cash_ledger (tenant_id, purchase_down_payment_id)
+  where purchase_down_payment_id is not null;
+
+-- DP documents remain private. Upload/download must be performed by the
+-- authenticated server action after tenant and role checks; no public policy.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'purchase-down-payment-evidence',
+  'purchase-down-payment-evidence',
+  false,
+  10485760,
+  array['application/pdf', 'image/jpeg', 'image/png']::text[]
+)
+on conflict (id) do update
+set public = false,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+-- No client policies are added here: application access is server-mediated
+-- through the existing authenticated action + service-role pattern.
+alter table public.purchase_down_payment_requests enable row level security;
+alter table public.purchase_down_payment_documents enable row level security;
+alter table public.supplier_receivables enable row level security;
+alter table public.supplier_receivable_allocations enable row level security;
+
+comment on table public.purchase_down_payment_requests is
+  'Optional one-time DP request per PO; Cashier review and payment state.';
+comment on table public.purchase_down_payment_documents is
+  'Private evidence metadata for DP payment proof.';
+comment on table public.supplier_receivables is
+  'Supplier receivable created when paid DP exceeds final accepted receipt amount.';
+comment on table public.supplier_receivable_allocations is
+  'Audit trail of supplier receivables offset against later receipts; only agreed balances may be allocated.';
+
+commit;
