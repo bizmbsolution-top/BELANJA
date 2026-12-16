@@ -88,7 +88,7 @@ export default async function PembelianPage() {
   const downPaymentIds = (downPayments ?? []).map(row => row.id);
   const downPaymentPoIds = [...new Set((downPayments ?? []).map(row => row.purchase_request_id))];
   const { data: downPaymentOrders } = downPaymentPoIds.length
-    ? await admin.from("purchase_requests").select("id,code,project_id,warehouse_id,supplier_id,status,expected_delivery_date")
+    ? await admin.from("purchase_requests").select("id,code,project_id,warehouse_id,supplier_id,status,expected_delivery_date,estimated_weight_kg,price_per_kg,estimated_value,notes")
       .eq("tenant_id", actor.tenantId).in("id", downPaymentPoIds)
     : { data: [] };
   const [{ data: downPaymentDocs }, { data: supplierReceivables }] = await Promise.all([
