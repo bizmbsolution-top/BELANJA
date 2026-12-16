@@ -91,14 +91,13 @@ export default async function PembelianPage() {
     ? await admin.from("purchase_requests").select("id,code,project_id,warehouse_id,supplier_id,status,expected_delivery_date,estimated_weight_kg,price_per_kg,estimated_value,notes")
       .eq("tenant_id", actor.tenantId).in("id", downPaymentPoIds)
     : { data: [] };
-  const [{ data: downPaymentDocs }, { data: supplierReceivables }] = await Promise.all([
+  const [{ data: downPaymentDocs }, { data: supplierReceivables, error: receivableError }] = await Promise.all([
     downPaymentIds.length
       ? admin.from("purchase_down_payment_documents").select("*").eq("tenant_id", actor.tenantId).in("down_payment_id", downPaymentIds).order("uploaded_at", { ascending: true })
       : Promise.resolve({ data: [] }),
-    downPaymentIds.length
-      ? admin.from("supplier_receivables").select("*").eq("tenant_id", actor.tenantId).in("source_down_payment_id", downPaymentIds).order("created_at", { ascending: false })
-      : Promise.resolve({ data: [] }),
+    admin.from("supplier_receivables").select("*").eq("tenant_id", actor.tenantId).order("created_at", { ascending: false }).limit(1000),
   ]);
+  if (receivableError) throw new Error("Data piutang supplier gagal dimuat.");
   const signedDownPaymentDocs = await Promise.all((downPaymentDocs ?? []).map(async doc => {
     const { data } = await admin.storage.from("purchase-down-payment-evidence").createSignedUrl(doc.storage_path, 3600);
     return { ...doc, signed_url: data?.signedUrl ?? null };
