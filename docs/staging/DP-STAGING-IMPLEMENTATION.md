@@ -266,3 +266,13 @@ Operational limitations:
 2. `CRON_SECRET` has **not** been created or configured in Vercel. No environment variable was changed.
 3. The new DP tables and RPC migrations remain unapplied. Therefore the application Preview may build but will not be fully functional against Staging until the reviewed migrations are applied there.
 4. No Production deployment, Staging migration execution, or live DP transaction has been performed.
+
+
+## Receipt cancellation reconciliation
+
+A read-only review of the existing `cancel_received_purchase_with_audit` flow found that it reverses Return Supplier credit allocations but did not know about DP or the new supplier receivable allocations. The third migration now:
+- Blocks cancellation of an accepted receipt when its PO has a paid DP; a dedicated DP refund/reversal workflow is required instead of silently leaving the DP cash debit behind.
+- Reverses any supplier receivable allocations applied to the receipt, restores the receivable's remaining balance/status, marks each allocation reversed, and writes an audit event.
+- Preserves existing Return Supplier credit restoration and inventory/PO/payment cancellation behavior for eligible no-DP receipts.
+
+The matching Procurement server action and UI also block/hide receipt cancellation when DP has been paid. This is a deliberate safety restriction until a proper supplier DP refund workflow exists.
