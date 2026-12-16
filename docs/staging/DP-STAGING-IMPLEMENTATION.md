@@ -196,3 +196,10 @@ Important limitations still open:
 The active receipt RPC and current Cashier payment RPC were re-read from Staging in read-only mode. Existing payment RPC calculates available Project cash as the sum of ledger amounts and writes a negative debit. The DP payment RPC follows that ledger convention and explicitly supplies `tenant_id`.
 
 **Safety status:** both DP migrations are GitHub branch artifacts only. No Staging SQL, Storage bucket, transaction, Preview deployment, or Production resource has been changed.
+
+
+## Tenant guard refinement (16 Dec 2026)
+
+A further read-only inspection of the existing `enforce_tenant_row_isolation()` trigger showed that it validates the actor's active tenant membership and cross-tenant parent relationships. The schema foundation migration now attaches this existing guard to all four new DP/receivable tables. Supplier receivables and allocation rows also carry `updated_at/updated_by` fields so updates can be actor-tracked by the existing trigger convention.
+
+The DP RPC migration sets explicit tenant IDs on cash-ledger and audit rows, and its execute grants are limited to `service_role`. Server actions remain responsible for the role/permission/scope authorization checks before invoking these RPCs.
