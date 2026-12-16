@@ -121,15 +121,15 @@ begin
   for update;
 
   if found then
-    if v_dp.status <> 'Lunas' or coalesce(v_dp.paid_amount, 0) <= 0
-       or v_dp.paid_by is null or v_dp.paid_at is null then
-      raise exception 'Permintaan DP harus disetujui dan dibayar sebelum penerimaan barang';
-    end if;
     if v_dp.supplier_id <> v_request.supplier_id
        or v_dp.project_id <> v_request.project_id then
       raise exception 'Relasi DP dan PO tidak valid';
     end if;
-    v_dp_paid := v_dp.paid_amount;
+    if v_dp.status in ('Lunas', 'Selesai') then
+      v_dp_paid := coalesce(v_dp.paid_amount, 0);
+    elsif p_accepted_weight_kg > 0 then
+      raise exception 'Permintaan DP harus disetujui dan dibayar sebelum penerimaan barang diterima';
+    end if;
   end if;
 
   update public.purchase_receipts
