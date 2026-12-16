@@ -1,4 +1,6 @@
 -- Add Production catalog tables absent from Staging. No rows copied.
+CREATE SEQUENCE IF NOT EXISTS public.purchase_return_code_seq AS bigint START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1;
+
 CREATE TABLE IF NOT EXISTS public."ap_schema_versions" (
   "version" text NOT NULL,
   "installed_at" timestamp with time zone DEFAULT now() NOT NULL
