@@ -163,7 +163,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setReceiptRejectedInput("0");
     setReceiptAcceptedInput("");
     setReceiptRealPriceInput(receiptFor ? String(receiptFor.price_per_kg) : "");
-  }, [receiptFor?.id]);
+  }, [receiptFor?.id, receiptFor?.price_per_kg]);
 
   const calculateAcceptedWeight = (actual: string, rejected: string) => {
     if (actual.trim() === "") return "";
