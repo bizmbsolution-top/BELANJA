@@ -140,7 +140,7 @@ export default function PhotoEvidenceInput({
               key={file.name + file.lastModified + index}
               style={{ position: "relative", margin: 0, width: 112, minWidth: 0 }}
             >
-              {url ? (
+              {file.type.startsWith("image/") && url ? (
                 <img
                   src={url}
                   alt={file.name}
