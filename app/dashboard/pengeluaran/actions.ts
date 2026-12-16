@@ -231,7 +231,7 @@ export async function cancelExpense(expenseId: string, reason: string): Promise<
     const { data: current } = await getExpense(expenseId, actor.tenantId);
     if (!current || !["Draft", "Menunggu Pembayaran"].includes(current.status)) return { ok: false, error: "Voucher yang sudah dibayar tidak dapat dibatalkan." };
     await assertProjectAccess(actor.userId, current.project_id, actor.tenantRole === "superadmin", actor.tenantId);
-    const { error } = await createAdminClient().rpc("cancel_expense_with_audit", { p_expense_id: expenseId, p_actor_user_id: actor.userId, p_reason: cleanReason });
+    const { error } = await createAdminClient().rpc("cancel_expense_with_audit", { p_expense_id: expenseId, p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId, p_reason: cleanReason });
     if (error) return { ok: false, error: "Voucher gagal dibatalkan." };
     revalidatePath("/dashboard/pengeluaran");
     return { ok: true };
