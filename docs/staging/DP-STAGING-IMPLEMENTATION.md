@@ -87,3 +87,12 @@ Production changes: prohibited during this work.
 4. Keep supplier receivable ledger and its allocations separate from `purchase_return_supplier_credits`.
 5. Extend the existing receipt-completion RPC carefully so DP and supplier offsets are calculated atomically without changing the no-DP behavior.
 6. No database migration has been applied and no Storage bucket or transaction has been created by this audit.
+
+
+## Final checks before drafting the migration
+
+- Confirmed `pg_cron`, `pg_net`, and `pgmq` are not installed in the Staging database.
+- The branch's `vercel.json` currently contains only the deployment region (`sin1`); no Vercel Cron schedule is configured. Therefore H-1/due-day reminders are not yet automatic. A protected scheduled endpoint plus Vercel Cron configuration and a `CRON_SECRET` environment variable will be required, or another explicitly approved scheduler.
+- The current `project_cash_ledger_source_check` requires exactly one of four sources: `fund_request_id`, `expense_id`, `purchase_payment_request_id`, or `expense_payment_id`. The DP migration must add a fifth source to this exact invariant, add a tenant-composite foreign key and unique idempotency index, and leave the four existing source references intact.
+- Existing `purchase_requests`, `purchase_receipts`, `purchase_payment_requests`, and `project_cash_ledger` already carry `tenant_id`; new relations should use composite tenant foreign keys to prevent cross-tenant linkage.
+- The Staging audit remains read-only. No SQL has been applied, no cron schedule has been configured, and no bucket has been created or changed.
