@@ -18,7 +18,7 @@ alter table public.audit_logs add constraint audit_logs_action_check check (
     'purchase_return.draft_created','purchase_return.posted','purchase_return.cancelled','purchase_return.credit_decision_set','purchase_receipt.credit_applied','purchase_receipt.credit_reversed',
     'expense.ap_payment_posted','finance.opening_balance.set',
     'purchase_down_payment.requested','purchase_down_payment.approved','purchase_down_payment.rejected','purchase_down_payment.paid','purchase_down_payment.completed',
-    'purchase_request.cancelled_after_dp_rejection','supplier_receivable.decision_recorded','supplier_receivable.created','supplier_receivable.allocated'
+    'purchase_request.cancelled_after_dp_rejection','supplier_receivable.decision_recorded','supplier_receivable.created','supplier_receivable.allocated','supplier_receivable.allocation_reversed'
   ]::text[])
 );
 
