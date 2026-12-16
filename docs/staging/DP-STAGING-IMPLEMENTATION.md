@@ -105,3 +105,23 @@ Production changes: prohibited during this work.
 - The existing purchase evidence metadata tables use private buckets, tenant IDs, 10 MB per-file constraints, and server-side upload/register RPCs. DP evidence should follow this established upload/register pattern.
 - The UI is currently concentrated in `app/dashboard/pembelian/purchase-manager.tsx`, with server-side data loading in the matching page and actions in `actions.ts`. A DP queue for Cashier must be added without disturbing the existing Procurement receipt workflow.
 - The audit confirms that a safe DP migration must update the active receipt-completion RPC (not only the older function), and must separately add DP payment/rejection and Procurement supplier-offset decision actions. No application or database changes have been made during this audit.
+
+## Page/data integration audit (16 Dec 2026)
+
+- `app/dashboard/pembelian/page.tsx` currently loads tenant-scoped PO rows, receipts, payment requests, inventory lots, return credits, and signed evidence URLs. It already applies project scope to PO loading and warehouse scope for Procurement.
+- Cashier, Finance, and Management can access the page module, while the UI derives its active mode from the actor's selected role. The DP queue can therefore live on this page, but the server loader must query DP requests tenant-scoped and apply the same project-scope rules.
+- The existing Procurement page data contract is `PurchasePageData`; adding DP requires explicit request/document/receivable/allocation data types and signed URLs for private DP evidence. Do not expose Storage object paths as public URLs.
+- The current payment cards calculate receipt settlement using gross accepted-weight value, minus the selected Return Supplier credit. The revised detail must separately show DP already paid, accepted supplier receivable offset, Return credit, and final net amount so users can reconcile every component.
+- The current page limits PO rows to 300 and loads child data by those PO IDs. DP queue loading for Cashier must not be accidentally limited to only POs visible to Procurement; it should be queried independently within the active tenant and Cashier's allowed project scope.
+- No UI files or page loaders have been modified. This was a source review only.
+
+## Settlement arithmetic to preserve auditability
+
+For an accepted receipt:
+1. `gross_amount = accepted_weight_kg × PO.price_per_kg`.
+2. Apply eligible supplier receivables only when Procurement has recorded supplier agreement; only same-tenant, same-supplier, unallocated remaining balances may be used.
+3. Apply the existing Return Supplier credit separately, preserving its current decision and allocation lifecycle.
+4. Deduct DP actually paid for this PO.
+5. `net_payable = max(gross_amount - eligible_receivable_offset - return_credit_applied - dp_paid, 0)`.
+6. If paid DP exceeds the remaining amount due, create a new supplier receivable for the excess; never create a negative payment or silently discard the excess.
+7. Persist each applied amount and source allocation in the same database transaction as receipt completion and payment-request creation. Cashier payment remains blocked if any receivable proposed for offset is refused or has not yet been confirmed by Procurement.
