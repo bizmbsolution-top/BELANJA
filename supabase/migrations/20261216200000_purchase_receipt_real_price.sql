@@ -384,6 +384,7 @@ begin
     jsonb_build_object('received_weight_kg', v_total_weight,
       'accepted_weight_kg', p_accepted_weight_kg,
       'rejected_weight_kg', p_rejected_weight_kg,
+      'real_price_per_kg', case when p_accepted_weight_kg > 0 then v_receipt.real_price_per_kg else null end,
       'rejection_reason', case when p_rejected_weight_kg > 0 then v_reason else null end,
       'lot_id', v_lot_id, 'payment_request_id', v_payment_id,
       'gross_purchase_amount', v_gross_cost,
@@ -397,7 +398,6 @@ begin
 
   return coalesce(v_payment_id, p_receipt_id);
 end;
-$function$
-
+$function$;
 
 commit;
