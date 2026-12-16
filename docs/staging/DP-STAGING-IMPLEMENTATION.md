@@ -276,3 +276,43 @@ A read-only review of the existing `cancel_received_purchase_with_audit` flow fo
 - Preserves existing Return Supplier credit restoration and inventory/PO/payment cancellation behavior for eligible no-DP receipts.
 
 The matching Procurement server action and UI also block/hide receipt cancellation when DP has been paid. This is a deliberate safety restriction until a proper supplier DP refund workflow exists.
+
+
+## Supabase Staging migration application and verification (16 Dec 2026)
+
+The three reviewed DP migrations were successfully applied to Supabase project `fupysobjbzggxidrgfcu` (Belanja_Staging), in this order:
+
+1. `purchase_down_payment_foundation`
+2. `purchase_down_payment_transaction_rpcs`
+3. `purchase_down_payment_receipt_settlement`
+
+Before applying, all three files were executed together inside one transaction ending in `ROLLBACK`; PostgreSQL accepted the complete DDL/function definitions and no dry-run changes persisted.
+
+Post-apply read-only verification:
+- Four DP tables exist.
+- `purchase_requests.expected_delivery_date` exists.
+- `project_cash_ledger.purchase_down_payment_id` exists.
+- Seven relevant RPC functions exist, including the active receipt and payment RPC replacements.
+- Four new tables have RLS enabled and tenant-row guard triggers.
+- The evidence bucket exists and is private.
+- The seven transactional RPCs are executable by `service_role` only; `anon` and `authenticated` cannot execute them.
+- Migration history contains all three named migrations.
+- No DP transaction/test data has been inserted.
+
+Supabase Security Advisor reports INFO-level `rls_enabled_no_policy` findings for the four new tables. This is intentional for the current server-mediated access design: RLS is enabled with no browser-role policies, and the application reads/writes through authenticated server actions using service role. Do not add broad client policies.
+
+Additional correctness safeguards:
+- Paid DP cannot be paid again, and the DP payment RPC now rechecks PO status and absence of a receipt while locking the PO.
+- A fully rejected receipt turns the entire paid DP into a supplier receivable awaiting supplier offset decision.
+- Receipt cancellation is blocked in the server action/UI when paid DP or an active supplier-receivable offset exists, because a dedicated refund/allocation reversal workflow is not yet available. This avoids orphaning a real cash outflow or offset.
+- No real DP request, transfer, receipt, supplier decision, or cash ledger transaction has been tested yet.
+
+## DP Preview environment configuration
+
+Two branch-specific Preview variables were created for `feature/purchase-down-payment-staging-20261216`:
+- `NEXT_PUBLIC_SUPABASE_URL` copied from the verified Staging Preview branch and points to project `fupysobjbzggxidrgfcu`.
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` copied from the same verified Staging Preview branch.
+
+The existing branch-specific `SUPABASE_SECRET_KEY` is a Vercel Sensitive variable and its value is not readable through the integration, so it has not been copied. The DP Preview therefore still needs the Staging secret key configured directly in Vercel (or a newly generated Staging secret key) before server-side admin actions and data loading can be tested. Do not use a Production secret key here.
+
+No Production Vercel variables or Production deployment were changed. The H-1/due-day cron is not active on Preview; it also needs a configured `CRON_SECRET` and a later, separately approved Production deployment before automatic scheduling can be activated.
