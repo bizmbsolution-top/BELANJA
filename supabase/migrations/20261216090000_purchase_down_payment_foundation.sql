@@ -229,4 +229,26 @@ comment on table public.supplier_receivables is
 comment on table public.supplier_receivable_allocations is
   'Audit trail of supplier receivables offset against later receipts; only agreed balances may be allocated.';
 
+
+-- Apply the existing tenant-row guard to every new tenant-owned table.
+drop trigger if exists enforce_tenant_row_isolation on public.purchase_down_payment_requests;
+create trigger enforce_tenant_row_isolation
+before insert or update on public.purchase_down_payment_requests
+for each row execute function public.enforce_tenant_row_isolation();
+
+drop trigger if exists enforce_tenant_row_isolation on public.purchase_down_payment_documents;
+create trigger enforce_tenant_row_isolation
+before insert or update on public.purchase_down_payment_documents
+for each row execute function public.enforce_tenant_row_isolation();
+
+drop trigger if exists enforce_tenant_row_isolation on public.supplier_receivables;
+create trigger enforce_tenant_row_isolation
+before insert or update on public.supplier_receivables
+for each row execute function public.enforce_tenant_row_isolation();
+
+drop trigger if exists enforce_tenant_row_isolation on public.supplier_receivable_allocations;
+create trigger enforce_tenant_row_isolation
+before insert or update on public.supplier_receivable_allocations
+for each row execute function public.enforce_tenant_row_isolation();
+
 commit;
