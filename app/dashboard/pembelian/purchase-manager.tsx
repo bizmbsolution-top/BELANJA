@@ -124,6 +124,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
   const [receiptFor, setReceiptFor] = useState<RequestRow | null>(null);
   const [dpFor, setDpFor] = useState<RequestRow | null>(null);
+  const [dpAmountText, setDpAmountText] = useState("");
   const [receiptWeightInput, setReceiptWeightInput] = useState("");
   const [receiptRejectedInput, setReceiptRejectedInput] = useState("0");
   const [receiptAcceptedInput, setReceiptAcceptedInput] = useState("");
@@ -263,6 +264,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setSaving(true); setError(""); setMessage("");
     const form = new FormData(event.currentTarget);
     form.set("requestId", dpFor.id);
+    form.set("amount", dpAmountText.replace(/\D/g, ""));
     const result = await createPurchaseDownPaymentRequest(form);
     setSaving(false);
     if (!result.ok) { setError(result.error); if (result.id) setDpFor(null); router.refresh(); return; }
@@ -425,7 +427,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"} {overdue && <span className={styles.bad}>Terlambat</span>}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
               {dp.request_note && <p className={styles.note}>{dp.request_note}</p>}
               {isProcurement && dp.status === "Menunggu Persetujuan" && supportDocs.length === 0 && <form className={styles.cashierActions} onSubmit={event => { event.preventDefault(); void handleDPSupportUpload(dp.id, event.currentTarget); }}>
-                <label>Unggah Dokumen Pendukung<input name="files" type="file" accept="application/pdf,image/jpeg,image/png" multiple required disabled={paymentBusy === dp.id} /><small>PDF, JPG, PNG · maksimal 15 file · 10 MB per file.</small></label>
+                <div><PhotoEvidenceInput name="files" label="Bukti Barang Siap di Gudang Supplier" accept="application/pdf,image/jpeg,image/png" cameraAccept="image/jpeg,image/png" multiple required /><small>PDF, JPG, PNG · maksimal 15 file · 10 MB per file.</small></div>
                 <button type="submit" className={styles.secondary} disabled={paymentBusy === dp.id}>{paymentBusy === dp.id ? "Mengunggah..." : "Unggah Dokumen"}</button>
               </form>}
 
@@ -507,14 +509,14 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
 
 
       {dpFor && <section className={styles.formCard}>
-        <div className={styles.formTitle}><div><h2>Ajukan Down Payment · {dpFor.code}</h2><p>{lookup(data.suppliers, dpFor.supplier_id)?.name ?? "Supplier"} · {lookup(data.projects, dpFor.project_id)?.name ?? "Project"}</p></div><button type="button" className={styles.close} onClick={() => setDpFor(null)}>×</button></div>
+        <div className={styles.formTitle}><div><h2>Ajukan Down Payment · {dpFor.code}</h2><p>{lookup(data.suppliers, dpFor.supplier_id)?.name ?? "Supplier"} · {lookup(data.projects, dpFor.project_id)?.name ?? "Project"}</p></div><button type="button" className={styles.close} onClick={() => { setDpFor(null); setDpAmountText(""); }}>×</button></div>
         <div className={styles.notice}><strong>Nilai Pembelian 100%: {rupiah(Number(dpFor.estimated_weight_kg) * Number(dpFor.price_per_kg))}</strong><span>Nilai ini adalah total estimasi PO (berat × harga/kg) dan menjadi acuan penentuan nominal DP. Nilai DP tidak boleh melebihi 100% ini.</span></div>
         <form className={styles.form} onSubmit={handleDownPaymentSubmit}>
-          <label>Nilai DP (Rp)<input name="amount" type="number" min="1" max={Math.floor(Number(dpFor.estimated_weight_kg) * Number(dpFor.price_per_kg))} step="1" required placeholder="Masukkan nilai DP" /></label>
+          <label>Nilai DP (Rp) *<input name="amount" type="text" inputMode="numeric" autoComplete="off" required value={dpAmountText} onChange={event => setDpAmountText(formatRupiahInput(event.target.value))} placeholder="Masukkan nominal DP" /><small>Wajib diisi. Gunakan angka; pemisah ribuan ditampilkan otomatis.</small></label>
           <label>Perkiraan Tanggal Barang Tiba<input name="expectedDeliveryDate" type="date" min={new Date().toISOString().slice(0,10)} defaultValue={dpFor.expected_delivery_date ?? ""} required /></label>
           <label className={styles.wide}>Catatan Permintaan<textarea name="requestNote" rows={3} maxLength={1000} placeholder="Rincian kesepakatan DP dan informasi supplier (opsional)" /></label>
-          <label className={styles.wide}>Dokumen Pendukung / Foto Kesepakatan<input name="supportFiles" type="file" accept="application/pdf,image/jpeg,image/png" multiple required /><small>PDF, JPG, PNG · maksimal 15 file · 10 MB per file.</small></label>
-          <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setDpFor(null)}>Batal</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Mengirim..." : "Kirim Permintaan DP"}</button></div>
+          <div className={styles.wide}><PhotoEvidenceInput name="supportFiles" label="Bukti Barang Siap di Gudang Supplier · Wajib" accept="application/pdf,image/jpeg,image/png" cameraAccept="image/jpeg,image/png" multiple required /><small>Ambil foto langsung atau unggah PDF/JPG/PNG. Maksimal 15 file, 10 MB per file, total 20 MB.</small></div>
+          <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => { setDpFor(null); setDpAmountText(""); }}>Batal</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Mengirim..." : "Kirim Permintaan DP"}</button></div>
         </form>
       </section>}
 
@@ -563,7 +565,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const receipts = data.receipts.filter(r => r.purchase_request_id === request.id);
           const receivedKg = receipts.reduce((sum,r) => sum + Number(r.accepted_weight_kg ?? (r.status === "Diterima" ? Number(r.weight) * (r.weight_unit === "ton" ? 1000 : 1) : 0)),0);
           return <article className={styles.requestCard} key={request.id}>
-            <div className={styles.cardTop}><div><span className={styles.code}>{request.code}</span><span className={styles.pending}>{request.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div>{isProcurement && request.status === "Menunggu Barang" && <div className={styles.cashierActions}><button type="button" className={styles.secondary} onClick={() => { setError(""); setReceiptFor(request); }}>+ Catat Penerimaan</button>{!data.downPayments.some(dp => dp.purchase_request_id === request.id) && <button type="button" className={styles.secondary} onClick={() => { setError(""); setDpFor(request); }}>+ Ajukan DP</button>}</div>}</div>
+            <div className={styles.cardTop}><div><span className={styles.code}>{request.code}</span><span className={styles.pending}>{request.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div>{isProcurement && request.status === "Menunggu Barang" && <div className={styles.cashierActions}><button type="button" className={styles.secondary} onClick={() => { setError(""); setReceiptFor(request); }}>+ Catat Penerimaan</button>{!data.downPayments.some(dp => dp.purchase_request_id === request.id) && <button type="button" className={styles.secondary} onClick={() => { setError(""); setDpAmountText(""); setDpFor(request); }}>+ Ajukan DP</button>}</div>}</div>
             <div className={styles.cardQuickFacts}><span><small>Estimasi Berat</small><b>{Number(request.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Estimasi Kadar</small><b>{request.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Tanggal PO</small><b>{dateLabel(request.request_date)}</b></span><span><small>Perkiraan Tiba</small><b>{request.expected_delivery_date ? dateLabel(request.expected_delivery_date) : "—"}</b></span></div>
             <button type="button" className={styles.detailToggle} aria-expanded={expandedRequestId === request.id} onClick={() => { const next = selectedRequestId === request.id ? null : request.id; setSelectedRequestId(next); setExpandedRequestId(next); }}>{selectedRequestId === request.id ? "Kembali ke Daftar" : "Lihat Detail"} <span>{expandedRequestId === request.id ? "−" : "+"}</span></button>
             {expandedRequestId === request.id && <>
