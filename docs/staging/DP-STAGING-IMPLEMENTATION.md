@@ -100,7 +100,7 @@ Production changes: prohibited during this work.
 ## Active receipt integration audit (16 Dec 2026)
 
 - The active application path in `recordPurchaseReceipt` calls `complete_purchase_receipt_with_supplier_credit_and_split_with_audit` with the accepted/rejected weight split and optional return-credit ID. The older `complete_purchase_receipt_with_audit` and `complete_purchase_receipt_with_split_with_audit` definitions are not the current caller path.
-- The active RPC is `SECURITY DEFINER`, locks the receipt, validates evidence and PO status, creates inventory lot/movement, applies the optional purchase-return credit, and creates the settlement payment request. DP integration must preserve this complete behavior and tenant context.
+- The active RPC locks the receipt, validates evidence and PO status, creates inventory lot/movement, applies the optional purchase-return credit, and creates the settlement payment request. Its retrieved definition is not marked `SECURITY DEFINER`; DP integration must preserve this complete behavior and tenant context.
 - The Cashier action `payPurchasePayment` calls `pay_purchase_payment_with_audit`; that RPC requires payment evidence, checks Project cash balance, marks the request paid, and inserts the single-source Project cash ledger debit. DP payment needs its own equivalent atomic RPC and ledger source, rather than modifying the receipt settlement payment RPC.
 - The existing purchase evidence metadata tables use private buckets, tenant IDs, 10 MB per-file constraints, and server-side upload/register RPCs. DP evidence should follow this established upload/register pattern.
 - The UI is currently concentrated in `app/dashboard/pembelian/purchase-manager.tsx`, with server-side data loading in the matching page and actions in `actions.ts`. A DP queue for Cashier must be added without disturbing the existing Procurement receipt workflow.
@@ -169,3 +169,30 @@ The next code change must be a separate RPC migration that:
 - Locks rows in a stable order and uses tenant-scoped predicates to avoid double payment or concurrent double allocation.
 
 No RPC or app code was changed in this checkpoint. The schema foundation migration remains review-only and unapplied.
+
+
+## Transaction RPC checkpoint (16 Dec 2026)
+
+A second migration has now been authored on the feature branch only:
+
+`supabase/migrations/20261216120000_purchase_down_payment_transaction_rpcs.sql`
+
+It currently defines five transactional functions:
+- `create_purchase_down_payment_request_with_audit`: creates one pending DP request for an open PO that has no receipt.
+- `approve_purchase_down_payment_with_audit`: records Cashier approval after rechecking that the PO remains open and has no receipt.
+- `reject_purchase_down_payment_with_audit`: rejects the pending DP and cancels its PO atomically, only before receipt.
+- `pay_purchase_down_payment_with_audit`: requires private evidence metadata, checks project availability and cash balance, records one DP ledger debit, and marks the DP paid atomically.
+- `set_supplier_receivable_decision_with_audit`: records Procurement's explicit acceptance/refusal of a supplier receivable offset.
+
+Execution grants are restricted to `service_role`; browser roles are revoked. The application must still enforce active tenant, active role, permission key, and project/warehouse scope before calling these RPCs.
+
+Important limitations still open:
+1. The active receipt-completion RPC has **not** yet been replaced with the DP-aware settlement implementation. This is the next high-risk SQL change.
+2. Supplier receivable creation/allocation is not yet wired into receipt completion; no claim of complete settlement behavior is made.
+3. The DP request upper-bound rule against PO value still needs a business-rule confirmation and implementation.
+4. App actions, upload/register evidence flow, page data, Cashier queue, Procurement supplier decision UI, notifications, and scheduled reminders are not implemented.
+5. The migration has not been applied or executed against Staging. SQL static validation and disposable-database tests are still required.
+
+The active receipt RPC and current Cashier payment RPC were re-read from Staging in read-only mode. Existing payment RPC calculates available Project cash as the sum of ledger amounts and writes a negative debit. The DP payment RPC follows that ledger convention and explicitly supplies `tenant_id`.
+
+**Safety status:** both DP migrations are GitHub branch artifacts only. No Staging SQL, Storage bucket, transaction, Preview deployment, or Production resource has been changed.
