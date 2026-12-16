@@ -202,7 +202,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const openReceivables = data.supplierReceivables.filter(item => Number(item.remaining_amount) > 0).length;
   const selectedSupplierReceivables = supplierId ? data.supplierReceivables.filter(item => item.supplier_id === supplierId && Number(item.remaining_amount) > 0 && item.status !== "Habis Digunakan") : [];
   const selectedSupplierReceivableTotal = selectedSupplierReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
-  const estimatedPurchaseValue = (Number(estimatedWeightText) || 0) * (Number(pricePerKgText.replace(/\\D/g, "")) || 0);
+  const estimatedPurchaseValue = (Number(estimatedWeightText) || 0) * (Number(pricePerKgText.replace(/\D/g, "")) || 0);
   const matchesRequest = (request: RequestRow | null) => {
     if (!request) return false;
     const supplier = lookup(data.suppliers, request.supplier_id);
