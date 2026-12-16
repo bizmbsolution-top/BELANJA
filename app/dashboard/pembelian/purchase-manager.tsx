@@ -388,11 +388,12 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             const po = data.downPaymentOrders.find(row => row.id === dp.purchase_request_id);
             const supplier = lookup(data.suppliers, dp.supplier_id);
             const project = lookup(data.projects, dp.project_id);
+            const overdue = Boolean(po?.expected_delivery_date && po.status === "Menunggu Barang" && po.expected_delivery_date < new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date()));
             const docs = data.downPaymentDocs.filter(doc => doc.down_payment_id === dp.id);
             const supportDocs = docs.filter(doc => doc.document_type === "request_support");
             const paymentDocs = docs.filter(doc => doc.document_type === "payment_proof");
             return <article className={styles.paymentCard} key={dp.id}>
-              <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
+              <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"} {overdue && <span className={styles.bad}>Terlambat</span>}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
               {dp.request_note && <p className={styles.note}>{dp.request_note}</p>}
               {isProcurement && dp.status === "Menunggu Persetujuan" && supportDocs.length === 0 && <form className={styles.cashierActions} onSubmit={event => { event.preventDefault(); void handleDPSupportUpload(dp.id, event.currentTarget); }}>
                 <label>Unggah Dokumen Pendukung<input name="files" type="file" accept="application/pdf,image/jpeg,image/png" multiple required disabled={paymentBusy === dp.id} /><small>PDF, JPG, PNG · maksimal 15 file · 10 MB per file.</small></label>
