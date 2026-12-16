@@ -267,7 +267,8 @@ begin
   update public.supplier_receivables
   set status = v_new_status,
       supplier_decision_note = nullif(left(btrim(coalesce(p_decision_note, '')), 1000), ''),
-      decided_at = now(), decided_by = p_actor_user_id
+      decided_at = now(), decided_by = p_actor_user_id,
+      updated_at = now(), updated_by = p_actor_user_id
   where tenant_id = v_receivable.tenant_id and id = v_receivable.id;
 
   insert into public.audit_logs (
