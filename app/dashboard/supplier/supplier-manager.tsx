@@ -26,7 +26,7 @@ type FormState = { name: string; contactPerson: string; phone: string; email: st
 const EMPTY_FORM: FormState = { name: "", contactPerson: "", phone: "", email: "", address: "", notes: "", isActive: true };
 const money = (value: number | null | undefined) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(value ?? 0));
 const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value)) : "—";
-const sum = (values: Array<number | null | undefined>) => values.reduce((total, value) => total + Number(value ?? 0), 0);
+const sum = (values: Array<number | null | undefined>) => values.reduce<number>((total, value) => total + Number(value ?? 0), 0);
 const outstanding = (payment: PaymentRow) => ["Lunas", "Ditolak", "Dibatalkan"].includes(payment.status) ? 0 : Math.max(0, Number(payment.amount ?? 0) - Number(payment.paid_amount ?? 0));
 
 export default function SupplierManager({ initialSuppliers, history }: { initialSuppliers: Supplier[]; history: SupplierHistoryData[] }) {
