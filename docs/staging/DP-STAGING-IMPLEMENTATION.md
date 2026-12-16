@@ -203,3 +203,41 @@ The active receipt RPC and current Cashier payment RPC were re-read from Staging
 A further read-only inspection of the existing `enforce_tenant_row_isolation()` trigger showed that it validates the actor's active tenant membership and cross-tenant parent relationships. The schema foundation migration now attaches this existing guard to all four new DP/receivable tables. Supplier receivables and allocation rows also carry `updated_at/updated_by` fields so updates can be actor-tracked by the existing trigger convention.
 
 The DP RPC migration sets explicit tenant IDs on cash-ledger and audit rows, and its execute grants are limited to `service_role`. Server actions remain responsible for the role/permission/scope authorization checks before invoking these RPCs.
+
+
+## DP-aware receipt settlement checkpoint (16 Dec 2026)
+
+A third branch-only migration has been authored:
+
+`supabase/migrations/20261216140000_purchase_down_payment_receipt_settlement.sql`
+
+It replaces the exact active receipt RPC used by the current application and adds a guard to the existing Cashier receipt-payment RPC.
+
+The new receipt transaction preserves the current checks and operations:
+- Requires weight and value evidence.
+- Validates accepted + rejected weight against actual receipt weight.
+- Requires a rejection reason when any weight is rejected.
+- Preserves the existing Return Supplier credit selection, eligibility, allocation, balance update, and audit event.
+- Preserves PO completion, inventory lot creation, inventory movement, and payment request creation.
+
+Additional DP settlement behavior:
+- If a PO has a DP request, it must be fully paid before an accepted receipt can complete.
+- The paid DP is deducted from accepted-weight gross amount after existing Return Supplier credit.
+- Older supplier receivables are allocated only when they are explicitly `Disetujui`, belong to the same tenant and supplier, and have remaining balance. Allocation is limited to the cash amount still payable, so a prior receivable is not consumed beyond the current settlement.
+- Allocation rows and supplier balance updates are written in the same transaction as receipt completion.
+- If DP paid exceeds accepted goods value after Return Supplier credit, the excess becomes a new `Menunggu Konfirmasi Supplier` receivable linked to that DP and receipt.
+- A paid DP is moved to `Selesai` when an accepted receipt closes its PO.
+- The resulting payment request is never negative. A zero amount is marked settled; a positive amount remains awaiting Cashier payment.
+- Existing Cashier payment RPC now blocks payment while that supplier has any outstanding receivable in `Menunggu Konfirmasi Supplier` or `Ditolak`, requiring Procurement to record the supplier's offset decision first.
+
+The migration also extends the strict `audit_logs` action/entity allow-lists for DP and receivable events. The foundation migration adds `updated_by` to DP requests so the existing tenant-isolation trigger can validate the actor on lifecycle updates.
+
+## Important business and test boundaries
+
+- For partial or fully rejected receipts, the existing behavior is preserved: no lot/payment is created and the PO remains open. A paid DP remains linked to the open PO until an accepted receipt is completed.
+- The supplier receivable allocation algorithm applies existing agreed receivables only against the remaining cash due after DP and Return Supplier credit. It does not consume an old receivable when DP/Return credit already covers the receipt.
+- The current RPC changes have not yet been applied or run against a database. A PostgreSQL syntax/dependency review and test execution are still mandatory.
+- App server actions and UI are not yet integrated. In particular, DP evidence upload/register, notification delivery, and supplier decision controls remain outstanding.
+- Automatic H-1/due-day reminders remain outstanding pending a protected scheduler implementation and configuration.
+
+**Safety status:** all three migrations are branch artifacts only. No SQL has been applied to Staging or Production; no Preview deployment has been triggered.
