@@ -140,6 +140,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [supplierDropdownOpen, setSupplierDropdownOpen] = useState(false);
   const supplierFieldRef = useRef<HTMLDivElement>(null);
   const [pricePerKgText, setPricePerKgText] = useState("");
+  const [estimatedWeightText, setEstimatedWeightText] = useState("");
   const [supplierFormOpen, setSupplierFormOpen] = useState(false);
   const [supplierSaving, setSupplierSaving] = useState(false);
   const [supplierFormError, setSupplierFormError] = useState("");
@@ -199,6 +200,9 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const paidPayments = data.payments.filter(p => p.status === "Lunas").length;
   const pendingDPs = data.downPayments.filter(dp => ["Menunggu Persetujuan", "Disetujui"].includes(dp.status)).length;
   const openReceivables = data.supplierReceivables.filter(item => Number(item.remaining_amount) > 0).length;
+  const selectedSupplierReceivables = supplierId ? data.supplierReceivables.filter(item => item.supplier_id === supplierId && Number(item.remaining_amount) > 0 && item.status !== "Habis Digunakan") : [];
+  const selectedSupplierReceivableTotal = selectedSupplierReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
+  const estimatedPurchaseValue = (Number(estimatedWeightText) || 0) * (Number(pricePerKgText.replace(/\\D/g, "")) || 0);
   const matchesRequest = (request: RequestRow | null) => {
     if (!request) return false;
     const supplier = lookup(data.suppliers, request.supplier_id);
@@ -399,7 +403,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     <main className={styles.page}>
       <header className={styles.header}>
         <div><p className={styles.eyebrow}>OPERASIONAL</p><h1>Pembelian</h1><p>Permintaan pembelian, pemeriksaan penerimaan, dan pembayaran berdasarkan barang yang diterima.</p></div>
-        {isProcurement && <button className={styles.primary} type="button" onClick={() => { setError(""); setSupplierId(""); setSupplierSearch(""); setSupplierFormOpen(false); setPricePerKgText(""); setShowRequest(true); }}>+ Buat Permintaan</button>}
+        {isProcurement && <button className={styles.primary} type="button" onClick={() => { setError(""); setSupplierId(""); setSupplierSearch(""); setSupplierFormOpen(false); setPricePerKgText(""); setEstimatedWeightText(""); setShowRequest(true); }}>+ Buat Permintaan</button>}
       </header>
       {!activeBucket && <section className={styles.metrics}>
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("draft"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{data.requests.filter(r => r.status === "Draft").length}</strong><span>Draft Pembelian</span><small>Belum disubmit</small></button>
@@ -467,11 +471,11 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               <div className={styles.cardTop}><div><span className={styles.code}>{po?.code ?? "PO"}</span><span className={item.status === "Disetujui" ? styles.good : item.status === "Ditolak" ? styles.bad : styles.pending}>{item.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Dibuat {dateLabel(item.created_at.slice(0,10))}</p></div><strong className={styles.amount}>{rupiah(Number(item.remaining_amount))}</strong></div>
               <div className={styles.facts}><span><small>Piutang Awal</small><b>{rupiah(Number(item.original_amount))}</b></span><span><small>Sisa Piutang</small><b>{rupiah(Number(item.remaining_amount))}</b></span></div>
               {item.supplier_decision_note && <p className={styles.note}>Catatan supplier: {item.supplier_decision_note}</p>}
-              {isProcurement && item.status === "Menunggu Konfirmasi Supplier" && Number(item.remaining_amount) > 0 && <div className={styles.cashierActions}>
+              {isProcurement && ["Menunggu Konfirmasi Supplier", "Ditolak"].includes(item.status) && Number(item.remaining_amount) > 0 && <div className={styles.cashierActions}>
                 <button type="button" className={styles.primary} disabled={paymentBusy === item.id} onClick={() => void handleSupplierOffsetDecision(item.id, true)}>Supplier Setuju Dipotong</button>
                 <button type="button" className={styles.secondary} disabled={paymentBusy === item.id} onClick={() => void handleSupplierOffsetDecision(item.id, false)}>Supplier Menolak</button>
               </div>}
-              {item.status === "Ditolak" && <p className={styles.notice}>Supplier menolak pemotongan. Pembayaran Kasir kepada supplier ini diblokir selama piutang masih tersisa.</p>}
+              {item.status === "Ditolak" && <p className={styles.notice}>Keputusan sebelumnya menolak pemotongan. Procurement dapat mencatat ulang keputusan jika pada pembelian berikutnya supplier menyetujui pemotongan piutang.</p>}
             </article>;
           })}
         </div>}
@@ -506,12 +510,22 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               {supplierFormError && <p className={styles.error} role="alert">{supplierFormError}</p>}
               <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setSupplierFormOpen(false)}>Batal</button><button type="button" className={styles.primary} disabled={supplierSaving || !supplierForm.name.trim()} onClick={() => void handleSupplierSubmit()}>{supplierSaving ? "Menyimpan..." : "Simpan Supplier"}</button></div>
             </div>}
+            {supplierId && selectedSupplierReceivables.length > 0 && <div className={styles.notice}>
+              <strong>Piutang supplier masih terbuka: {rupiah(selectedSupplierReceivableTotal)}</strong>
+              <span>DP tidak diajukan untuk supplier ini. Saat barang pembelian baru diterima, Procurement dapat mencatat persetujuan pemotongan sesuai kesepakatan supplier.</span>
+              {selectedSupplierReceivables.map(item => {
+                const sourceDp = data.downPayments.find(dp => dp.id === item.source_down_payment_id);
+                const sourcePo = sourceDp ? data.downPaymentOrders.find(po => po.id === sourceDp.purchase_request_id) : null;
+                return <small key={item.id}>{sourcePo?.code ?? "PO sumber"} · Sisa piutang {rupiah(Number(item.remaining_amount))} · {item.status}</small>;
+              })}
+            </div>}
           </div>
           <label>Warehouse Tujuan<select name="warehouseId" required defaultValue="" disabled={!selectedProject || warehousesForProject.length===0}><option value="">Pilih Warehouse</option>{warehousesForProject.map(w => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select>{selectedProject && warehousesForProject.length===0 && <small className={styles.warehouseHint}>Belum ada gudang dari Master Gudang yang dihubungkan ke Project ini. Superadmin perlu mengatur hubungan Project–Gudang di menu Master Gudang.</small>}</label>
           <label>Kategori<select name="categoryId" required defaultValue=""><option value="">Pilih Kategori</option>{data.categories.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
-          <label>Estimasi Berat (kg)<input name="estimatedWeightKg" type="number" min="0.001" step="0.001" required placeholder="Contoh: 10000" /></label>
+          <label>Estimasi Berat (kg)<input name="estimatedWeightKg" type="number" min="0.001" step="0.001" required value={estimatedWeightText} onChange={e => setEstimatedWeightText(e.target.value)} placeholder="Contoh: 10000" /></label>
           <label>Estimasi Kadar (%)<input name="estimatedValue" type="number" min="0" max="100" step="0.0001" required placeholder="Contoh: 72.5" /></label>
           <label>Harga Kesepakatan per kg (Rp)<input name="pricePerKg" type="text" inputMode="numeric" value={pricePerKgText} onChange={e => setPricePerKgText(formatRupiahInput(e.target.value))} required placeholder="Contoh: 125.000" autoComplete="off" /></label>
+          <div className={styles.notice}><strong>Estimasi Nominal Pembelian: {rupiah(estimatedPurchaseValue)}</strong><span>Estimasi berat × harga kesepakatan per kg. Nilai akhir mengikuti berat dan kesepakatan aktual saat penerimaan.</span></div>
           <label className={styles.wide}>Keterangan<textarea name="notes" rows={3} maxLength={1000} placeholder="Keterangan pembelian (opsional)" /></label>
           <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setShowRequest(false)}>Batal</button><button type="button" className={styles.secondary} disabled={saving} onClick={() => void handleDraftSave()}>{saving ? "Menyimpan..." : "Simpan Draft"}</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Kirim Permintaan"}</button></div>
         </form>
@@ -576,7 +590,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const receipts = data.receipts.filter(r => r.purchase_request_id === request.id);
           const receivedKg = receipts.reduce((sum,r) => sum + Number(r.accepted_weight_kg ?? (r.status === "Diterima" ? Number(r.weight) * (r.weight_unit === "ton" ? 1000 : 1) : 0)),0);
           return <article className={styles.requestCard} key={request.id}>
-            <div className={styles.cardTop}><div><span className={styles.code}>{request.code}</span><span className={styles.pending}>{request.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div>{isProcurement && request.status === "Menunggu Barang" && <div className={styles.cashierActions}><button type="button" className={styles.secondary} onClick={() => { setError(""); setReceiptFor(request); }}>+ Catat Penerimaan</button>{!data.downPayments.some(dp => dp.purchase_request_id === request.id) && <button type="button" className={styles.secondary} onClick={() => { setError(""); setDpAmountText(""); setDpFor(request); }}>+ Ajukan DP</button>}</div>}</div>
+            <div className={styles.cardTop}><div><span className={styles.code}>{request.code}</span><span className={styles.pending}>{request.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div>{isProcurement && request.status === "Menunggu Barang" && <div className={styles.cashierActions}><button type="button" className={styles.secondary} onClick={() => { setError(""); setReceiptFor(request); }}>+ Catat Penerimaan</button>{!data.downPayments.some(dp => dp.purchase_request_id === request.id) && !data.supplierReceivables.some(item => item.supplier_id === request.supplier_id && Number(item.remaining_amount) > 0) && <button type="button" className={styles.secondary} onClick={() => { setError(""); setDpAmountText(""); setDpFor(request); }}>+ Ajukan DP</button>}{data.supplierReceivables.some(item => item.supplier_id === request.supplier_id && Number(item.remaining_amount) > 0) && <small className={styles.notice}>DP tidak diajukan: masih ada piutang supplier.</small>}</div>}</div>
             <div className={styles.cardQuickFacts}><span><small>Estimasi Berat</small><b>{Number(request.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Estimasi Kadar</small><b>{request.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Tanggal PO</small><b>{dateLabel(request.request_date)}</b></span><span><small>Perkiraan Tiba</small><b>{request.expected_delivery_date ? dateLabel(request.expected_delivery_date) : "—"}</b></span></div>
             <button type="button" className={styles.detailToggle} aria-expanded={expandedRequestId === request.id} onClick={() => { const next = selectedRequestId === request.id ? null : request.id; setSelectedRequestId(next); setExpandedRequestId(next); }}>{selectedRequestId === request.id ? "Kembali ke Daftar" : "Lihat Detail"} <span>{expandedRequestId === request.id ? "−" : "+"}</span></button>
             {expandedRequestId === request.id && <>
@@ -664,7 +678,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 {paymentBusy === payment.id ? "Memproses..." : "Batalkan Penerimaan"}
               </button>
             </div>}
-            {isCashier && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierActions}>
+            {(isCashier || isFinance) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierActions}>
               <PaymentEvidenceUploadForm
                 busy={paymentBusy === payment.id}
                 onUpload={form => void handlePaymentUpload(payment.id, form)}
