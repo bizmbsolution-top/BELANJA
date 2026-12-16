@@ -696,7 +696,14 @@ export async function approvePurchaseDownPayment(downPaymentId: string): Promise
       eventKey: "purchase.down_payment.approved", title: "DP Disetujui",
       body: "Permintaan DP " + context.request.code + " disetujui. Silakan lanjutkan pembayaran.",
       entityType: "purchase_down_payment_request", entityId: downPaymentId,
-      projectId: context.request.project_id, targetPath: "/dashboard/pembelian",
+      projectId: context.request.project_id, targetPath: `/dashboard/pembelian?bucket=dp&downPaymentId=${downPaymentId}`,
+    });
+    await notifyTenantRoles({
+      tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Finance"],
+      eventKey: "purchase.down_payment.payment_pending", title: "DP Menunggu Pembayaran",
+      body: "DP untuk PO " + context.request.code + " telah disetujui. Silakan unggah bukti transfer dan proses pembayaran.",
+      entityType: "purchase_down_payment_request", entityId: downPaymentId,
+      projectId: context.request.project_id, targetPath: `/dashboard/pembelian?bucket=dp&downPaymentId=${downPaymentId}`,
     });
     revalidatePath("/dashboard/pembelian");
     return { ok: true };
@@ -730,8 +737,8 @@ export async function rejectPurchaseDownPayment(downPaymentId: string, reason: s
 
 export async function uploadPurchaseDownPaymentEvidence(downPaymentId: string, formData: FormData): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Cashier"]);
-    if (actor.activeRole !== "Cashier" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Kasir untuk mengunggah bukti DP." };
+    const actor = await requireAnyRole(["Cashier", "Finance"]);
+    if (!["Cashier", "Finance"].includes(actor.activeRole ?? "") && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Finance atau Kasir untuk mengunggah bukti DP." };
     if (!(await hasPermission(actor.userId, "payment.post", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
     if (!uuid(downPaymentId)) return { ok: false, error: "Permintaan DP tidak valid." };
     const context = await getDownPaymentContext(downPaymentId, actor.tenantId);
@@ -747,8 +754,8 @@ export async function uploadPurchaseDownPaymentEvidence(downPaymentId: string, f
 
 export async function payPurchaseDownPayment(downPaymentId: string): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Cashier"]);
-    if (actor.activeRole !== "Cashier" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Kasir untuk membayar DP." };
+    const actor = await requireAnyRole(["Cashier", "Finance"]);
+    if (!["Cashier", "Finance"].includes(actor.activeRole ?? "") && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Finance atau Kasir untuk membayar DP." };
     if (!(await hasPermission(actor.userId, "payment.post", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
     if (!uuid(downPaymentId)) return { ok: false, error: "Permintaan DP tidak valid." };
     const context = await getDownPaymentContext(downPaymentId, actor.tenantId);
