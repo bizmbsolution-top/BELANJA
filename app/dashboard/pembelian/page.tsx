@@ -57,6 +57,10 @@ export default async function PembelianPage() {
     ? await admin.from("purchase_receipts").select("*").eq("tenant_id", actor.tenantId).in("purchase_request_id", requestIds).order("created_at", { ascending: false })
     : { data: [] };
   const receiptIds = (receipts ?? []).map(row => row.id);
+  const { data: receivableAllocations } = await admin.from("supplier_receivable_allocations")
+    .select("id,receipt_id,supplier_receivable_id,amount")
+    .eq("tenant_id", actor.tenantId).in("receipt_id", receiptIds.length ? receiptIds : ["00000000-0000-0000-0000-000000000000"])
+    .is("reversed_at", null);
   const [{ data: payments }, { data: lots }] = await Promise.all([
     receiptIds.length
       ? admin.from("purchase_payment_requests").select("*").eq("tenant_id", actor.tenantId).in("receipt_id", receiptIds).order("requested_at", { ascending: false })
@@ -132,7 +136,7 @@ export default async function PembelianPage() {
     projects: scopedProjects, suppliers: suppliers ?? [], categories: categories ?? [], warehouses: scopedWarehouses,
     requests: requests ?? [], receipts: receipts ?? [], payments: payments ?? [], lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
     receiptDocs: signedReceiptDocs, paymentDocs: signedPaymentDocs, warehouseProjects: mappings ?? [],
-    downPayments: downPayments ?? [], downPaymentOrders: downPaymentOrders ?? [], downPaymentDocs: signedDownPaymentDocs, supplierReceivables: supplierReceivables ?? [],
+    downPayments: downPayments ?? [], downPaymentOrders: downPaymentOrders ?? [], downPaymentDocs: signedDownPaymentDocs, supplierReceivables: supplierReceivables ?? [], receivableAllocations: receivableAllocations ?? [],
     supplierCredits: (supplierCredits ?? []).map(credit => ({
       ...credit,
       return_code: "Kredit " + String(credit.id).slice(0, 8).toUpperCase(),
