@@ -91,11 +91,13 @@ export async function updateSession(request: NextRequest) {
   const publicKey = resolvePublicKey();
   const pathname = request.nextUrl.pathname;
   const isDashboard = pathname.startsWith(DASHBOARD_PREFIX);
+  const isPlatform = pathname === "/platform" || pathname.startsWith("/platform/");
+  const isProtectedRoute = isDashboard || isPlatform;
 
-  // Fail closed for dashboard routes: without a configured client no
+  // Fail closed for protected routes: without a configured client no
   // authorization decision can be made, so access must not be granted.
   if (!url || !publicKey) {
-    return isDashboard ? redirectTo(request, "/login") : NextResponse.next({ request });
+    return isProtectedRoute ? redirectTo(request, "/login") : NextResponse.next({ request });
   }
 
   let response = NextResponse.next({ request });
@@ -119,11 +121,11 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (isDashboard && !user) {
+  if (isProtectedRoute && !user) {
     return redirectTo(request, "/login");
   }
 
-  if (isDashboard && user) {
+  if (isProtectedRoute && user) {
     const admin = createAdminClient();
     const { data: ownerRow, error: ownerError } = await admin
       .from("platform_owners")
@@ -133,6 +135,10 @@ export async function updateSession(request: NextRequest) {
 
     if (ownerError) return redirectTo(request, "/akses-ditolak", "inactive");
     const isOwner = Boolean(ownerRow);
+
+    if (isPlatform && !isOwner) {
+      return redirectTo(request, "/akses-ditolak", "not-owner");
+    }
 
     if (isOwner) {
       // Owner authority requires a verified active profile (owner decision B).
