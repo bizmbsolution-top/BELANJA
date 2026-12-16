@@ -371,6 +371,50 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <label>Sampai tanggal<input type="date" value={filterTo} onChange={e => setFilterTo(e.target.value)} /></label>
           <button type="button" className={styles.secondary} onClick={() => { setFilterSupplier(""); setFilterWarehouse(""); setFilterFrom(""); setFilterTo(""); setFilterSearch(""); }}>Reset Filter</button>
         </div>}
+
+        {activeBucket === "dp" && <div className={styles.records}>
+          {data.downPayments.length === 0 ? <div className={styles.empty}><h3>Belum ada permintaan DP</h3><p>Permintaan Down Payment dari Procurement akan tampil di sini.</p></div> : data.downPayments.map(dp => {
+            const po = data.downPaymentOrders.find(row => row.id === dp.purchase_request_id);
+            const supplier = lookup(data.suppliers, dp.supplier_id);
+            const project = lookup(data.projects, dp.project_id);
+            const docs = data.downPaymentDocs.filter(doc => doc.down_payment_id === dp.id);
+            const supportDocs = docs.filter(doc => doc.document_type === "request_support");
+            const paymentDocs = docs.filter(doc => doc.document_type === "payment_proof");
+            return <article className={styles.paymentCard} key={dp.id}>
+              <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
+              {dp.request_note && <p className={styles.note}>{dp.request_note}</p>}
+              <div className={styles.docLinks}>{supportDocs.map(doc => doc.signed_url && <a key={doc.id} href={doc.signed_url} target="_blank" rel="noreferrer">Dokumen pendukung · {doc.file_name}</a>)}</div>
+              <div className={styles.docLinks}>{paymentDocs.map(doc => doc.signed_url && <a key={doc.id} href={doc.signed_url} target="_blank" rel="noreferrer">Bukti transfer · {doc.file_name}</a>)}</div>
+              {isCashier && dp.status === "Menunggu Persetujuan" && <div className={styles.cashierActions}>
+                <button type="button" className={styles.primary} disabled={paymentBusy === dp.id} onClick={() => void handleApproveDP(dp.id)}>{paymentBusy === dp.id ? "Memproses..." : "Setujui DP"}</button>
+                <button type="button" className={styles.secondary} disabled={paymentBusy === dp.id} onClick={() => void handleRejectDP(dp.id)}>Tolak DP & Batalkan PO</button>
+              </div>}
+              {isCashier && dp.status === "Disetujui" && <div className={styles.cashierActions}>
+                <PaymentEvidenceUploadForm busy={paymentBusy === dp.id} onUpload={form => void handleDPEvidenceUpload(dp.id, form)} />
+                <button type="button" className={styles.primary} disabled={paymentBusy === dp.id || paymentDocs.length === 0} onClick={() => void handlePayDP(dp.id)}>{paymentBusy === dp.id ? "Memproses..." : "Bayar DP"}</button>
+                {paymentDocs.length === 0 && <small>Unggah bukti transfer sebelum pembayaran DP dapat dicatat.</small>}
+              </div>}
+            </article>;
+          })}
+        </div>}
+        {activeBucket === "receivable" && <div className={styles.records}>
+          {data.supplierReceivables.length === 0 ? <div className={styles.empty}><h3>Belum ada piutang supplier</h3><p>Piutang muncul jika DP yang dibayar melebihi nilai akhir barang yang diterima.</p></div> : data.supplierReceivables.map(item => {
+            const dp = data.downPayments.find(row => row.id === item.source_down_payment_id);
+            const po = dp ? data.downPaymentOrders.find(row => row.id === dp.purchase_request_id) : null;
+            const supplier = lookup(data.suppliers, item.supplier_id);
+            const project = dp ? lookup(data.projects, dp.project_id) : null;
+            return <article className={styles.paymentCard} key={item.id}>
+              <div className={styles.cardTop}><div><span className={styles.code}>{po?.code ?? "PO"}</span><span className={item.status === "Disetujui" ? styles.good : item.status === "Ditolak" ? styles.bad : styles.pending}>{item.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Dibuat {dateLabel(item.created_at.slice(0,10))}</p></div><strong className={styles.amount}>{rupiah(Number(item.remaining_amount))}</strong></div>
+              <div className={styles.facts}><span><small>Piutang Awal</small><b>{rupiah(Number(item.original_amount))}</b></span><span><small>Sisa Piutang</small><b>{rupiah(Number(item.remaining_amount))}</b></span></div>
+              {item.supplier_decision_note && <p className={styles.note}>Catatan supplier: {item.supplier_decision_note}</p>}
+              {isProcurement && item.status === "Menunggu Konfirmasi Supplier" && Number(item.remaining_amount) > 0 && <div className={styles.cashierActions}>
+                <button type="button" className={styles.primary} disabled={paymentBusy === item.id} onClick={() => void handleSupplierOffsetDecision(item.id, true)}>Supplier Setuju Dipotong</button>
+                <button type="button" className={styles.secondary} disabled={paymentBusy === item.id} onClick={() => void handleSupplierOffsetDecision(item.id, false)}>Supplier Menolak</button>
+              </div>}
+              {item.status === "Ditolak" && <p className={styles.notice}>Supplier menolak pemotongan. Pembayaran Kasir kepada supplier ini diblokir selama piutang masih tersisa.</p>}
+            </article>;
+          })}
+        </div>}
         {activeBucket === "draft" && <div className={styles.empty}><h3>Belum ada draft pembelian</h3><p>Alur saat ini langsung menyimpan permintaan sebagai pengajuan. Fitur simpan draft memerlukan dukungan proses penyimpanan tersendiri.</p></div>}
         {activeBucket === "receipt" && visibleRequests.length === 0 && <div className={styles.empty}><h3>Tidak ada permintaan menunggu penerimaan</h3><p>Coba ubah filter pencarian atau periode.</p></div>}
         {(activeBucket === "payment" || activeBucket === "paid") && visiblePayments.length === 0 && <div className={styles.empty}><h3>Tidak ada data pembayaran</h3><p>Coba ubah filter supplier, gudang, atau tanggal.</p></div>}
@@ -410,6 +454,19 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <label>Harga Kesepakatan per kg (Rp)<input name="pricePerKg" type="text" inputMode="numeric" value={pricePerKgText} onChange={e => setPricePerKgText(formatRupiahInput(e.target.value))} required placeholder="Contoh: 125.000" autoComplete="off" /></label>
           <label className={styles.wide}>Keterangan<textarea name="notes" rows={3} maxLength={1000} placeholder="Keterangan pembelian (opsional)" /></label>
           <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setShowRequest(false)}>Batal</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Simpan Permintaan"}</button></div>
+        </form>
+      </section>}
+
+
+      {dpFor && <section className={styles.formCard}>
+        <div className={styles.formTitle}><div><h2>Ajukan Down Payment · {dpFor.code}</h2><p>{lookup(data.suppliers, dpFor.supplier_id)?.name ?? "Supplier"} · {lookup(data.projects, dpFor.project_id)?.name ?? "Project"}</p></div><button type="button" className={styles.close} onClick={() => setDpFor(null)}>×</button></div>
+        <div className={styles.notice}>Nilai DP maksimal sebesar estimasi nilai PO. Lampirkan rincian kesepakatan atau foto pendukung agar Kasir dapat memeriksanya.</div>
+        <form className={styles.form} onSubmit={handleDownPaymentSubmit}>
+          <label>Nilai DP (Rp)<input name="amount" type="number" min="1" max={Math.floor(Number(dpFor.estimated_weight_kg) * Number(dpFor.price_per_kg))} step="1" required placeholder="Masukkan nilai DP" /></label>
+          <label>Perkiraan Tanggal Barang Tiba<input name="expectedDeliveryDate" type="date" min={new Date().toISOString().slice(0,10)} defaultValue={dpFor.expected_delivery_date ?? ""} required /></label>
+          <label className={styles.wide}>Catatan Permintaan<textarea name="requestNote" rows={3} maxLength={1000} placeholder="Rincian kesepakatan DP dan informasi supplier (opsional)" /></label>
+          <label className={styles.wide}>Dokumen Pendukung / Foto Kesepakatan<input name="supportFiles" type="file" accept="application/pdf,image/jpeg,image/png" multiple required /><small>PDF, JPG, PNG · maksimal 15 file · 10 MB per file.</small></label>
+          <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setDpFor(null)}>Batal</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Mengirim..." : "Kirim Permintaan DP"}</button></div>
         </form>
       </section>}
 
