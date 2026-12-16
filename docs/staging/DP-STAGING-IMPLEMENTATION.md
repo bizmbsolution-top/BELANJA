@@ -241,3 +241,28 @@ The migration also extends the strict `audit_logs` action/entity allow-lists for
 - Automatic H-1/due-day reminders remain outstanding pending a protected scheduler implementation and configuration.
 
 **Safety status:** all three migrations are branch artifacts only. No SQL has been applied to Staging or Production; no Preview deployment has been triggered.
+
+
+## Application and scheduled reminder integration checkpoint (16 Dec 2026)
+
+The feature branch now includes first-pass application integration:
+
+- `app/dashboard/pembelian/actions.ts`: Procurement DP request + support upload, Cashier approve/reject + payment proof upload + payment, and Procurement supplier-offset decision actions. Each action checks active role, established permission key, tenant-bound row lookup, and project/warehouse scope where relevant.
+- `app/dashboard/pembelian/page.tsx`: loads tenant/project/warehouse-scoped DP queue independently of the 300-row PO list, private signed evidence URLs, supplier receivables, and active allocation rows.
+- `app/dashboard/pembelian/purchase-manager.tsx`: optional DP request form on an open PO, Cashier DP queue, supplier receivable decision list, overdue state, and detailed DP/receivable settlement breakdown.
+- `purchase_down_payment_documents.document_type` distinguishes `request_support` from `payment_proof`. Cashier approval requires at least one request-support document; DP payment requires at least one payment-proof document.
+- DP amount is capped at estimated PO value (estimated weight × price per kg), enforced in both server action and RPC.
+- Failed multi-file uploads clean up files and metadata created during that upload attempt. Procurement can retry adding support documents while the DP request remains pending.
+
+Scheduled arrival reminders:
+- `app/api/cron/purchase-delivery-reminders/route.ts` is protected by `Authorization: Bearer $CRON_SECRET`.
+- It computes business date in Asia/Jakarta, sends H-1 and due-day notifications to Procurement/Management, and uses date-specific event keys for deduplication.
+- `vercel.json` schedules the endpoint daily at 08:00 WIB (01:00 UTC).
+- The existing notification delivery helper now permits a null actor for system-generated reminders; the notifications schema allows nullable `actor_user_id`.
+- The overdue state is derived from expected delivery date while the PO remains `Menunggu Barang`.
+
+Operational limitations:
+1. Vercel Cron executes on Production deployments, not ordinary Preview deployments. A Preview endpoint can be tested manually, but automatic reminders require the Production cron schedule and a configured `CRON_SECRET`.
+2. `CRON_SECRET` has **not** been created or configured in Vercel. No environment variable was changed.
+3. The new DP tables and RPC migrations remain unapplied. Therefore the application Preview may build but will not be fully functional against Staging until the reviewed migrations are applied there.
+4. No Production deployment, Staging migration execution, or live DP transaction has been performed.
