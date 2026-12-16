@@ -65,6 +65,36 @@ export default async function PembelianPage() {
       ? admin.from("inventory_lots").select("id,source_receipt_id,is_problematic,problematic_reason,is_cancelled,cancellation_reason,is_returned").eq("tenant_id", actor.tenantId).in("source_receipt_id", receiptIds)
       : Promise.resolve({ data: [] }),
   ]);
+
+  let downPaymentQuery = admin.from("purchase_down_payment_requests").select("*")
+    .eq("tenant_id", actor.tenantId).order("created_at", { ascending: false }).limit(500);
+  if (projectIds !== null) {
+    downPaymentQuery = downPaymentQuery.in("project_id", projectIds.length ? projectIds : ["00000000-0000-0000-0000-000000000000"]);
+  }
+  if (warehouseIds !== null && actor.activeRole === "Procurement") {
+    let scopedPoQuery = admin.from("purchase_requests").select("id").eq("tenant_id", actor.tenantId)
+      .in("warehouse_id", warehouseIds.length ? warehouseIds : ["00000000-0000-0000-0000-000000000000"]);
+    if (projectIds !== null) scopedPoQuery = scopedPoQuery.in("project_id", projectIds.length ? projectIds : ["00000000-0000-0000-0000-000000000000"]);
+    const { data: scopedPos } = await scopedPoQuery;
+    const scopedPoIds = (scopedPos ?? []).map(row => row.id);
+    downPaymentQuery = downPaymentQuery.in("purchase_request_id", scopedPoIds.length ? scopedPoIds : ["00000000-0000-0000-0000-000000000000"]);
+  }
+  const { data: downPayments, error: downPaymentError } = await downPaymentQuery;
+  if (downPaymentError) throw new Error("Data Down Payment gagal dimuat.");
+  const downPaymentIds = (downPayments ?? []).map(row => row.id);
+  const [{ data: downPaymentDocs }, { data: supplierReceivables }] = await Promise.all([
+    downPaymentIds.length
+      ? admin.from("purchase_down_payment_documents").select("*").eq("tenant_id", actor.tenantId).in("down_payment_id", downPaymentIds).order("uploaded_at", { ascending: true })
+      : Promise.resolve({ data: [] }),
+    downPaymentIds.length
+      ? admin.from("supplier_receivables").select("*").eq("tenant_id", actor.tenantId).in("source_down_payment_id", downPaymentIds).order("created_at", { ascending: false })
+      : Promise.resolve({ data: [] }),
+  ]);
+  const signedDownPaymentDocs = await Promise.all((downPaymentDocs ?? []).map(async doc => {
+    const { data } = await admin.storage.from("purchase-down-payment-evidence").createSignedUrl(doc.storage_path, 3600);
+    return { ...doc, signed_url: data?.signedUrl ?? null };
+  }));
+
   const { data: supplierCredits, error: creditError } = await admin.from("purchase_return_supplier_credits")
     .select("id,supplier_id,returned_weight_kg,unit_price_per_kg,credit_amount,remaining_amount,status")
     .eq("tenant_id", actor.tenantId).in("status", ["available", "partially_used"])
@@ -97,6 +127,7 @@ export default async function PembelianPage() {
     projects: scopedProjects, suppliers: suppliers ?? [], categories: categories ?? [], warehouses: scopedWarehouses,
     requests: requests ?? [], receipts: receipts ?? [], payments: payments ?? [], lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
     receiptDocs: signedReceiptDocs, paymentDocs: signedPaymentDocs, warehouseProjects: mappings ?? [],
+    downPayments: downPayments ?? [], downPaymentDocs: signedDownPaymentDocs, supplierReceivables: supplierReceivables ?? [],
     supplierCredits: (supplierCredits ?? []).map(credit => ({
       ...credit,
       return_code: "Kredit " + String(credit.id).slice(0, 8).toUpperCase(),
