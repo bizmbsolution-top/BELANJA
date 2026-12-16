@@ -340,4 +340,18 @@ begin
 end;
 $function$;
 
+
+-- These RPCs are invoked only by authenticated server actions using the service role.
+-- Do not expose direct execution to browser roles.
+revoke all on function public.create_purchase_down_payment_request_with_audit(uuid,numeric,uuid,text) from public, anon, authenticated;
+revoke all on function public.approve_purchase_down_payment_with_audit(uuid,uuid) from public, anon, authenticated;
+revoke all on function public.reject_purchase_down_payment_with_audit(uuid,uuid,text) from public, anon, authenticated;
+revoke all on function public.pay_purchase_down_payment_with_audit(uuid,uuid) from public, anon, authenticated;
+revoke all on function public.set_supplier_receivable_decision_with_audit(uuid,uuid,boolean,text) from public, anon, authenticated;
+grant execute on function public.create_purchase_down_payment_request_with_audit(uuid,numeric,uuid,text) to service_role;
+grant execute on function public.approve_purchase_down_payment_with_audit(uuid,uuid) to service_role;
+grant execute on function public.reject_purchase_down_payment_with_audit(uuid,uuid,text) to service_role;
+grant execute on function public.pay_purchase_down_payment_with_audit(uuid,uuid) to service_role;
+grant execute on function public.set_supplier_receivable_decision_with_audit(uuid,uuid,boolean,text) to service_role;
+
 commit;
