@@ -82,6 +82,11 @@ export default async function PembelianPage() {
   const { data: downPayments, error: downPaymentError } = await downPaymentQuery;
   if (downPaymentError) throw new Error("Data Down Payment gagal dimuat.");
   const downPaymentIds = (downPayments ?? []).map(row => row.id);
+  const downPaymentPoIds = [...new Set((downPayments ?? []).map(row => row.purchase_request_id))];
+  const { data: downPaymentOrders } = downPaymentPoIds.length
+    ? await admin.from("purchase_requests").select("id,code,project_id,warehouse_id,supplier_id,status,expected_delivery_date")
+      .eq("tenant_id", actor.tenantId).in("id", downPaymentPoIds)
+    : { data: [] };
   const [{ data: downPaymentDocs }, { data: supplierReceivables }] = await Promise.all([
     downPaymentIds.length
       ? admin.from("purchase_down_payment_documents").select("*").eq("tenant_id", actor.tenantId).in("down_payment_id", downPaymentIds).order("uploaded_at", { ascending: true })
@@ -127,7 +132,7 @@ export default async function PembelianPage() {
     projects: scopedProjects, suppliers: suppliers ?? [], categories: categories ?? [], warehouses: scopedWarehouses,
     requests: requests ?? [], receipts: receipts ?? [], payments: payments ?? [], lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
     receiptDocs: signedReceiptDocs, paymentDocs: signedPaymentDocs, warehouseProjects: mappings ?? [],
-    downPayments: downPayments ?? [], downPaymentDocs: signedDownPaymentDocs, supplierReceivables: supplierReceivables ?? [],
+    downPayments: downPayments ?? [], downPaymentOrders: downPaymentOrders ?? [], downPaymentDocs: signedDownPaymentDocs, supplierReceivables: supplierReceivables ?? [],
     supplierCredits: (supplierCredits ?? []).map(credit => ({
       ...credit,
       return_code: "Kredit " + String(credit.id).slice(0, 8).toUpperCase(),
