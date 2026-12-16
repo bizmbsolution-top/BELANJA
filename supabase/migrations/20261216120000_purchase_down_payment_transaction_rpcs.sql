@@ -9,6 +9,7 @@ create or replace function public.create_purchase_down_payment_request_with_audi
   p_purchase_request_id uuid,
   p_amount numeric,
   p_actor_user_id uuid,
+  p_expected_delivery_date date,
   p_request_note text default null
 ) returns uuid
 language plpgsql
@@ -19,7 +20,7 @@ declare
   v_dp_id uuid;
   v_receipt_exists boolean;
 begin
-  if p_actor_user_id is null or p_amount is null or p_amount <= 0 then
+  if p_actor_user_id is null or p_amount is null or p_amount <= 0 or p_expected_delivery_date is null then
     raise exception 'Permintaan DP tidak valid';
   end if;
 
@@ -60,12 +61,17 @@ begin
     p_actor_user_id, p_actor_user_id
   ) returning id into v_dp_id;
 
+  update public.purchase_requests
+  set expected_delivery_date = p_expected_delivery_date,
+      updated_at = now(), updated_by = p_actor_user_id
+  where tenant_id = v_po.tenant_id and id = v_po.id;
+
   insert into public.audit_logs (
     tenant_id, actor_user_id, action, entity_type, entity_id, after_data
   ) values (
     v_po.tenant_id, p_actor_user_id, 'purchase_down_payment.requested',
     'purchase_down_payment_request', v_dp_id::text,
-    jsonb_build_object('purchase_request_id', v_po.id, 'amount', round(p_amount, 2), 'supplier_id', v_po.supplier_id)
+    jsonb_build_object('purchase_request_id', v_po.id, 'amount', round(p_amount, 2), 'supplier_id', v_po.supplier_id, 'expected_delivery_date', p_expected_delivery_date)
   );
 
   return v_dp_id;
@@ -181,6 +187,7 @@ begin
   if not exists (
     select 1 from public.purchase_down_payment_documents d
     where d.tenant_id = v_dp.tenant_id and d.down_payment_id = v_dp.id
+      and d.document_type = 'payment_proof'
   ) then
     raise exception 'Bukti transfer DP wajib diunggah sebelum pembayaran dicatat';
   end if;
@@ -325,6 +332,14 @@ begin
     raise exception 'PO sudah memiliki penerimaan barang';
   end if;
 
+  if not exists (
+    select 1 from public.purchase_down_payment_documents d
+    where d.tenant_id = v_dp.tenant_id and d.down_payment_id = v_dp.id
+      and d.document_type = 'request_support'
+  ) then
+    raise exception 'Dokumen pendukung permintaan DP wajib tersedia sebelum persetujuan';
+  end if;
+
   update public.purchase_down_payment_requests
   set status = 'Disetujui', reviewed_at = now(),
       reviewed_by = p_actor_user_id, updated_at = now(), updated_by = p_actor_user_id
@@ -344,12 +359,12 @@ $function$;
 
 -- These RPCs are invoked only by authenticated server actions using the service role.
 -- Do not expose direct execution to browser roles.
-revoke all on function public.create_purchase_down_payment_request_with_audit(uuid,numeric,uuid,text) from public, anon, authenticated;
+revoke all on function public.create_purchase_down_payment_request_with_audit(uuid,numeric,uuid,date,text) from public, anon, authenticated;
 revoke all on function public.approve_purchase_down_payment_with_audit(uuid,uuid) from public, anon, authenticated;
 revoke all on function public.reject_purchase_down_payment_with_audit(uuid,uuid,text) from public, anon, authenticated;
 revoke all on function public.pay_purchase_down_payment_with_audit(uuid,uuid) from public, anon, authenticated;
 revoke all on function public.set_supplier_receivable_decision_with_audit(uuid,uuid,boolean,text) from public, anon, authenticated;
-grant execute on function public.create_purchase_down_payment_request_with_audit(uuid,numeric,uuid,text) to service_role;
+grant execute on function public.create_purchase_down_payment_request_with_audit(uuid,numeric,uuid,date,text) to service_role;
 grant execute on function public.approve_purchase_down_payment_with_audit(uuid,uuid) to service_role;
 grant execute on function public.reject_purchase_down_payment_with_audit(uuid,uuid,text) to service_role;
 grant execute on function public.pay_purchase_down_payment_with_audit(uuid,uuid) to service_role;
