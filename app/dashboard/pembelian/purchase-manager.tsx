@@ -543,11 +543,11 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <label>Tanggal Penerimaan<input name="receiptDate" type="date" defaultValue={new Date().toISOString().slice(0,10)} required /></label>
           <label>Value<input name="value" type="number" min="0" step="0.0001" required placeholder="Contoh: 72.5" /></label>
           <label>Satuan Value<input name="valueUnit" defaultValue="%" maxLength={20} required /></label>
-          <label>Berat Aktual Datang<input name="weight" type="number" min="0.001" step="0.001" required placeholder="Total berat saat ditimbang" value={receiptWeightInput} onChange={event => { const next = event.target.value; setReceiptWeightInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(next, receiptRejectedInput)); }} /></label>
+          <label>Berat Aktual Datang (total hasil timbang)<input name="weight" type="number" min="0.001" step="0.001" required placeholder="Contoh: 100 kg" value={receiptWeightInput} onChange={event => { const next = event.target.value; setReceiptWeightInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(next, receiptRejectedInput)); }} /><small>Isi total berat barang yang tiba, bukan berat yang diterima. Harus lebih dari 0 kg.</small></label>
           <label>Satuan Berat<select name="weightUnit" defaultValue="kg"><option value="kg">kg</option><option value="ton">ton</option></select></label>
           <label className={styles.wide}>Keterangan<textarea name="notes" rows={2} maxLength={1000} placeholder="Keterangan hasil pemeriksaan" /></label>
           <div className={styles.wide}><PhotoEvidenceInput name="weightFiles" label="Foto Timbangan · Wajib" multiple required /></div>
-          <div className={styles.wide}><PhotoEvidenceInput name="valueFiles" label="Foto Hasil Pengukuran · Wajib" multiple required /></div>
+          <div className={styles.wide}><PhotoEvidenceInput name="valueFiles" label="Foto Barang / Hasil Pemeriksaan · Wajib" multiple required /></div>
           <label className={styles.wide}>Kredit Return Supplier (opsional)
             <select name="supplierCreditId" defaultValue="">
               <option value="">Tanpa menggunakan kredit Return</option>
@@ -561,8 +561,9 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           </label>
           <label>Berat Diterima<input name="acceptedWeight" type="number" min="0" step="0.001" value={receiptAcceptedInput} readOnly required placeholder="Otomatis: berat aktual dikurangi berat ditolak" /></label>
           <label>Berat Ditolak<input name="rejectedWeight" type="number" min="0" step="0.001" max={receiptWeightInput || undefined} value={receiptRejectedInput} required placeholder="Berat yang tidak masuk stok" onChange={event => { const next = event.target.value; setReceiptRejectedInput(next); setReceiptAcceptedInput(calculateAcceptedWeight(receiptWeightInput, next)); }} /></label>
+          <div className={styles.wide}><button type="button" className={styles.secondary} disabled={!receiptWeightInput || Number(receiptWeightInput) <= 0} onClick={() => { setReceiptRejectedInput(receiptWeightInput); setReceiptAcceptedInput("0"); setError(""); }}>Tolak Seluruh Barang</button><small style={{ marginLeft: 10 }}>Otomatis mengisi Berat Diterima = 0 dan Berat Ditolak = seluruh Berat Aktual Datang.</small></div>
           <label className={styles.wide}>Alasan Penolakan<textarea name="reason" rows={2} maxLength={1000} placeholder="Wajib jika ada berat ditolak" /></label>
-          <p className={styles.notice}>Jumlah Berat Diterima + Berat Ditolak harus sama dengan Berat Aktual Datang. Hanya Berat Diterima yang menjadi stok dan dasar pengajuan pembayaran. Barang yang ditolak dicatat dalam riwayat penerimaan dan tidak masuk Karantina.</p>
+          <p className={styles.notice}>Jumlah Berat Diterima + Berat Ditolak harus sama dengan Berat Aktual Datang. Untuk menolak semuanya, isi total Berat Aktual Datang, lalu tekan “Tolak Seluruh Barang” dan isi Alasan Penolakan. Berat Diterima menjadi 0 kg; tidak ada stok atau tagihan pelunasan dari barang tersebut. Bukti foto timbangan dan foto barang/hasil pemeriksaan tetap wajib.</p>
           <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setReceiptFor(null)}>Batal</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Selesaikan Penerimaan"}</button></div>
         </form>
       </section>}
