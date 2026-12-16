@@ -259,7 +259,7 @@ begin
       case when v_net_cost = 0 then 0 else null end,
       case when v_net_cost = 0 then now() else null end,
       case when v_net_cost = 0 then p_actor_user_id else null end,
-      case when v_net_cost = 0 then 'Supplier Credit' else null end,
+      case when v_net_cost = 0 and (v_return_credit_applied > 0 or v_receivable_applied > 0) then 'Supplier Credit' else null end,
       case when v_net_cost = 0 then
         'Dilunasi melalui DP, kredit Return Supplier, dan/atau piutang supplier yang disetujui'
         else null end,
