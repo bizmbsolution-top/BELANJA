@@ -53,7 +53,7 @@ export default function PhotoEvidenceInput({
   const previews = useMemo(
     () => files.map((file) => ({
       file,
-      url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
+      url: URL.createObjectURL(file),
     })),
     [files],
   );
@@ -89,7 +89,7 @@ export default function PhotoEvidenceInput({
     <div style={{ display: "grid", gap: 9, minWidth: 0 }}>
       <strong>{label}</strong>
       <small style={{ color: "var(--muted-foreground, #64748b)" }}>
-        Pilih foto atau upload file. Maks. 10 MB per foto. {required ? "Minimal satu file wajib dilampirkan." : ""}
+        Pilih foto menggunakan kamera atau upload file. Maks. 10 MB per file. {required ? "Minimal satu file wajib dilampirkan." : ""}
       </small>
 
       <input ref={formInputRef} name={name} type="file" multiple={multiple} tabIndex={-1} aria-hidden="true" style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
@@ -145,6 +145,8 @@ export default function PhotoEvidenceInput({
                     border: "1px solid var(--border, #aaa)",
                   }}
                 />
+              ) : file.type === "application/pdf" ? (
+                <a href={url ?? undefined} target="_blank" rel="noreferrer" style={{ width: 112, height: 88, display: "grid", placeItems: "center", border: "1px solid var(--border, #aaa)", borderRadius: 8, background: "var(--card, #fff)", color: "var(--foreground, #0f172a)", fontSize: 12, fontWeight: 700, textDecoration: "none" }}>PDF · Pratinjau</a>
               ) : (
                 <div style={{ width: 112, height: 88, display: "grid", placeItems: "center", border: "1px solid var(--border, #aaa)", borderRadius: 8, background: "var(--card, #fff)" }}>📄 File</div>
               )}
