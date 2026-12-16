@@ -153,3 +153,19 @@ Pre-application review items:
 3. Preserve existing no-DP receipt behavior byte-for-byte in outcomes and regression-test inventory/credit/payment flows.
 4. Add server actions and role/project/warehouse checks, then DP queue and PO controls.
 5. Add reminder scheduler and verify private evidence upload/download before enabling the feature.
+
+## Application RPC integration checkpoint
+
+The current Procurement server action calls the 63-character PostgreSQL function name `complete_purchase_receipt_with_supplier_credit_and_split_with_a` (the Postgres identifier limit truncates the longer historical name). Its current body was retrieved from Staging and reviewed. It atomically completes receipt inspection, inventory lot/movement, optional Return credit allocation, and creates the purchase settlement request.
+
+The existing Cashier settlement action calls `pay_purchase_payment_with_audit`. DP must have its own payment RPC and ledger source; it must not reuse the receipt-payment RPC because DP occurs before receipt.
+
+The next code change must be a separate RPC migration that:
+- Creates DP request with PO/project/supplier consistency checks.
+- Rejects a DP request and cancels the linked PO atomically, only while the PO has no receipt and DP is unpaid.
+- Pays DP only after Cashier permission and evidence metadata exist, checks active project and cash balance, and writes exactly one DP cash-ledger debit plus audit log in one transaction.
+- Records supplier offset acceptance/refusal through Procurement; refused and pending balances are excluded from settlement.
+- Replaces the active receipt RPC with an audited DP-aware variant: calculate accepted-weight gross amount, apply existing Return credit and agreed receivable allocations, deduct DP paid, create a receivable for any DP excess, and leave no-DP receipts with the existing outcome.
+- Locks rows in a stable order and uses tenant-scoped predicates to avoid double payment or concurrent double allocation.
+
+No RPC or app code was changed in this checkpoint. The schema foundation migration remains review-only and unapplied.
