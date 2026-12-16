@@ -301,7 +301,7 @@ begin
 
     if v_dp_paid > 0 then
       update public.purchase_down_payment_requests
-      set status = 'Selesai', updated_at = now()
+      set status = 'Selesai', updated_at = now(), updated_by = p_actor_user_id
       where tenant_id = v_receipt.tenant_id and id = v_dp.id;
 
       insert into public.audit_logs (
