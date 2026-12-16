@@ -67,7 +67,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     const result = await executeFundRequest({ requestId: executeId, amount: actualAmount.replace(/\./g, ""), paymentMethod: method, note });
     setBusy("");
     if (!result.ok) { setError(result.error); router.refresh(); return; }
-    setMessage("Dana berhasil dieksekusi. Status berubah menjadi Telah Dieksekusi dan saldo Project bertambah.");
+    setMessage("Dana berhasil dibayar. Kasir akan menerima notifikasi dan status pengajuan berubah menjadi Sudah Dibayar.");
     setExecuteId(""); setActualAmount(""); setNote(""); router.refresh();
   }
   return <main className={styles.page}>
@@ -86,10 +86,10 @@ export default function FundRequestManager({ projects, requestProjects, initialR
         <div className={styles.wide}><button className={styles.primary} disabled={busy === "new" || !requestProjects.length}>{busy === "new" ? "Mengirim..." : "Kirim Permintaan ke Finance"}</button></div>
       </form>
     </section>}
-    <section className={styles.panel}><div className={styles.listHead}><div><h2>Riwayat Permintaan Dana</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Selesai">Telah Dieksekusi</option></select></div></div>
+    <section className={styles.panel}><div className={styles.listHead}><div><h2>Riwayat Permintaan Dana</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Selesai">Sudah Dibayar</option></select></div></div>
       {!filtered.length ? <div className={styles.empty}><h3>Belum ada permintaan dana</h3><p>Permintaan yang diajukan Kasir akan tampil di sini.</p></div> :
       <div className={styles.list}>{filtered.map(r => <article className={styles.item} key={r.id}>
-        <div className={styles.itemTop}><div><strong className={styles.code}>{r.code}</strong><span className={r.status === "Selesai" ? styles.done : styles.pending}>{r.status === "Selesai" ? "Telah Dieksekusi" : "Menunggu Eksekusi"}</span></div><time>{dateTime(r.requested_at)}</time></div>
+        <div className={styles.itemTop}><div><strong className={styles.code}>{r.code}</strong><span className={r.status === "Selesai" ? styles.done : styles.pending}>{r.status === "Selesai" ? "Sudah Dibayar" : "Menunggu Pembayaran"}</span></div><time>{dateTime(r.requested_at)}</time></div>
         <div className={styles.details}><div><small>PROJECT</small><strong>{r.projects?.code} · {r.projects?.name}</strong></div><div><small>NOMINAL DIMINTA</small><strong>{money(Number(r.request_amount))}</strong></div></div>
         <p className={styles.purpose}>{r.purpose}</p>
         {r.status === "Selesai" && <div className={styles.executed}><div><small>DANA DISERAHKAN</small><strong>{money(Number(r.executed_amount))}</strong></div><div><small>METODE</small><strong>{r.payment_method}</strong></div><div><small>WAKTU EKSEKUSI</small><strong>{r.executed_at ? dateTime(r.executed_at) : "—"}</strong></div></div>}
@@ -99,12 +99,12 @@ export default function FundRequestManager({ projects, requestProjects, initialR
         </div>
         {canExecute && r.status === "Menunggu Eksekusi" && <div className={styles.executeArea}>{executeId === r.id ? <form className={styles.executeForm} onSubmit={submitExecution}>
           <h3>Eksekusi Penyerahan Dana</h3><p>Nominal aktual tidak boleh kurang dari {money(Number(r.request_amount))}. Finance dapat melampirkan bukti transfer atau penyerahan uang pada formulir ini.</p>
-          <label>Nominal Aktual Diserahkan (Rp) *<input required inputMode="numeric" value={actualAmount} onChange={e => setActualAmount(amountInput(e.target.value))} placeholder="0" /></label>
+          <label>Nominal Aktual Diserahkan (Rp) *<input required inputMode="numeric" value={actualAmount} onChange={e => setActualAmount(amountInput(e.target.value))} placeholder={money(Number(r.request_amount))} /></label>
           <label>Metode Penyerahan *<select value={method} onChange={e => setMethod(e.target.value)}><option>Transfer</option><option>Tunai</option></select></label>
           <label className={styles.wide}>Bukti Transfer / Penyerahan (PDF, JPG, PNG)<input type="file" name="files" accept="application/pdf,image/jpeg,image/png" multiple /></label>
           <label className={styles.wide}>Catatan (opsional)<textarea rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} placeholder="Referensi transfer atau catatan penyerahan" /></label>
           <div className={styles.actions}><button className={styles.primary} disabled={busy === r.id}>{busy === r.id ? "Memproses..." : "Konfirmasi Dana Diserahkan"}</button><button type="button" className={styles.secondary} onClick={() => setExecuteId("")}>Batal</button></div>
-        </form> : <div className={styles.actions}><button className={styles.primary} type="button" onClick={() => {setExecuteId(r.id);setActualAmount(String(r.request_amount));setError("");}}>Eksekusi / Serahkan Dana</button></div>}</div>}
+        </form> : <div className={styles.actions}><button className={styles.primary} type="button" onClick={() => {setExecuteId(r.id);setActualAmount("");setError("");}}>Eksekusi / Serahkan Dana</button></div>}</div>}
       </article>)}</div>}
     </section>
     <p className={styles.footnote}>Saldo Kasir adalah saldo bersama per Project, bukan saldo pribadi per user. Penambahan saldo dicatat saat Finance mengonfirmasi dana benar-benar diserahkan. Bukti tersimpan secara privat dan hanya dapat dibuka oleh pengguna yang berwenang.</p>
