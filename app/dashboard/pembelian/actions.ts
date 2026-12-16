@@ -605,7 +605,7 @@ export async function createPurchaseDownPaymentRequest(formData: FormData): Prom
     revalidatePath("/dashboard/pembelian");
     return { ok: true, id: dpId as string };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Permintaan DP gagal disimpan." };
+    return { ok: false, error: (error instanceof Error ? error.message : "Permintaan DP gagal disimpan.") + (createdDownPaymentId ? " Permintaan sudah tercatat; unggah ulang dokumen pendukung dari antrean DP." : ""), id: createdDownPaymentId ?? undefined };
   }
 }
 
