@@ -1,21 +1,90 @@
 import { requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-import SupplierManager, { type Supplier } from "./supplier-manager";
+import SupplierManager, { type Supplier, type SupplierHistoryData } from "./supplier-manager";
 
 const SUPPLIER_ROLES = ["Procurement", "Finance", "Management"] as const;
 
 export default async function SupplierPage() {
   const context = await requireAnyRole(SUPPLIER_ROLES);
   const admin = createAdminClient();
-  const { data, error } = await admin
+  const tenantId = context.tenantId;
+
+  const { data: supplierRows, error } = await admin
     .from("suppliers")
-    .select("id, code, name, contact_person, phone, email, address, notes, is_active").eq("tenant_id", context.tenantId)
+    .select("id, code, name, contact_person, phone, email, address, notes, is_active")
+    .eq("tenant_id", tenantId)
     .order("name", { ascending: true })
     .limit(500);
 
-  if (error) {
-    throw new Error("Data supplier gagal dimuat. Silakan muat ulang halaman.");
+  if (error) throw new Error("Data supplier gagal dimuat. Silakan muat ulang halaman.");
+
+  const suppliers = (supplierRows ?? []) as Supplier[];
+  const supplierIds = suppliers.map((row) => row.id);
+  if (!supplierIds.length) return <SupplierManager initialSuppliers={[]} history={[]} />;
+
+  const { data: purchaseRows, error: purchaseError } = await admin
+    .from("purchase_requests")
+    .select("id, code, request_date, supplier_id, project_id, status, estimated_weight_kg, price_per_kg, created_at")
+    .eq("tenant_id", tenantId)
+    .in("supplier_id", supplierIds)
+    .order("created_at", { ascending: false })
+    .limit(3000);
+  if (purchaseError) throw new Error("Histori pembelian supplier gagal dimuat.");
+
+  const purchases = purchaseRows ?? [];
+  const purchaseIds = purchases.map((row) => row.id);
+  const projectIds = [...new Set(purchases.map((row) => row.project_id).filter(Boolean))];
+
+  const [receiptResult, receivableResult, dpResult, creditResult, projectResult] = await Promise.all([
+    purchaseIds.length
+      ? admin.from("purchase_receipts").select("id, code, purchase_request_id, receipt_date, status, gross_purchase_amount, supplier_credit_amount, net_purchase_amount, real_price_per_kg, accepted_weight_kg, rejected_weight_kg, created_at").eq("tenant_id", tenantId).in("purchase_request_id", purchaseIds).order("created_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+    admin.from("supplier_receivables").select("id, supplier_id, original_amount, remaining_amount, status, supplier_decision_note, created_at, source_receipt_id, source_down_payment_id").eq("tenant_id", tenantId).in("supplier_id", supplierIds).order("created_at", { ascending: false }),
+    admin.from("purchase_down_payment_requests").select("id, supplier_id, purchase_request_id, code, amount, paid_amount, status, requested_at, paid_at").eq("tenant_id", tenantId).in("supplier_id", supplierIds).order("requested_at", { ascending: false }),
+    admin.from("purchase_return_supplier_credits").select("id, supplier_id, credit_amount, remaining_amount, status, decision, created_at").eq("tenant_id", tenantId).in("supplier_id", supplierIds).order("created_at", { ascending: false }),
+    projectIds.length
+      ? admin.from("projects").select("id, code, name").eq("tenant_id", tenantId).in("id", projectIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (receiptResult.error || receivableResult.error || dpResult.error || creditResult.error || projectResult.error) {
+    throw new Error("Ringkasan transaksi dan keuangan supplier gagal dimuat.");
   }
 
-  return <SupplierManager initialSuppliers={(data ?? []) as Supplier[]} />;
+  const receipts = receiptResult.data ?? [];
+  const receiptIds = receipts.map((row) => row.id);
+  const receivableIds = (receivableResult.data ?? []).map((row) => row.id);
+
+  const [paymentResult, allocationResult] = await Promise.all([
+    receiptIds.length
+      ? admin.from("purchase_payment_requests").select("id, code, receipt_id, amount, paid_amount, status, requested_at, paid_at, payment_method").eq("tenant_id", tenantId).in("receipt_id", receiptIds).order("requested_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+    receivableIds.length
+      ? admin.from("supplier_receivable_allocations").select("id, supplier_receivable_id, receipt_id, purchase_request_id, amount, created_at, reversed_at, reversal_reason").eq("tenant_id", tenantId).in("supplier_receivable_id", receivableIds).order("created_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (paymentResult.error || allocationResult.error) throw new Error("Histori pembayaran supplier gagal dimuat.");
+
+  const history: SupplierHistoryData[] = suppliers.map((supplier) => {
+    const supplierPurchases = purchases.filter((row) => row.supplier_id === supplier.id);
+    const supplierPurchaseIds = supplierPurchases.map((row) => row.id);
+    const supplierReceipts = receipts.filter((row) => supplierPurchaseIds.includes(row.purchase_request_id));
+    const supplierReceiptIds = supplierReceipts.map((row) => row.id);
+    const supplierReceivables = (receivableResult.data ?? []).filter((row) => row.supplier_id === supplier.id);
+    const supplierReceivableIds = supplierReceivables.map((row) => row.id);
+    return {
+      supplierId: supplier.id,
+      purchases: supplierPurchases,
+      receipts: supplierReceipts,
+      payments: (paymentResult.data ?? []).filter((row) => supplierReceiptIds.includes(row.receipt_id)),
+      receivables: supplierReceivables,
+      allocations: (allocationResult.data ?? []).filter((row) => supplierReceivableIds.includes(row.supplier_receivable_id)),
+      downPayments: (dpResult.data ?? []).filter((row) => row.supplier_id === supplier.id),
+      returnCredits: (creditResult.data ?? []).filter((row) => row.supplier_id === supplier.id),
+      projects: projectResult.data ?? [],
+    } as SupplierHistoryData;
+  });
+
+  return <SupplierManager initialSuppliers={suppliers} history={history} />;
 }
