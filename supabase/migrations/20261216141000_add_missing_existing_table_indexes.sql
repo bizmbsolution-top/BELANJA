@@ -1,0 +1,25 @@
+-- Add Production indexes missing on existing Staging tables; no rows copied.
+CREATE UNIQUE INDEX customers_tenant_code_key ON public.customers USING btree (tenant_id, code);
+CREATE UNIQUE INDEX customers_tenant_id_id_uidx ON public.customers USING btree (tenant_id, id);
+CREATE UNIQUE INDEX expense_categories_tenant_code_key ON public.expense_categories USING btree (tenant_id, code);
+CREATE UNIQUE INDEX expense_categories_tenant_id_id_uidx ON public.expense_categories USING btree (tenant_id, id);
+CREATE UNIQUE INDEX expense_categories_tenant_name_lower_uidx ON public.expense_categories USING btree (tenant_id, lower(name));
+CREATE INDEX expenses_project_status_idx ON public.expenses USING btree (project_id, status, created_at DESC);
+CREATE UNIQUE INDEX expenses_tenant_id_id_uidx ON public.expenses USING btree (tenant_id, id);
+CREATE INDEX fund_requests_needed_by_idx ON public.fund_requests USING btree (tenant_id, needed_by) WHERE (needed_by IS NOT NULL);
+CREATE UNIQUE INDEX project_cash_ledger_expense_payment_uidx ON public.project_cash_ledger USING btree (tenant_id, expense_payment_id) WHERE (expense_payment_id IS NOT NULL);
+CREATE UNIQUE INDEX project_cash_ledger_expense_unique ON public.project_cash_ledger USING btree (expense_id) WHERE (expense_id IS NOT NULL);
+CREATE UNIQUE INDEX project_cash_ledger_tenant_id_id_uidx ON public.project_cash_ledger USING btree (tenant_id, id);
+CREATE UNIQUE INDEX projects_tenant_code_key ON public.projects USING btree (tenant_id, code);
+CREATE UNIQUE INDEX projects_tenant_id_id_uidx ON public.projects USING btree (tenant_id, id);
+CREATE UNIQUE INDEX projects_tenant_name_lower_uidx ON public.projects USING btree (tenant_id, lower(name));
+CREATE UNIQUE INDEX purchase_categories_tenant_code_key ON public.purchase_categories USING btree (tenant_id, code);
+CREATE UNIQUE INDEX sales_expense_masters_tenant_code_key ON public.sales_expense_masters USING btree (tenant_id, code);
+CREATE UNIQUE INDEX sales_orders_tenant_id_id_key ON public.sales_orders USING btree (tenant_id, id);
+CREATE UNIQUE INDEX sales_orders_tenant_id_id_uidx ON public.sales_orders USING btree (tenant_id, id);
+CREATE UNIQUE INDEX suppliers_tenant_code_key ON public.suppliers USING btree (tenant_id, code);
+CREATE UNIQUE INDEX suppliers_tenant_id_id_uidx ON public.suppliers USING btree (tenant_id, id);
+CREATE UNIQUE INDEX units_of_measure_tenant_code_key ON public.units_of_measure USING btree (tenant_id, code);
+CREATE UNIQUE INDEX warehouses_tenant_code_key ON public.warehouses USING btree (tenant_id, code);
+CREATE UNIQUE INDEX warehouses_tenant_id_id_uidx ON public.warehouses USING btree (tenant_id, id);
+CREATE UNIQUE INDEX warehouses_tenant_name_lower_uidx ON public.warehouses USING btree (tenant_id, lower(name));
