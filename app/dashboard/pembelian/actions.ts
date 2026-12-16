@@ -287,6 +287,12 @@ export async function cancelReceivedPurchase(paymentRequestId: string, reason: s
     if (paidDp && Number(paidDp.paid_amount ?? 0) > 0) {
       return { ok: false, error: "Penerimaan tidak dapat dibatalkan karena DP sudah dibayar. Pengembalian DP supplier memerlukan proses khusus." };
     }
+    const { data: activeOffsets } = await admin.from("supplier_receivable_allocations")
+      .select("id").eq("tenant_id", actor.tenantId).eq("receipt_id", receipt.id)
+      .is("reversed_at", null).limit(1);
+    if (activeOffsets?.length) {
+      return { ok: false, error: "Penerimaan tidak dapat dibatalkan karena sudah menggunakan pemotongan piutang supplier. Pembalikan alokasi harus dilakukan melalui proses khusus." };
+    }
     await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
     await assertWarehouseAccess(actor.userId, request.project_id, request.warehouse_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
     const { error } = await admin.rpc("cancel_received_purchase_with_audit", {
