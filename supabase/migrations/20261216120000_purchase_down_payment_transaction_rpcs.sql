@@ -282,4 +282,62 @@ begin
 end;
 $function$;
 
+
+create or replace function public.approve_purchase_down_payment_with_audit(
+  p_down_payment_id uuid,
+  p_actor_user_id uuid
+) returns void
+language plpgsql
+set search_path to 'public', 'pg_temp'
+as $function$
+declare
+  v_dp public.purchase_down_payment_requests%rowtype;
+  v_po public.purchase_requests%rowtype;
+begin
+  if p_actor_user_id is null then
+    raise exception 'Aktor persetujuan tidak valid';
+  end if;
+
+  select * into v_dp
+  from public.purchase_down_payment_requests
+  where id = p_down_payment_id
+  for update;
+
+  if not found or v_dp.status <> 'Menunggu Persetujuan' then
+    raise exception 'Permintaan DP tidak lagi menunggu persetujuan';
+  end if;
+
+  select * into v_po
+  from public.purchase_requests
+  where tenant_id = v_dp.tenant_id and id = v_dp.purchase_request_id
+  for update;
+
+  if not found or v_po.status <> 'Menunggu Barang'
+     or v_po.project_id <> v_dp.project_id or v_po.supplier_id <> v_dp.supplier_id then
+    raise exception 'PO tidak lagi memenuhi syarat untuk DP';
+  end if;
+
+  if exists (
+    select 1 from public.purchase_receipts r
+    where r.tenant_id = v_dp.tenant_id and r.purchase_request_id = v_po.id
+  ) then
+    raise exception 'PO sudah memiliki penerimaan barang';
+  end if;
+
+  update public.purchase_down_payment_requests
+  set status = 'Disetujui', reviewed_at = now(),
+      reviewed_by = p_actor_user_id, updated_at = now()
+  where tenant_id = v_dp.tenant_id and id = v_dp.id;
+
+  insert into public.audit_logs (
+    tenant_id, actor_user_id, action, entity_type, entity_id, before_data, after_data
+  ) values (
+    v_dp.tenant_id, p_actor_user_id, 'purchase_down_payment.approved',
+    'purchase_down_payment_request', v_dp.id::text,
+    jsonb_build_object('status', v_dp.status),
+    jsonb_build_object('status', 'Disetujui', 'amount', v_dp.amount, 'purchase_request_id', v_po.id)
+  );
+end;
+$function$;
+
 commit;
