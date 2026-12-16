@@ -93,8 +93,7 @@ begin
   );
   return new;
 end;
-$function$
-
+$function$;
 
 REVOKE ALL ON FUNCTION public.ap_capture_expense_item_formula() FROM PUBLIC, anon, authenticated;
 
@@ -115,8 +114,7 @@ begin
   on conflict (purchase_return_item_id) do nothing;
  end if;
  return new;
-end; $function$
-
+end; $function$;
 
 REVOKE ALL ON FUNCTION public.create_purchase_return_supplier_credits_after_post() FROM PUBLIC, anon, authenticated;
 
@@ -154,8 +152,7 @@ begin
 
   return new;
 end;
-$function$
-
+$function$;
 
 REVOKE ALL ON FUNCTION public.enforce_expense_item_description_rule() FROM PUBLIC, anon, authenticated;
 
@@ -314,8 +311,7 @@ begin
   end if;
   return new;
 end;
-$function$
-
+$function$;
 
 REVOKE ALL ON FUNCTION public.enforce_tenant_row_isolation() FROM PUBLIC, anon, authenticated;
 
@@ -363,8 +359,7 @@ begin
 
   return new;
 end;
-$function$
-
+$function$;
 
 REVOKE ALL ON FUNCTION public.finance_cash_sync_bank_ap_payment() FROM PUBLIC, anon, authenticated;
 
@@ -389,8 +384,7 @@ begin
   end if;
   return new;
 end;
-$function$
-
+$function$;
 
 REVOKE ALL ON FUNCTION public.finance_cash_sync_sales_settlement() FROM PUBLIC, anon, authenticated;
 
