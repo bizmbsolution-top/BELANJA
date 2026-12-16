@@ -79,6 +79,8 @@ create table if not exists public.purchase_down_payment_documents (
   down_payment_id uuid not null,
   bucket_id text not null default 'purchase-down-payment-evidence'
     check (bucket_id = 'purchase-down-payment-evidence'),
+  document_type text not null default 'payment_proof'
+    check (document_type in ('request_support', 'payment_proof')),
   storage_path text not null unique,
   file_name text not null,
   mime_type text not null
