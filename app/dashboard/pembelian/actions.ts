@@ -40,7 +40,7 @@ async function assertWarehouseAccess(userId: string, projectId: string, warehous
   if (scope.scope_mode !== "selected" || !scope.resource_ids?.includes(warehouseId)) throw new Error("Warehouse di luar area kerja akun Anda.");
 }
 async function getRequest(id: string, tenantId: string | null) {
-  return createAdminClient().from("purchase_requests").select("id,project_id,warehouse_id,status,price_per_kg,estimated_weight_kg,code").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  return createAdminClient().from("purchase_requests").select("id,project_id,warehouse_id,supplier_id,status,price_per_kg,estimated_weight_kg,code").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
 }
 async function getPaymentContext(id: string, tenantId: string | null) {
   const admin = createAdminClient();
