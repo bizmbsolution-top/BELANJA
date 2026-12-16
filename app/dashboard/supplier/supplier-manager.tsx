@@ -47,7 +47,6 @@ export default function SupplierManager({ initialSuppliers, history }: { initial
   }, [initialSuppliers, query]);
   const selected = initialSuppliers.find((s) => s.id === selectedId) ?? null;
   const selectedHistory = history.find((h) => h.supplierId === selectedId);
-  const activeCount = initialSuppliers.filter((s) => s.is_active).length;
 
   function startNew() { setEditingId(null); setForm(EMPTY_FORM); setErrorMessage(""); setFormOpen(true); }
   function startEdit(s: Supplier) {
@@ -62,26 +61,12 @@ export default function SupplierManager({ initialSuppliers, history }: { initial
     setFormOpen(false); setEditingId(null); setForm(EMPTY_FORM); setMessage(editingId ? "Perubahan supplier berhasil disimpan." : "Supplier baru berhasil ditambahkan."); router.refresh();
   }
 
-  function metrics(s: Supplier) {
-    const h = history.find((row) => row.supplierId === s.id);
-    const receivable = sum((h?.receivables ?? []).filter((r) => Number(r.remaining_amount) > 0).map((r) => r.remaining_amount));
-    const payable = sum((h?.payments ?? []).map(outstanding));
-    const purchased = sum((h?.receipts ?? []).map((r) => r.gross_purchase_amount));
-    const credits = sum((h?.returnCredits ?? []).filter((c) => ["available", "partially_used"].includes(c.status)).map((c) => c.remaining_amount));
-    return { receivable, payable, purchased, credits, count: h?.purchases.length ?? 0 };
-  }
-
   return (
     <main className={styles.page}>
       <header className={styles.header}>
         <div><p className={styles.eyebrow}>DATA MASTER</p><h1>Supplier</h1><p>Profil, histori transaksi, piutang, dan hutang per supplier.</p></div>
         <button className={styles.primaryButton} type="button" onClick={startNew}>+ Tambah Supplier</button>
       </header>
-      <section className={styles.summary}>
-        <div><strong>{initialSuppliers.length}</strong><span>Total supplier</span></div>
-        <div><strong>{activeCount}</strong><span>Supplier aktif</span></div>
-        <div><strong>{initialSuppliers.length - activeCount}</strong><span>Nonaktif</span></div>
-      </section>
       {message && <p className={styles.success} role="status">{message}</p>}
       {formOpen && <section className={styles.formCard}>
         <div className={styles.formHeading}><div><h2>{editingId ? "Ubah Supplier" : "Tambah Supplier"}</h2><p>Data kontak supplier dan status penggunaan.</p></div><button className={styles.closeButton} type="button" onClick={() => !saving && setFormOpen(false)}>×</button></div>
@@ -100,20 +85,12 @@ export default function SupplierManager({ initialSuppliers, history }: { initial
       <section className={styles.listCard}>
         <div className={styles.listHeading}><div><h2>Daftar Supplier</h2><p>{filtered.length} supplier · pilih kartu untuk melihat detail</p></div><input className={styles.search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama / kode / kontak..." aria-label="Cari supplier" /></div>
         {!filtered.length ? <div className={styles.empty}><h3>{initialSuppliers.length ? "Supplier tidak ditemukan" : "Belum ada supplier"}</h3><p>Periksa kata kunci atau tambahkan supplier baru.</p></div> :
-          <div className={styles.supplierGrid}>{filtered.map((s) => {
-            const m = metrics(s);
-            return <article className={styles.supplierCard} key={s.id}>
-              <div className={styles.cardTop}><span className={styles.code}>{s.code}</span><span className={s.is_active ? styles.active : styles.inactive}>{s.is_active ? "Aktif" : "Nonaktif"}</span></div>
-              <h3>{s.name}</h3><p className={styles.contact}>{s.contact_person || "Kontak belum diisi"}{s.phone ? " · " + s.phone : ""}</p>
-              <div className={styles.cardMetrics}>
-                <div><span>Piutang supplier</span><strong className={m.receivable > 0 ? styles.positive : ""}>{money(m.receivable)}</strong></div>
-                <div><span>Hutang tenant</span><strong className={m.payable > 0 ? styles.negative : ""}>{money(m.payable)}</strong></div>
-                <div><span>Total pembelian diterima</span><strong>{money(m.purchased)}</strong></div>
-                <div><span>Kredit retur tersisa</span><strong>{money(m.credits)}</strong></div>
-              </div>
-              <div className={styles.cardFooter}><small>{m.count} transaksi pembelian</small><button type="button" className={styles.detailButton} onClick={() => { setSelectedId(s.id); setTab("profil"); }}>Lihat detail →</button><button type="button" className={styles.editButton} onClick={() => startEdit(s)}>Ubah</button></div>
-            </article>;
-          })}</div>}
+          <div className={styles.supplierGrid}>{filtered.map((s) => (
+            <article className={styles.supplierCard} key={s.id}>
+              <h3>{s.name}</h3>
+              <button type="button" className={styles.detailButton} onClick={() => { setSelectedId(s.id); setTab("profil"); }}>View →</button>
+            </article>
+          ))}</div>}
       </section>
 
       {selected && selectedHistory && <div className={styles.overlay} role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedId(null); }}>
