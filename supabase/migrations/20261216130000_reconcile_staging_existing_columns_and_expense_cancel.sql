@@ -90,8 +90,7 @@ BEGIN
     jsonb_build_object('code',v_before.code,'status',v_before.status,'amount',v_before.amount),
     jsonb_build_object('code',v_before.code,'status','Dibatalkan','reason',btrim(p_reason)));
 END;
-$function$
-
+$function$;
 REVOKE ALL ON FUNCTION public.cancel_expense_with_audit(uuid,uuid,uuid,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_expense_with_audit(uuid,uuid,uuid,text) TO service_role;
 DROP FUNCTION IF EXISTS public.cancel_expense_with_audit(uuid,uuid,text);
