@@ -363,6 +363,48 @@ begin
     );
   end if;
 
+  -- If every delivered item is rejected, the full paid DP becomes a supplier
+  -- receivable. It must not remain as an untracked completed cash advance.
+  if p_accepted_weight_kg = 0 and v_dp_paid > 0 then
+    update public.purchase_down_payment_requests
+    set status = 'Selesai', updated_at = now(), updated_by = p_actor_user_id
+    where tenant_id = v_receipt.tenant_id and id = v_dp.id;
+
+    insert into public.supplier_receivables (
+      tenant_id, supplier_id, source_down_payment_id, source_receipt_id,
+      original_amount, remaining_amount, status, created_by, updated_at, updated_by
+    ) values (
+      v_receipt.tenant_id, v_request.supplier_id, v_dp.id, p_receipt_id,
+      v_dp_paid, v_dp_paid, 'Menunggu Konfirmasi Supplier',
+      p_actor_user_id, now(), p_actor_user_id
+    );
+
+    insert into public.audit_logs (
+      tenant_id, actor_user_id, action, entity_type, entity_id, before_data, after_data
+    ) values (
+      v_receipt.tenant_id, p_actor_user_id, 'purchase_down_payment.completed',
+      'purchase_down_payment_request', v_dp.id::text,
+      jsonb_build_object('status', v_dp.status, 'paid_amount', v_dp_paid),
+      jsonb_build_object('status', 'Selesai', 'receipt_id', p_receipt_id,
+        'accepted_weight_kg', 0, 'rejected_weight_kg', v_total_weight,
+        'supplier_receivable', v_dp_paid)
+    );
+
+    insert into public.audit_logs (
+      tenant_id, actor_user_id, action, entity_type, entity_id, after_data
+    ) values (
+      v_receipt.tenant_id, p_actor_user_id, 'supplier_receivable.created',
+      'supplier_receivable',
+      (select sr.id::text from public.supplier_receivables sr
+       where sr.tenant_id = v_receipt.tenant_id
+         and sr.source_down_payment_id = v_dp.id),
+      jsonb_build_object('source_down_payment_id', v_dp.id,
+        'source_receipt_id', p_receipt_id, 'supplier_id', v_request.supplier_id,
+        'amount', v_dp_paid, 'status', 'Menunggu Konfirmasi Supplier',
+        'reason', 'Seluruh barang ditolak')
+    );
+  end if;
+
   insert into public.audit_logs (
     actor_user_id, action, entity_type, entity_id, after_data, tenant_id
   ) values (
