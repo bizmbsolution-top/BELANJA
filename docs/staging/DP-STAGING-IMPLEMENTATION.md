@@ -1,6 +1,6 @@
 # BELANJA Down Payment (DP) — Staging Implementation
 
-Status: design baseline; not applied to Supabase.  
+Status: design baseline; no DP schema or transaction applied to Supabase.  
 Target branch: `feature/purchase-down-payment-staging-20261216`  
 Target database: `Belanja_Staging` (`fupysobjbzggxidrgfcu`)  
 Production changes: prohibited during this work.
@@ -9,13 +9,24 @@ Production changes: prohibited during this work.
 
 1. DP is optional on a Purchase Order (PO). A PO without DP continues through the existing receipt and full-payment flow.
 2. A DP request is linked to exactly one PO and appears in the Cashier queue.
-3. Cashier opens the PO breakdown and supporting photos, verifies the request, and either pays the DP or rejects it.
-4. Rejecting the DP also rejects/cancels the linked PO; it must not remain in the normal goods-arrival queue.
-5. Transfer payment evidence is required and must be stored privately with tenant-scoped metadata.
-6. The PO carries an expected warehouse-arrival date. The workflow needs H-1 and due-day reminders and an overdue state.
-7. Accepted goods still go through the existing receipt evidence, accepted/rejected weight, lot, and stock workflow.
-8. Final payable amount must account for the DP already paid and any eligible supplier receivable/credit. Supplier receivables must be deducted from the next payment to that same supplier. Cashier payment is blocked if the supplier refuses that offset.
-9. All actions must be tenant-scoped, role/permission checked, audited, and tested in Staging before Production is considered.
+3. Procurement creates the DP request, uploads supporting PO/condition breakdown and photos, and records the expected goods-arrival date.
+4. Cashier opens the PO breakdown and supporting photos, verifies the request, and either pays the DP or rejects it.
+5. Rejecting the DP also rejects/cancels the linked PO; it must not remain in the normal goods-arrival queue.
+6. Transfer payment evidence is required and must be stored privately with tenant-scoped metadata.
+7. Expected arrival requires H-1 and due-day reminders and an overdue state.
+8. Accepted goods still go through the existing receipt evidence, accepted/rejected weight, lot, and stock workflow.
+9. Final payable amount must account for the DP already paid and any eligible supplier receivable/credit. Supplier receivables must be deducted from the next payment to that same supplier. Cashier payment is blocked if the supplier refuses that offset.
+10. **Procurement is authorized to record the supplier's acceptance or refusal of the receivable offset.** The decision must be explicit and auditable; do not infer acceptance. A refusal blocks Cashier payment where the offset is required.
+11. All actions must be tenant-scoped, role/permission checked, audited, and tested in Staging before Production is considered.
+
+## Existing implementation findings (read-only Staging audit)
+
+- `complete_purchase_receipt_with_supplier_credit_and_split_with_a` currently creates the full payment request after accepted-weight calculation and applies only existing `purchase_return_supplier_credits`.
+- `pay_purchase_payment_with_audit` locks the payment request, requires transfer evidence, checks Project cash balance, marks it paid, and inserts a `project_cash_ledger` debit.
+- `project_cash_ledger` currently enforces exactly one source among fund request, expense, purchase payment request, and expense payment. A DP ledger source must be added without weakening that invariant.
+- `audit_logs` has strict action/entity CHECK constraints; DP-specific audit events require an intentional constraint extension.
+- `purchase_return_supplier_credits` is specifically tied to purchase returns. DP supplier receivables must be modeled separately and must not be merged into or corrupt the return-credit lifecycle.
+- Existing receipt evidence and accepted/rejected weight validation must remain in place.
 
 ## Existing implementation that must remain intact
 
@@ -23,23 +34,24 @@ Production changes: prohibited during this work.
 - Existing receipt inspection and evidence requirements.
 - Existing supplier-return credit allocation.
 - Existing full settlement path for POs without DP.
-- Existing project cash ledger and its single-source constraint, extended carefully if DP is added as a new source.
-- Existing tenant isolation trigger and server-side authorization model.
+- Existing project cash ledger source integrity.
+- Existing tenant isolation and server-side authorization model.
 
 ## Proposed workflow and state transitions
 
 - PO without DP: unchanged.
-- PO with DP: Procurement creates a DP request and provides PO/condition evidence plus expected arrival date.
+- PO with DP: Procurement creates one DP request and supplies PO/condition evidence plus expected arrival date.
+- Supplier offset: Procurement records accepted/refused with confirmation date, note, and optional evidence. Only accepted, unused supplier receivable amounts may be allocated to the next PO for the same supplier and tenant.
 - Cashier queue: pending DP requests only; Cashier reviews PO details and evidence.
 - Cashier payment: require transfer evidence, verify available Project cash, debit Project cash once, mark DP paid, write audit record, notify Procurement/Finance.
 - Cashier rejection: require reason; mark DP rejected and linked PO cancelled with an audit record and notification.
 - Goods arrival: use the existing receipt workflow. Receipt acceptance still creates the inventory lot and stock movement.
-- Final settlement: compute actual accepted-weight cost, subtract DP already paid, and apply eligible same-supplier receivables/credits atomically. Never create a negative payment.
-- Supplier balance: retain a traceable source and allocation history; do not silently erase or overwrite receivables.
+- Final settlement: compute actual accepted-weight cost, subtract DP already paid, then apply eligible same-supplier receivable offsets and existing return credits atomically. Never create a negative payment or silently lose an excess credit.
+- Supplier balance: retain source and allocation history; do not silently erase or overwrite receivables.
 
 ## Data and security design requirements
 
-- DP request and document tables carry `tenant_id`; use composite tenant foreign keys where supported.
+- DP request, supplier receivable, allocation, and document metadata tables carry `tenant_id`; use composite tenant foreign keys where supported.
 - Private Storage bucket; allowed file types and size limits enforced in both server action and database metadata.
 - Cash ledger gains a nullable DP source reference and retains the exactly-one-source check.
 - RPCs perform row locking, tenant relationship validation, cash sufficiency checks, single-payment/idempotency protection, and audit writes in one transaction.
@@ -49,13 +61,9 @@ Production changes: prohibited during this work.
 
 ## Required verification before applying a migration
 
-1. Confirm the live Staging definitions of the receipt-completion RPC, cash ledger constraints/triggers, audit constraints, permission catalogue, and notification delivery schema.
+1. Complete read-only inspection of the current permission catalogue, notification delivery schema, storage policies, and all affected triggers/RPC dependencies.
 2. Generate a migration that preserves the no-DP path and the existing supplier-return-credit path.
 3. Review the migration and SQL functions for tenant isolation, idempotency, overpayment, rejection, and rollback behavior.
 4. Run static checks and targeted tests on a disposable/local database or a verified Staging backup.
 5. Only then apply the migration to Staging and deploy the branch Preview for role-by-role testing.
 6. Do not touch Production.
-
-## Decision still needed before supplier-offset UI is finalized
-
-The business rule is confirmed: supplier receivables are deducted from the next payment, and Cashier must not pay if the supplier refuses the offset. The application still needs an explicit, auditable way to record supplier acceptance/refusal (for example, who records the supplier's confirmation and what evidence is required). Do not infer or auto-mark supplier acceptance.
