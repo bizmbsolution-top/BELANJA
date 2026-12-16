@@ -52,12 +52,12 @@ begin
 
   insert into public.purchase_down_payment_requests (
     tenant_id, purchase_request_id, project_id, supplier_id, code,
-    amount, request_note, requested_by
+    amount, request_note, requested_by, updated_by
   ) values (
     v_po.tenant_id, v_po.id, v_po.project_id, v_po.supplier_id,
     'DP-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)),
     round(p_amount, 2), nullif(left(btrim(coalesce(p_request_note, '')), 1000), ''),
-    p_actor_user_id
+    p_actor_user_id, p_actor_user_id
   ) returning id into v_dp_id;
 
   insert into public.audit_logs (
@@ -116,7 +116,7 @@ begin
 
   update public.purchase_down_payment_requests
   set status = 'Ditolak', rejection_reason = v_reason,
-      reviewed_at = now(), reviewed_by = p_actor_user_id, updated_at = now()
+      reviewed_at = now(), reviewed_by = p_actor_user_id, updated_at = now(), updated_by = p_actor_user_id
   where id = v_dp.id;
 
   update public.purchase_requests
@@ -212,7 +212,7 @@ begin
   update public.purchase_down_payment_requests
   set status = 'Lunas', paid_amount = amount, paid_at = now(),
       paid_by = p_actor_user_id, reviewed_at = coalesce(reviewed_at, now()),
-      reviewed_by = coalesce(reviewed_by, p_actor_user_id), updated_at = now()
+      reviewed_by = coalesce(reviewed_by, p_actor_user_id), updated_at = now(), updated_by = p_actor_user_id
   where tenant_id = v_dp.tenant_id and id = v_dp.id;
 
   insert into public.project_cash_ledger (
@@ -327,7 +327,7 @@ begin
 
   update public.purchase_down_payment_requests
   set status = 'Disetujui', reviewed_at = now(),
-      reviewed_by = p_actor_user_id, updated_at = now()
+      reviewed_by = p_actor_user_id, updated_at = now(), updated_by = p_actor_user_id
   where tenant_id = v_dp.tenant_id and id = v_dp.id;
 
   insert into public.audit_logs (
