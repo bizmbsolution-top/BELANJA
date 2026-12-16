@@ -3,19 +3,23 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createPurchaseRequest, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase } from "./actions";
+import { createPurchaseRequest, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, createPurchaseDownPaymentRequest, approvePurchaseDownPayment, rejectPurchaseDownPayment, uploadPurchaseDownPaymentEvidence, payPurchaseDownPayment, setSupplierReceivableDecision } from "./actions";
 import { createSupplier } from "../supplier/actions";
 import styles from "./purchase.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
 
 type Lookup = { id: string; code: string; name: string };
-type RequestRow = { id: string; code: string; request_date: string; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string };
+type RequestRow = { id: string; code: string; request_date: string; expected_delivery_date?: string | null; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string };
 type ReceiptRow = { id: string; code: string; purchase_request_id: string; receipt_date: string; value: number; value_unit: string; weight: number; weight_unit: string; accepted_weight_kg: number | null; rejected_weight_kg: number | null; received_weight_kg: number | null; rejection_reason: string | null; notes: string | null; status: string; decision_reason: string | null; completed_at: string | null; gross_purchase_amount?: number | null; supplier_credit_amount?: number | null; net_purchase_amount?: number | null };
 type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; paid_amount?: number | null };
 type LotRow = { id: string; source_receipt_id: string; is_problematic: boolean; problematic_reason: string | null; is_cancelled: boolean; cancellation_reason: string | null; is_returned: boolean; returned_weight_kg: number };
 type DocRow = { id: string; receipt_id?: string; payment_request_id?: string; evidence_type?: string; file_name: string; mime_type?: string; signed_url: string | null };
 type SupplierCreditRow = { id: string; supplier_id: string; returned_weight_kg: number; unit_price_per_kg: number; credit_amount: number; remaining_amount: number; status: string; return_code: string };
-export type PurchasePageData = { actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[] };
+type DownPaymentRow = { id: string; purchase_request_id: string; project_id: string; supplier_id: string; code: string; amount: number; status: string; request_note: string | null; requested_at: string; expected_delivery_date?: string | null };
+type DownPaymentOrder = { id: string; code: string; project_id: string; warehouse_id: string; supplier_id: string; status: string; expected_delivery_date: string | null };
+type DownPaymentDocRow = { id: string; down_payment_id: string; document_type: string; file_name: string; mime_type: string; signed_url: string | null };
+type SupplierReceivableRow = { id: string; supplier_id: string; source_down_payment_id: string; source_receipt_id: string; original_amount: number; remaining_amount: number; status: string; supplier_decision_note: string | null; created_at: string };
+export type PurchasePageData = { actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[] };
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
@@ -61,7 +65,7 @@ function PaymentEvidenceUploadForm({
       onReset={() => setSelectedFiles([])}
     >
       <label>
-        Upload Bukti Transfer (TR)
+        Upload Bukti Transfer
         <input
           ref={inputRef}
           name="files"
@@ -105,7 +109,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const isProcurement = data.actorRoles.includes("Procurement") || data.actorRoles.includes("Superadmin");
   const isCashier = data.actorRoles.includes("Cashier");
   const [showRequest, setShowRequest] = useState(false);
-  const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | null>(null);
+  const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | "dp" | "receivable" | null>(null);
   const [filterSupplier, setFilterSupplier] = useState("");
   const [filterWarehouse, setFilterWarehouse] = useState("");
   const [filterFrom, setFilterFrom] = useState("");
@@ -116,6 +120,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [expandedPaymentId, setExpandedPaymentId] = useState<string | null>(null);
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
   const [receiptFor, setReceiptFor] = useState<RequestRow | null>(null);
+  const [dpFor, setDpFor] = useState<RequestRow | null>(null);
   const [receiptWeightInput, setReceiptWeightInput] = useState("");
   const [receiptRejectedInput, setReceiptRejectedInput] = useState("0");
   const [receiptAcceptedInput, setReceiptAcceptedInput] = useState("");
@@ -178,6 +183,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const warehousesForProject = useMemo(() => data.warehouses.filter(w => data.warehouseProjects.some(m => m.warehouse_id === w.id && m.project_id === selectedProject)), [data.warehouses, data.warehouseProjects, selectedProject]);
   const pendingPayments = data.payments.filter(p => p.status === "Menunggu Pembayaran").length;
   const paidPayments = data.payments.filter(p => p.status === "Lunas").length;
+  const pendingDPs = data.downPayments.filter(dp => dp.status === "Menunggu Persetujuan").length;
+  const openReceivables = data.supplierReceivables.filter(item => Number(item.remaining_amount) > 0).length;
   const matchesRequest = (request: RequestRow | null) => {
     if (!request) return false;
     const supplier = lookup(data.suppliers, request.supplier_id);
@@ -217,6 +224,70 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
     setMessage("Permintaan pembelian berhasil dibuat."); setShowRequest(false); setSelectedProject(""); setPricePerKgText(""); router.refresh();
+  }
+
+
+  async function handleDownPaymentSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!dpFor) return;
+    setSaving(true); setError(""); setMessage("");
+    const form = new FormData(event.currentTarget);
+    form.set("requestId", dpFor.id);
+    const result = await createPurchaseDownPaymentRequest(form);
+    setSaving(false);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("Permintaan DP berhasil dikirim ke antrean Kasir.");
+    setDpFor(null); router.refresh();
+  }
+
+  async function handleApproveDP(id: string) {
+    setPaymentBusy(id); setError(""); setMessage("");
+    const result = await approvePurchaseDownPayment(id);
+    setPaymentBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("Permintaan DP disetujui. Kasir dapat mengunggah bukti transfer dan membayar.");
+    router.refresh();
+  }
+
+  async function handleRejectDP(id: string) {
+    const reason = window.prompt("Alasan penolakan DP (PO akan dibatalkan):");
+    if (reason === null) return;
+    if (reason.trim().length < 3) { setError("Alasan penolakan wajib diisi minimal 3 karakter."); return; }
+    setPaymentBusy(id); setError(""); setMessage("");
+    const result = await rejectPurchaseDownPayment(id, reason.trim());
+    setPaymentBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("DP ditolak dan PO terkait dibatalkan.");
+    router.refresh();
+  }
+
+  async function handleDPEvidenceUpload(id: string, form: HTMLFormElement) {
+    setPaymentBusy(id); setError(""); setMessage("");
+    const result = await uploadPurchaseDownPaymentEvidence(id, new FormData(form));
+    setPaymentBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("Bukti transfer DP berhasil diunggah.");
+    form.reset(); router.refresh();
+  }
+
+  async function handlePayDP(id: string) {
+    setPaymentBusy(id); setError(""); setMessage("");
+    const result = await payPurchaseDownPayment(id);
+    setPaymentBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("Pembayaran DP berhasil dicatat dan saldo Project diperbarui.");
+    router.refresh();
+  }
+
+  async function handleSupplierOffsetDecision(id: string, accept: boolean) {
+    const note = window.prompt(accept ? "Catatan persetujuan supplier (opsional):" : "Catatan penolakan supplier (opsional):");
+    if (note === null) return;
+    setPaymentBusy(id); setError(""); setMessage("");
+    const result = await setSupplierReceivableDecision(id, accept, note.trim());
+    setPaymentBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage(accept ? "Persetujuan pemotongan piutang supplier berhasil dicatat." : "Penolakan supplier dicatat. Pembayaran Kasir akan tetap diblokir selama saldo ini tersisa.");
+    router.refresh();
   }
 
   async function handleSupplierSubmit() {
@@ -283,11 +354,13 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("receipt"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{data.requests.filter(r => r.status === "Menunggu Barang").length}</strong><span>Tunggu Penerimaan</span><small>Menunggu pemeriksaan barang</small></button>
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("payment"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{pendingPayments}</strong><span>Tunggu Pelunasan</span><small>Antrean pembayaran</small></button>
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("paid"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{paidPayments}</strong><span>Pembelian Lunas</span><small>Riwayat pembayaran</small></button>
+        <button type="button" className={styles.statusTile} onClick={() => setActiveBucket("dp")}><strong>{pendingDPs}</strong><span>Down Payment</span><small>Antrean persetujuan dan pembayaran</small></button>
+        <button type="button" className={styles.statusTile} onClick={() => setActiveBucket("receivable")}><strong>{openReceivables}</strong><span>Piutang Supplier</span><small>Konfirmasi pemotongan</small></button>
       </section>}
       {activeBucket && <section className={styles.section}>
         <div className={styles.sectionHeading}>
-          <div><h2>{activeBucket === "draft" ? "Draft Pembelian" : activeBucket === "receipt" ? "Tunggu Penerimaan" : activeBucket === "payment" ? "Tunggu Pelunasan" : "Pembelian Lunas"}</h2>
-          <p>{activeBucket === "draft" ? "Draft belum didukung pada alur penyimpanan saat ini." : activeBucket === "receipt" ? visibleRequests.length + " permintaan" : visiblePayments.length + " pengajuan pembayaran"}</p></div>
+          <div><h2>{activeBucket === "draft" ? "Draft Pembelian" : activeBucket === "receipt" ? "Tunggu Penerimaan" : activeBucket === "payment" ? "Tunggu Pelunasan" : activeBucket === "dp" ? "Down Payment" : activeBucket === "receivable" ? "Piutang Supplier" : "Pembelian Lunas"}</h2>
+          <p>{activeBucket === "draft" ? "Draft belum didukung pada alur penyimpanan saat ini." : activeBucket === "receipt" ? visibleRequests.length + " permintaan" : activeBucket === "dp" ? data.downPayments.length + " permintaan DP" : activeBucket === "receivable" ? data.supplierReceivables.length + " piutang supplier" : visiblePayments.length + " pengajuan pembayaran"}</p></div>
           <button type="button" className={styles.secondary} onClick={() => { setActiveBucket(null); setFilterSupplier(""); setFilterWarehouse(""); setFilterFrom(""); setFilterTo(""); setFilterSearch(""); setExpandedRequestId(null); setExpandedPaymentId(null); setSelectedRequestId(null); setSelectedPaymentId(null); }}>Kembali ke Status</button>
         </div>
         {activeBucket !== "draft" && <div className={styles.filterPanel}>
