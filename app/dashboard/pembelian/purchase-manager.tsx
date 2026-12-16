@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createPurchaseRequest, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, createPurchaseDownPaymentRequest, approvePurchaseDownPayment, rejectPurchaseDownPayment, uploadPurchaseDownPaymentEvidence, uploadPurchaseDownPaymentSupport, payPurchaseDownPayment, setSupplierReceivableDecision } from "./actions";
+import { createPurchaseRequest, savePurchaseDraft, submitPurchaseDraft, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, createPurchaseDownPaymentRequest, approvePurchaseDownPayment, rejectPurchaseDownPayment, uploadPurchaseDownPaymentEvidence, uploadPurchaseDownPaymentSupport, payPurchaseDownPayment, setSupplierReceivableDecision } from "./actions";
 import { createSupplier } from "../supplier/actions";
 import styles from "./purchase.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
@@ -109,7 +109,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const router = useRouter();
   const isProcurement = data.actorRoles.includes("Procurement") || data.actorRoles.includes("Superadmin");
   const isCashier = data.actorRoles.includes("Cashier");
-  const [showRequest, setShowRequest] = useState(false);
+  const [showRequest, setShowRequest] = useState(false);\n  const requestFormRef = useRef<HTMLFormElement>(null);\n  const [draftBusy, setDraftBusy] = useState<string | null>(null);
   const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | "dp" | "receivable" | null>(null);
   const [filterSupplier, setFilterSupplier] = useState("");
   const [filterWarehouse, setFilterWarehouse] = useState("");
@@ -227,6 +227,33 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setMessage("Permintaan pembelian berhasil dibuat."); setShowRequest(false); setSelectedProject(""); setPricePerKgText(""); router.refresh();
   }
 
+
+  async function handleDraftSave() {
+    const form = requestFormRef.current;
+    if (!form) return;
+    setSaving(true); setError(""); setMessage("");
+    const values = new FormData(form);
+    const result = await savePurchaseDraft({
+      requestDate: String(values.get("requestDate") ?? ""), projectId: String(values.get("projectId") ?? ""),
+      supplierId: String(values.get("supplierId") ?? ""), warehouseId: String(values.get("warehouseId") ?? ""),
+      categoryId: String(values.get("categoryId") ?? ""), estimatedWeightKg: String(values.get("estimatedWeightKg") ?? ""),
+      estimatedValue: String(values.get("estimatedValue") ?? ""), pricePerKg: String(values.get("pricePerKg") ?? "").replace(/\\./g, ""),
+      notes: String(values.get("notes") ?? ""),
+    });
+    setSaving(false);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("Draft pembelian berhasil disimpan. Draft dapat dikirim ke antrean penerimaan saat sudah siap.");
+    setShowRequest(false); setSelectedProject(""); setPricePerKgText(""); form.reset(); router.refresh();
+  }
+
+  async function handleSubmitDraft(id: string) {
+    setDraftBusy(id); setError(""); setMessage("");
+    const result = await submitPurchaseDraft(id);
+    setDraftBusy(null);
+    if (!result.ok) { setError(result.error); return; }
+    setMessage("Draft berhasil dikirim dan masuk ke status Menunggu Barang.");
+    router.refresh();
+  }
 
   async function handleDownPaymentSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -361,7 +388,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
         {isProcurement && <button className={styles.primary} type="button" onClick={() => { setError(""); setSupplierId(""); setSupplierSearch(""); setSupplierFormOpen(false); setPricePerKgText(""); setShowRequest(true); }}>+ Buat Permintaan</button>}
       </header>
       {!activeBucket && <section className={styles.metrics}>
-        <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("draft"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>0</strong><span>Draft Pembelian</span><small>Belum disubmit</small></button>
+        <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("draft"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{data.requests.filter(r => r.status === "Draft").length}</strong><span>Draft Pembelian</span><small>Belum disubmit</small></button>
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("receipt"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{data.requests.filter(r => r.status === "Menunggu Barang").length}</strong><span>Tunggu Penerimaan</span><small>Menunggu pemeriksaan barang</small></button>
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("payment"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{pendingPayments}</strong><span>Tunggu Pelunasan</span><small>Antrean pembayaran</small></button>
         <button type="button" className={styles.statusTile} onClick={() => { setActiveBucket("paid"); setSelectedRequestId(null); setSelectedPaymentId(null); }}><strong>{paidPayments}</strong><span>Pembelian Lunas</span><small>Riwayat pembayaran</small></button>
@@ -371,7 +398,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       {activeBucket && <section className={styles.section}>
         <div className={styles.sectionHeading}>
           <div><h2>{activeBucket === "draft" ? "Draft Pembelian" : activeBucket === "receipt" ? "Tunggu Penerimaan" : activeBucket === "payment" ? "Tunggu Pelunasan" : activeBucket === "dp" ? "Down Payment" : activeBucket === "receivable" ? "Piutang Supplier" : "Pembelian Lunas"}</h2>
-          <p>{activeBucket === "draft" ? "Draft belum didukung pada alur penyimpanan saat ini." : activeBucket === "receipt" ? visibleRequests.length + " permintaan" : activeBucket === "dp" ? data.downPayments.length + " permintaan DP" : activeBucket === "receivable" ? data.supplierReceivables.length + " piutang supplier" : visiblePayments.length + " pengajuan pembayaran"}</p></div>
+          <p>{activeBucket === "draft" ? data.requests.filter(r => r.status === "Draft").length + " draft pembelian" : activeBucket === "receipt" ? visibleRequests.length + " permintaan" : activeBucket === "dp" ? data.downPayments.length + " permintaan DP" : activeBucket === "receivable" ? data.supplierReceivables.length + " piutang supplier" : visiblePayments.length + " pengajuan pembayaran"}</p></div>
           <button type="button" className={styles.secondary} onClick={() => { setActiveBucket(null); setFilterSupplier(""); setFilterWarehouse(""); setFilterFrom(""); setFilterTo(""); setFilterSearch(""); setExpandedRequestId(null); setExpandedPaymentId(null); setSelectedRequestId(null); setSelectedPaymentId(null); }}>Kembali ke Status</button>
         </div>
         {activeBucket !== "draft" && <div className={styles.filterPanel}>
@@ -434,7 +461,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             </article>;
           })}
         </div>}
-        {activeBucket === "draft" && <div className={styles.empty}><h3>Belum ada draft pembelian</h3><p>Alur saat ini langsung menyimpan permintaan sebagai pengajuan. Fitur simpan draft memerlukan dukungan proses penyimpanan tersendiri.</p></div>}
+        {activeBucket === "draft" && <div className={styles.receipts}>{data.requests.filter(r => r.status === "Draft").length === 0 ? <div className={styles.empty}><h3>Belum ada draft pembelian</h3><p>Draft yang disimpan Procurement akan tampil di sini.</p></div> : data.requests.filter(r => r.status === "Draft").map(draft => { const supplier = lookup(data.suppliers, draft.supplier_id); const project = lookup(data.projects, draft.project_id); const warehouse = lookup(data.warehouses, draft.warehouse_id); const category = lookup(data.categories, draft.category_id); return <article className={styles.requestCard} key={draft.id}><div className={styles.cardTop}><div><span className={styles.code}>{draft.code}</span><span className={styles.neutral}>Draft</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div></div><div className={styles.cardQuickFacts}><span><small>Kategori</small><b>{category?.name ?? "—"}</b></span><span><small>Berat</small><b>{Number(draft.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Kadar</small><b>{draft.estimated_value == null ? "—" : Number(draft.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Harga/kg</small><b>{rupiah(Number(draft.price_per_kg))}</b></span><span><small>Nilai Estimasi 100%</small><b>{rupiah(Number(draft.estimated_weight_kg) * Number(draft.price_per_kg))}</b></span></div>{draft.notes && <p className={styles.note}>{draft.notes}</p>}{isProcurement && <div className={styles.cashierActions}><button type="button" className={styles.primary} disabled={draftBusy === draft.id} onClick={() => void handleSubmitDraft(draft.id)}>{draftBusy === draft.id ? "Mengirim..." : "Kirim ke Menunggu Penerimaan"}</button></div>}</article>; })}</div>}
         {activeBucket === "receipt" && visibleRequests.length === 0 && <div className={styles.empty}><h3>Tidak ada permintaan menunggu penerimaan</h3><p>Coba ubah filter pencarian atau periode.</p></div>}
         {(activeBucket === "payment" || activeBucket === "paid") && visiblePayments.length === 0 && <div className={styles.empty}><h3>Tidak ada data pembayaran</h3><p>Coba ubah filter supplier, gudang, atau tanggal.</p></div>}
       </section>}
@@ -442,7 +469,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
 
       {showRequest && <section className={styles.formCard}>
         <div className={styles.formTitle}><div><h2>Permintaan Pembelian Baru</h2><p>Pembayaran diajukan setelah barang diterima dan lolos pemeriksaan.</p></div><button type="button" className={styles.close} onClick={() => setShowRequest(false)}>×</button></div>
-        <form className={styles.form} onSubmit={handleRequestSubmit}>
+        <form ref={requestFormRef} className={styles.form} onSubmit={handleRequestSubmit}>
           <label>Tanggal Permintaan<input name="requestDate" type="date" defaultValue={new Date().toISOString().slice(0,10)} required /></label>
           <label>Project<select name="projectId" value={selectedProject} onChange={e => setSelectedProject(e.target.value)} required><option value="">Pilih Project</option>{data.projects.map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
           <div className={styles.supplierField} ref={supplierFieldRef}>
@@ -472,7 +499,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <label>Estimasi Kadar (%)<input name="estimatedValue" type="number" min="0" max="100" step="0.0001" required placeholder="Contoh: 72.5" /></label>
           <label>Harga Kesepakatan per kg (Rp)<input name="pricePerKg" type="text" inputMode="numeric" value={pricePerKgText} onChange={e => setPricePerKgText(formatRupiahInput(e.target.value))} required placeholder="Contoh: 125.000" autoComplete="off" /></label>
           <label className={styles.wide}>Keterangan<textarea name="notes" rows={3} maxLength={1000} placeholder="Keterangan pembelian (opsional)" /></label>
-          <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setShowRequest(false)}>Batal</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Simpan Permintaan"}</button></div>
+          <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setShowRequest(false)}>Batal</button><button type="button" className={styles.secondary} disabled={saving} onClick={() => void handleDraftSave()}>{saving ? "Menyimpan..." : "Simpan Draft"}</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Kirim Permintaan"}</button></div>
         </form>
       </section>}
 
