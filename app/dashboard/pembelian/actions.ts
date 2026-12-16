@@ -197,8 +197,8 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
 
 export async function uploadPurchasePaymentEvidence(paymentRequestId: string, formData: FormData): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Cashier"]);
-    if (actor.activeRole !== "Cashier" && actor.tenantRole !== "superadmin") return { ok:false,error:"Pilih Mode Kerja Kasir untuk mengunggah bukti pembayaran." };
+    const actor = await requireAnyRole(["Cashier", "Finance"]);
+    if (!["Cashier", "Finance"].includes(actor.activeRole ?? "") && actor.tenantRole !== "superadmin") return { ok:false,error:"Pilih Mode Kerja Kasir atau Finance untuk mengunggah bukti pembayaran." };
     if (!(await hasPermission(actor.userId,"payment.post",actor.tenantRole === "superadmin",actor.tenantId))) return { ok:false,error:"Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
     if (!uuid(paymentRequestId)) return { ok:false,error:"Pengajuan pembayaran tidak valid." };
     const context = await getPaymentContext(paymentRequestId, actor.tenantId);
@@ -225,8 +225,8 @@ export async function uploadPurchasePaymentEvidence(paymentRequestId: string, fo
 
 export async function payPurchasePayment(paymentRequestId: string): Promise<Result> {
   try {
-    const actor=await requireAnyRole(["Cashier"]);
-    if(actor.activeRole !== "Cashier" && actor.tenantRole !== "superadmin") return {ok:false,error:"Pilih Mode Kerja Kasir untuk mengeksekusi pembayaran."};
+    const actor=await requireAnyRole(["Cashier", "Finance"]);
+    if(!["Cashier", "Finance"].includes(actor.activeRole ?? "") && actor.tenantRole !== "superadmin") return {ok:false,error:"Pilih Mode Kerja Kasir atau Finance untuk mengeksekusi pembayaran."};
     if(!(await hasPermission(actor.userId,"payment.post",actor.tenantRole === "superadmin",actor.tenantId))) return {ok:false,error:"Permission pembayaran belum diberikan oleh Superadmin perusahaan."};
     if(!uuid(paymentRequestId)) return {ok:false,error:"Pengajuan pembayaran tidak valid."};
     const context=await getPaymentContext(paymentRequestId, actor.tenantId);
@@ -606,6 +606,10 @@ export async function createPurchaseDownPaymentRequest(formData: FormData): Prom
     if (!request || request.status !== "Menunggu Barang") {
       return { ok: false, error: "PO tidak tersedia untuk permintaan DP." };
     }
+    const { data: outstandingReceivables, error: receivableError } = await createAdminClient().from("supplier_receivables")
+      .select("id").eq("tenant_id", actor.tenantId).eq("supplier_id", request.supplier_id).gt("remaining_amount", 0);
+    if (receivableError) return { ok: false, error: "Saldo piutang supplier gagal diperiksa. Muat ulang halaman." };
+    if ((outstandingReceivables ?? []).length > 0) return { ok: false, error: "DP tidak dapat diajukan: supplier masih memiliki piutang terbuka yang harus diperhitungkan pada pembelian ini." };
     const estimatedPoValue = Number(request.estimated_weight_kg) * Number(request.price_per_kg);
     if (amount > estimatedPoValue) return { ok: false, error: "Nilai DP tidak boleh melebihi estimasi nilai PO (berat estimasi × harga per kg)." };
     await assertProjectAccess(actor.userId, request.project_id, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
