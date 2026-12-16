@@ -198,10 +198,19 @@ begin
 
   select * into v_po
   from public.purchase_requests
-  where tenant_id = v_dp.tenant_id and id = v_dp.purchase_request_id;
+  where tenant_id = v_dp.tenant_id and id = v_dp.purchase_request_id
+  for update;
 
-  if not found or v_po.project_id <> v_dp.project_id or v_po.supplier_id <> v_dp.supplier_id then
-    raise exception 'Relasi PO, proyek, dan supplier tidak valid';
+  if not found or v_po.status <> 'Menunggu Barang'
+     or v_po.project_id <> v_dp.project_id or v_po.supplier_id <> v_dp.supplier_id then
+    raise exception 'PO tidak lagi memenuhi syarat untuk pembayaran DP';
+  end if;
+
+  if exists (
+    select 1 from public.purchase_receipts r
+    where r.tenant_id = v_dp.tenant_id and r.purchase_request_id = v_po.id
+  ) then
+    raise exception 'PO sudah memiliki penerimaan barang; pembayaran DP tidak dapat dilanjutkan';
   end if;
 
   perform 1 from public.projects
