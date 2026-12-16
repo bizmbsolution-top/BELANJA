@@ -109,7 +109,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const router = useRouter();
   const isProcurement = data.actorRoles.includes("Procurement") || data.actorRoles.includes("Superadmin");
   const isCashier = data.actorRoles.includes("Cashier");
-  const [showRequest, setShowRequest] = useState(false);\n  const requestFormRef = useRef<HTMLFormElement>(null);\n  const [draftBusy, setDraftBusy] = useState<string | null>(null);
+  const [showRequest, setShowRequest] = useState(false);
+  const requestFormRef = useRef<HTMLFormElement>(null);\n  const [draftBusy, setDraftBusy] = useState<string | null>(null);
   const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | "dp" | "receivable" | null>(null);
   const [filterSupplier, setFilterSupplier] = useState("");
   const [filterWarehouse, setFilterWarehouse] = useState("");
@@ -237,7 +238,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       requestDate: String(values.get("requestDate") ?? ""), projectId: String(values.get("projectId") ?? ""),
       supplierId: String(values.get("supplierId") ?? ""), warehouseId: String(values.get("warehouseId") ?? ""),
       categoryId: String(values.get("categoryId") ?? ""), estimatedWeightKg: String(values.get("estimatedWeightKg") ?? ""),
-      estimatedValue: String(values.get("estimatedValue") ?? ""), pricePerKg: String(values.get("pricePerKg") ?? "").replace(/\\./g, ""),
+      estimatedValue: String(values.get("estimatedValue") ?? ""), pricePerKg: String(values.get("pricePerKg") ?? "").replace(/\./g, ""),
       notes: String(values.get("notes") ?? ""),
     });
     setSaving(false);
