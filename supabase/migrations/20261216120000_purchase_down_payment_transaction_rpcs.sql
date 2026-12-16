@@ -33,6 +33,10 @@ begin
     raise exception 'PO tidak tersedia untuk permintaan DP';
   end if;
 
+  if round(p_amount, 2) > round(v_po.estimated_weight_kg * v_po.price_per_kg, 2) then
+    raise exception 'Nilai DP tidak boleh melebihi estimasi nilai PO';
+  end if;
+
   select exists (
     select 1 from public.purchase_receipts r
     where r.tenant_id = v_po.tenant_id
