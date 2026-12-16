@@ -302,15 +302,73 @@ CREATE TABLE IF NOT EXISTS public."supplier_bank_accounts" (
   "updated_by" uuid
 );
 
+ALTER TABLE public."expense_payment_documents" ADD CONSTRAINT "expense_payment_documents_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."expense_payment_documents" ADD CONSTRAINT "expense_payment_documents_storage_path_key" UNIQUE (storage_path);
+
+ALTER TABLE public."sales_invoice_deduction_components" ADD CONSTRAINT "sales_invoice_deduction_components_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."sales_order_settlements" ADD CONSTRAINT "sales_order_settlements_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."sales_order_settlements" ADD CONSTRAINT "sales_order_settlements_sales_order_id_key" UNIQUE (sales_order_id);
+
+ALTER TABLE public."sales_order_settlement_deductions" ADD CONSTRAINT "sales_order_settlement_deductions_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."purchase_returns" ADD CONSTRAINT "purchase_returns_code_key" UNIQUE (code);
+
+ALTER TABLE public."purchase_returns" ADD CONSTRAINT "purchase_returns_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."purchase_return_items" ADD CONSTRAINT "purchase_return_items_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."inventory_lot_quarantines" ADD CONSTRAINT "inventory_lot_quarantines_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."purchase_return_supplier_credits" ADD CONSTRAINT "purchase_return_supplier_credits_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."purchase_return_supplier_credits" ADD CONSTRAINT "purchase_return_supplier_credits_purchase_return_item_id_key" UNIQUE (purchase_return_item_id);
+
+ALTER TABLE public."purchase_receipt_credit_allocations" ADD CONSTRAINT "purchase_receipt_credit_allocations_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."purchase_receipt_credit_allocations" ADD CONSTRAINT "purchase_receipt_credit_allocations_receipt_id_key" UNIQUE (receipt_id);
+
+ALTER TABLE public."inventory_lot_quarantine_documents" ADD CONSTRAINT "inventory_lot_quarantine_documents_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."inventory_lot_quarantine_documents" ADD CONSTRAINT "inventory_lot_quarantine_documents_storage_path_key" UNIQUE (storage_path);
+
+ALTER TABLE public."ap_schema_versions" ADD CONSTRAINT "ap_schema_versions_pkey" PRIMARY KEY (version);
+
+ALTER TABLE public."expense_payment_evidence" ADD CONSTRAINT "expense_payment_evidence_object_path_unique" UNIQUE (tenant_id, object_path);
+
+ALTER TABLE public."expense_payment_evidence" ADD CONSTRAINT "expense_payment_evidence_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."supplier_bank_accounts" ADD CONSTRAINT "supplier_bank_accounts_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_tenant_line_unique" UNIQUE (tenant_id, expense_id, line_number);
+
+ALTER TABLE public."sales_order_receipts" ADD CONSTRAINT "sales_order_receipts_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."sales_order_receipts" ADD CONSTRAINT "sales_order_receipts_tenant_request_key" UNIQUE (tenant_id, request_id);
+
+ALTER TABLE public."finance_cash_ledger" ADD CONSTRAINT "finance_cash_ledger_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."expense_payments" ADD CONSTRAINT "expense_payments_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_dedupe_unique" UNIQUE (tenant_id, recipient_user_id, dedupe_key);
+
+ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_pkey" PRIMARY KEY (id);
+
+ALTER TABLE public."notification_preferences" ADD CONSTRAINT "notification_preferences_pkey" PRIMARY KEY (tenant_id, user_id);
+
+ALTER TABLE public."notification_push_subscriptions" ADD CONSTRAINT "notification_push_subscriptions_endpoint_key" UNIQUE (endpoint);
+
+ALTER TABLE public."notification_push_subscriptions" ADD CONSTRAINT "notification_push_subscriptions_pkey" PRIMARY KEY (id);
+
 ALTER TABLE public."expense_payment_documents" ADD CONSTRAINT "expense_payment_documents_expense_id_fkey" FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE RESTRICT;
 
 ALTER TABLE public."expense_payment_documents" ADD CONSTRAINT "expense_payment_documents_file_size_check" CHECK (file_size > 0 AND file_size <= 10485760);
 
 ALTER TABLE public."expense_payment_documents" ADD CONSTRAINT "expense_payment_documents_mime_type_check" CHECK (mime_type = ANY (ARRAY['application/pdf'::text, 'image/jpeg'::text, 'image/png'::text]));
-
-ALTER TABLE public."expense_payment_documents" ADD CONSTRAINT "expense_payment_documents_pkey" PRIMARY KEY (id);
-
-ALTER TABLE public."expense_payment_documents" ADD CONSTRAINT "expense_payment_documents_storage_path_key" UNIQUE (storage_path);
 
 ALTER TABLE public."expense_payment_documents" ADD CONSTRAINT "expense_payment_documents_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id);
 
@@ -319,8 +377,6 @@ ALTER TABLE public."expense_payment_documents" ADD CONSTRAINT "expense_payment_d
 ALTER TABLE public."sales_invoice_deduction_components" ADD CONSTRAINT "sales_invoice_deduction_components_calculation_method_check" CHECK (calculation_method = ANY (ARRAY['percent'::text, 'fixed'::text]));
 
 ALTER TABLE public."sales_invoice_deduction_components" ADD CONSTRAINT "sales_invoice_deduction_components_default_value_check" CHECK (default_value >= 0::numeric);
-
-ALTER TABLE public."sales_invoice_deduction_components" ADD CONSTRAINT "sales_invoice_deduction_components_pkey" PRIMARY KEY (id);
 
 ALTER TABLE public."sales_invoice_deduction_components" ADD CONSTRAINT "sales_invoice_deduction_components_tenant_customer_fkey" FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) ON DELETE RESTRICT;
 
@@ -332,13 +388,9 @@ ALTER TABLE public."sales_order_settlements" ADD CONSTRAINT "sales_order_settlem
 
 ALTER TABLE public."sales_order_settlements" ADD CONSTRAINT "sales_order_settlements_payment_method_check" CHECK (payment_method = ANY (ARRAY['Transfer'::text, 'Tunai'::text]));
 
-ALTER TABLE public."sales_order_settlements" ADD CONSTRAINT "sales_order_settlements_pkey" PRIMARY KEY (id);
-
 ALTER TABLE public."sales_order_settlements" ADD CONSTRAINT "sales_order_settlements_reference_length" CHECK (payment_reference IS NULL OR length(payment_reference) <= 120);
 
 ALTER TABLE public."sales_order_settlements" ADD CONSTRAINT "sales_order_settlements_sales_order_id_fkey" FOREIGN KEY (sales_order_id) REFERENCES sales_orders(id) ON DELETE RESTRICT;
-
-ALTER TABLE public."sales_order_settlements" ADD CONSTRAINT "sales_order_settlements_sales_order_id_key" UNIQUE (sales_order_id);
 
 ALTER TABLE public."sales_order_settlements" ADD CONSTRAINT "sales_order_settlements_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id);
 
@@ -350,19 +402,13 @@ ALTER TABLE public."sales_order_settlement_deductions" ADD CONSTRAINT "sales_ord
 
 ALTER TABLE public."sales_order_settlement_deductions" ADD CONSTRAINT "sales_order_settlement_deductions_deduction_amount_check" CHECK (deduction_amount >= 0::numeric);
 
-ALTER TABLE public."sales_order_settlement_deductions" ADD CONSTRAINT "sales_order_settlement_deductions_pkey" PRIMARY KEY (id);
-
 ALTER TABLE public."sales_order_settlement_deductions" ADD CONSTRAINT "sales_order_settlement_deductions_settlement_id_fkey" FOREIGN KEY (settlement_id) REFERENCES sales_order_settlements(id) ON DELETE RESTRICT;
 
 ALTER TABLE public."sales_order_settlement_deductions" ADD CONSTRAINT "sales_order_settlement_deductions_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id);
 
 ALTER TABLE public."purchase_returns" ADD CONSTRAINT "purchase_returns_cancelled_by_fkey" FOREIGN KEY (cancelled_by) REFERENCES auth.users(id);
 
-ALTER TABLE public."purchase_returns" ADD CONSTRAINT "purchase_returns_code_key" UNIQUE (code);
-
 ALTER TABLE public."purchase_returns" ADD CONSTRAINT "purchase_returns_created_by_fkey" FOREIGN KEY (created_by) REFERENCES auth.users(id);
-
-ALTER TABLE public."purchase_returns" ADD CONSTRAINT "purchase_returns_pkey" PRIMARY KEY (id);
 
 ALTER TABLE public."purchase_returns" ADD CONSTRAINT "purchase_returns_posted_by_fkey" FOREIGN KEY (posted_by) REFERENCES auth.users(id);
 
@@ -373,8 +419,6 @@ ALTER TABLE public."purchase_returns" ADD CONSTRAINT "purchase_returns_status_ch
 ALTER TABLE public."purchase_returns" ADD CONSTRAINT "purchase_returns_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id);
 
 ALTER TABLE public."purchase_return_items" ADD CONSTRAINT "purchase_return_items_lot_id_fkey" FOREIGN KEY (lot_id) REFERENCES inventory_lots(id) ON DELETE RESTRICT;
-
-ALTER TABLE public."purchase_return_items" ADD CONSTRAINT "purchase_return_items_pkey" PRIMARY KEY (id);
 
 ALTER TABLE public."purchase_return_items" ADD CONSTRAINT "purchase_return_items_purchase_return_id_fkey" FOREIGN KEY (purchase_return_id) REFERENCES purchase_returns(id) ON DELETE RESTRICT;
 
@@ -391,8 +435,6 @@ ALTER TABLE public."inventory_lot_quarantines" ADD CONSTRAINT "inventory_lot_qua
 ALTER TABLE public."inventory_lot_quarantines" ADD CONSTRAINT "inventory_lot_quarantines_created_by_fkey" FOREIGN KEY (created_by) REFERENCES auth.users(id);
 
 ALTER TABLE public."inventory_lot_quarantines" ADD CONSTRAINT "inventory_lot_quarantines_lot_id_fkey" FOREIGN KEY (lot_id) REFERENCES inventory_lots(id) ON DELETE RESTRICT;
-
-ALTER TABLE public."inventory_lot_quarantines" ADD CONSTRAINT "inventory_lot_quarantines_pkey" PRIMARY KEY (id);
 
 ALTER TABLE public."inventory_lot_quarantines" ADD CONSTRAINT "inventory_lot_quarantines_quarantined_weight_kg_check" CHECK (quarantined_weight_kg > 0::numeric);
 
@@ -416,13 +458,9 @@ ALTER TABLE public."purchase_return_supplier_credits" ADD CONSTRAINT "purchase_r
 
 ALTER TABLE public."purchase_return_supplier_credits" ADD CONSTRAINT "purchase_return_supplier_credits_decision_check" CHECK (decision = ANY (ARRAY['pending'::text, 'replacement'::text, 'refund'::text]));
 
-ALTER TABLE public."purchase_return_supplier_credits" ADD CONSTRAINT "purchase_return_supplier_credits_pkey" PRIMARY KEY (id);
-
 ALTER TABLE public."purchase_return_supplier_credits" ADD CONSTRAINT "purchase_return_supplier_credits_purchase_return_id_fkey" FOREIGN KEY (purchase_return_id) REFERENCES purchase_returns(id) ON DELETE RESTRICT;
 
 ALTER TABLE public."purchase_return_supplier_credits" ADD CONSTRAINT "purchase_return_supplier_credits_purchase_return_item_id_fkey" FOREIGN KEY (purchase_return_item_id) REFERENCES purchase_return_items(id) ON DELETE RESTRICT;
-
-ALTER TABLE public."purchase_return_supplier_credits" ADD CONSTRAINT "purchase_return_supplier_credits_purchase_return_item_id_key" UNIQUE (purchase_return_item_id);
 
 ALTER TABLE public."purchase_return_supplier_credits" ADD CONSTRAINT "purchase_return_supplier_credits_remaining_amount_check" CHECK (remaining_amount >= 0::numeric);
 
@@ -442,11 +480,7 @@ ALTER TABLE public."purchase_receipt_credit_allocations" ADD CONSTRAINT "purchas
 
 ALTER TABLE public."purchase_receipt_credit_allocations" ADD CONSTRAINT "purchase_receipt_credit_allocations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
-ALTER TABLE public."purchase_receipt_credit_allocations" ADD CONSTRAINT "purchase_receipt_credit_allocations_pkey" PRIMARY KEY (id);
-
 ALTER TABLE public."purchase_receipt_credit_allocations" ADD CONSTRAINT "purchase_receipt_credit_allocations_receipt_id_fkey" FOREIGN KEY (receipt_id) REFERENCES purchase_receipts(id) ON DELETE RESTRICT;
-
-ALTER TABLE public."purchase_receipt_credit_allocations" ADD CONSTRAINT "purchase_receipt_credit_allocations_receipt_id_key" UNIQUE (receipt_id);
 
 ALTER TABLE public."purchase_receipt_credit_allocations" ADD CONSTRAINT "purchase_receipt_credit_allocations_reversed_by_fkey" FOREIGN KEY (reversed_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
@@ -458,23 +492,13 @@ ALTER TABLE public."inventory_lot_quarantine_documents" ADD CONSTRAINT "inventor
 
 ALTER TABLE public."inventory_lot_quarantine_documents" ADD CONSTRAINT "inventory_lot_quarantine_documents_mime_type_check" CHECK (mime_type = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text]));
 
-ALTER TABLE public."inventory_lot_quarantine_documents" ADD CONSTRAINT "inventory_lot_quarantine_documents_pkey" PRIMARY KEY (id);
-
 ALTER TABLE public."inventory_lot_quarantine_documents" ADD CONSTRAINT "inventory_lot_quarantine_documents_quarantine_id_fkey" FOREIGN KEY (quarantine_id) REFERENCES inventory_lot_quarantines(id) ON DELETE RESTRICT;
-
-ALTER TABLE public."inventory_lot_quarantine_documents" ADD CONSTRAINT "inventory_lot_quarantine_documents_storage_path_key" UNIQUE (storage_path);
-
-ALTER TABLE public."ap_schema_versions" ADD CONSTRAINT "ap_schema_versions_pkey" PRIMARY KEY (version);
 
 ALTER TABLE public."expense_payment_evidence" ADD CONSTRAINT "expense_payment_evidence_byte_size_check" CHECK (byte_size > 0);
 
 ALTER TABLE public."expense_payment_evidence" ADD CONSTRAINT "expense_payment_evidence_object_path_check" CHECK (length(btrim(object_path)) > 0);
 
-ALTER TABLE public."expense_payment_evidence" ADD CONSTRAINT "expense_payment_evidence_object_path_unique" UNIQUE (tenant_id, object_path);
-
 ALTER TABLE public."expense_payment_evidence" ADD CONSTRAINT "expense_payment_evidence_original_file_name_check" CHECK (length(btrim(original_file_name)) > 0);
-
-ALTER TABLE public."expense_payment_evidence" ADD CONSTRAINT "expense_payment_evidence_pkey" PRIMARY KEY (id);
 
 ALTER TABLE public."expense_payment_evidence" ADD CONSTRAINT "expense_payment_evidence_sha256_check" CHECK (sha256 IS NULL OR sha256 ~ '^[0-9a-f]{64}$'::text);
 
@@ -492,8 +516,6 @@ ALTER TABLE public."supplier_bank_accounts" ADD CONSTRAINT "supplier_bank_accoun
 
 ALTER TABLE public."supplier_bank_accounts" ADD CONSTRAINT "supplier_bank_accounts_created_by_fkey" FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
-ALTER TABLE public."supplier_bank_accounts" ADD CONSTRAINT "supplier_bank_accounts_pkey" PRIMARY KEY (id);
-
 ALTER TABLE public."supplier_bank_accounts" ADD CONSTRAINT "supplier_bank_accounts_supplier_fk" FOREIGN KEY (tenant_id, supplier_id) REFERENCES suppliers(tenant_id, id) ON DELETE RESTRICT;
 
 ALTER TABLE public."supplier_bank_accounts" ADD CONSTRAINT "supplier_bank_accounts_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT;
@@ -510,15 +532,11 @@ ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_formula_method_
 
 ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_line_number_check" CHECK (line_number > 0);
 
-ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_pkey" PRIMARY KEY (id);
-
 ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_tenant_category_fk" FOREIGN KEY (tenant_id, expense_category_id) REFERENCES expense_categories(tenant_id, id) ON DELETE RESTRICT;
 
 ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_tenant_expense_fk" FOREIGN KEY (tenant_id, expense_id) REFERENCES expenses(tenant_id, id) ON DELETE RESTRICT;
 
 ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT;
-
-ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_tenant_line_unique" UNIQUE (tenant_id, expense_id, line_number);
 
 ALTER TABLE public."expense_items" ADD CONSTRAINT "expense_items_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
@@ -526,13 +544,9 @@ ALTER TABLE public."sales_order_receipts" ADD CONSTRAINT "sales_order_receipts_a
 
 ALTER TABLE public."sales_order_receipts" ADD CONSTRAINT "sales_order_receipts_payment_method_check" CHECK (payment_method = ANY (ARRAY['Transfer'::text, 'Tunai'::text]));
 
-ALTER TABLE public."sales_order_receipts" ADD CONSTRAINT "sales_order_receipts_pkey" PRIMARY KEY (id);
-
 ALTER TABLE public."sales_order_receipts" ADD CONSTRAINT "sales_order_receipts_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
 
 ALTER TABLE public."sales_order_receipts" ADD CONSTRAINT "sales_order_receipts_tenant_order_fkey" FOREIGN KEY (tenant_id, sales_order_id) REFERENCES sales_orders(tenant_id, id) ON DELETE CASCADE;
-
-ALTER TABLE public."sales_order_receipts" ADD CONSTRAINT "sales_order_receipts_tenant_request_key" UNIQUE (tenant_id, request_id);
 
 ALTER TABLE public."finance_cash_ledger" ADD CONSTRAINT "finance_cash_ledger_amount_check" CHECK (amount >= 0::numeric);
 
@@ -543,8 +557,6 @@ ALTER TABLE public."finance_cash_ledger" ADD CONSTRAINT "finance_cash_ledger_ent
 ALTER TABLE public."finance_cash_ledger" ADD CONSTRAINT "finance_cash_ledger_entry_type_check" CHECK (entry_type = ANY (ARRAY['opening_balance'::text, 'credit'::text, 'debit'::text]));
 
 ALTER TABLE public."finance_cash_ledger" ADD CONSTRAINT "finance_cash_ledger_nonzero_movement" CHECK (entry_type = 'opening_balance'::text OR amount > 0::numeric);
-
-ALTER TABLE public."finance_cash_ledger" ADD CONSTRAINT "finance_cash_ledger_pkey" PRIMARY KEY (id);
 
 ALTER TABLE public."finance_cash_ledger" ADD CONSTRAINT "finance_cash_ledger_source_type_check" CHECK (source_type = ANY (ARRAY['opening_balance'::text, 'fund_request'::text, 'sales_order_settlement'::text, 'sales_order_receipt'::text, 'project_cash_reversal'::text, 'bank_ap_payment'::text, 'bank_ap_payment_reversal'::text]));
 
@@ -561,8 +573,6 @@ ALTER TABLE public."expense_payments" ADD CONSTRAINT "expense_payments_fund_requ
 ALTER TABLE public."expense_payments" ADD CONSTRAINT "expense_payments_payment_channel_check" CHECK (payment_channel = 'Cashier'::text);
 
 ALTER TABLE public."expense_payments" ADD CONSTRAINT "expense_payments_payment_method_check" CHECK (payment_method = ANY (ARRAY['Tunai'::text, 'Transfer Bank'::text]));
-
-ALTER TABLE public."expense_payments" ADD CONSTRAINT "expense_payments_pkey" PRIMARY KEY (id);
 
 ALTER TABLE public."expense_payments" ADD CONSTRAINT "expense_payments_reversal_fields_check" CHECK (status = 'Posted'::text AND reversed_at IS NULL AND reversed_by IS NULL AND reversal_reason IS NULL OR status = 'Reversed'::text AND reversed_at IS NOT NULL AND reversed_by IS NOT NULL AND length(btrim(COALESCE(reversal_reason, ''::text))) > 0);
 
@@ -582,13 +592,9 @@ ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_actor_user_id_f
 
 ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_body_length" CHECK (char_length(body) <= 2000);
 
-ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_dedupe_unique" UNIQUE (tenant_id, recipient_user_id, dedupe_key);
-
 ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_event_key_length" CHECK (char_length(event_key) >= 1 AND char_length(event_key) <= 100);
 
 ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_metadata_object" CHECK (jsonb_typeof(metadata) = 'object'::text);
-
-ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_pkey" PRIMARY KEY (id);
 
 ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_recipient_user_id_fkey" FOREIGN KEY (recipient_user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
@@ -597,8 +603,6 @@ ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_target_path_loc
 ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
 
 ALTER TABLE public."notifications" ADD CONSTRAINT "notifications_title_length" CHECK (char_length(title) >= 1 AND char_length(title) <= 160);
-
-ALTER TABLE public."notification_preferences" ADD CONSTRAINT "notification_preferences_pkey" PRIMARY KEY (tenant_id, user_id);
 
 ALTER TABLE public."notification_preferences" ADD CONSTRAINT "notification_preferences_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
 
@@ -609,10 +613,6 @@ ALTER TABLE public."notification_preferences" ADD CONSTRAINT "notification_quiet
 ALTER TABLE public."notification_push_subscriptions" ADD CONSTRAINT "notification_push_endpoint_nonempty" CHECK (length(endpoint) > 0);
 
 ALTER TABLE public."notification_push_subscriptions" ADD CONSTRAINT "notification_push_keys_nonempty" CHECK (length(p256dh_key) > 0 AND length(auth_key) > 0);
-
-ALTER TABLE public."notification_push_subscriptions" ADD CONSTRAINT "notification_push_subscriptions_endpoint_key" UNIQUE (endpoint);
-
-ALTER TABLE public."notification_push_subscriptions" ADD CONSTRAINT "notification_push_subscriptions_pkey" PRIMARY KEY (id);
 
 ALTER TABLE public."notification_push_subscriptions" ADD CONSTRAINT "notification_push_subscriptions_tenant_id_fkey" FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
 
