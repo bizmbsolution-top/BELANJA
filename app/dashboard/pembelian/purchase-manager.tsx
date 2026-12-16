@@ -236,7 +236,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     form.set("requestId", dpFor.id);
     const result = await createPurchaseDownPaymentRequest(form);
     setSaving(false);
-    if (!result.ok) { setError(result.error); return; }
+    if (!result.ok) { setError(result.error); if (result.id) setDpFor(null); router.refresh(); return; }
     setMessage("Permintaan DP berhasil dikirim ke antrean Kasir.");
     setDpFor(null); router.refresh();
   }
