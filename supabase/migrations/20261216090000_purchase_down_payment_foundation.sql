@@ -50,6 +50,7 @@ create table if not exists public.purchase_down_payment_requests (
   paid_amount numeric(18,2),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id) on delete restrict,
   constraint purchase_down_payment_paid_amount_check
     check (paid_amount is null or (paid_amount >= 0 and paid_amount <= amount)),
   constraint purchase_down_payment_code_tenant_key unique (tenant_id, code),
