@@ -9,7 +9,7 @@ const RECEIPT_BUCKET = "purchase-receipt-evidence";
 const PAYMENT_BUCKET = "purchase-payment-evidence";
 const MAX_FILE = 10 * 1024 * 1024;
 const uuid = (value: string) => /^[0-9a-f-]{36}$/i.test(value);
-type Result = { ok: true; id?: string } | { ok: false; error: string };
+type Result = { ok: true; id?: string } | { ok: false; error: string; id?: string };
 
 async function hasPermission(userId: string, key: string, isOwner: boolean, tenantId: string | null) {
   if (isOwner) return true;
@@ -529,6 +529,7 @@ async function uploadDownPaymentFiles(args: {
 }
 
 export async function createPurchaseDownPaymentRequest(formData: FormData): Promise<Result> {
+  let createdDownPaymentId: string | null = null;
   try {
     const actor = await requireAnyRole(["Procurement"]);
     if (actor.activeRole !== "Procurement" && actor.tenantRole !== "superadmin") {
@@ -573,6 +574,7 @@ export async function createPurchaseDownPaymentRequest(formData: FormData): Prom
       p_request_note: note || null,
     });
     if (error || !dpId) return { ok: false, error: error?.message ?? "Permintaan DP gagal dibuat." };
+    createdDownPaymentId = dpId as string;
 
     await uploadDownPaymentFiles({
       downPaymentId: dpId as string,
