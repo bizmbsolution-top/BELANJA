@@ -37,7 +37,6 @@ create table if not exists public.purchase_down_payment_requests (
       'Ditolak',
       'Disetujui',
       'Lunas',
-      'Sebagian Dilunasi',
       'Selesai'
     )),
   request_note text,
