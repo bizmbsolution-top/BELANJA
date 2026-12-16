@@ -595,7 +595,7 @@ export async function createPurchaseDownPaymentRequest(formData: FormData): Prom
       return { ok: false, error: "Permission transaksi belum diberikan oleh Superadmin perusahaan." };
     }
     const requestId = String(formData.get("requestId") ?? "");
-    const amount = Number(String(formData.get("amount") ?? "").replace(/[^0-9.]/g, ""));
+    const amount = Number(String(formData.get("amount") ?? "").replace(/\D/g, ""));
     const expectedDate = String(formData.get("expectedDeliveryDate") ?? "");
     const note = String(formData.get("requestNote") ?? "").trim();
     if (!uuid(requestId) || !Number.isFinite(amount) || amount <= 0 ||
