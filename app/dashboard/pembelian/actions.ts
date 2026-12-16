@@ -141,12 +141,15 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
     const valueUnit = String(formData.get("valueUnit") ?? "%").trim(), weight = Number(formData.get("weight"));
     const weightUnit = String(formData.get("weightUnit") ?? "kg"), notes = String(formData.get("notes") ?? "").trim();
     const acceptedInput=Number(formData.get("acceptedWeight")??0),rejectedInput=Number(formData.get("rejectedWeight")??0),reason=String(formData.get("reason")??"").trim();
+    const realPriceText=String(formData.get("realPricePerKg")??"").trim();
+    const realPricePerKg=realPriceText===""?null:Number(realPriceText);
     const unitFactor=weightUnit==="ton"?1000:1,acceptedWeightKg=acceptedInput*unitFactor,rejectedWeightKg=rejectedInput*unitFactor,totalWeightKg=weight*unitFactor;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(receiptDate) || !Number.isFinite(value) || value < 0 ||
       !valueUnit || valueUnit.length > 20 || !Number.isFinite(weight) || weight <= 0 ||
       !["kg","ton"].includes(weightUnit) || !Number.isFinite(acceptedInput) || acceptedInput < 0 ||
       !Number.isFinite(rejectedInput) || rejectedInput < 0 || Math.abs(totalWeightKg-acceptedWeightKg-rejectedWeightKg)>0.0001 ||
-      acceptedWeightKg+rejectedWeightKg<=0 || notes.length > 1000 || (rejectedWeightKg>0 && reason.length < 3)) return { ok: false, error: "Pastikan berat diterima + ditolak sama dengan berat aktual. Alasan wajib jika ada barang ditolak." };
+      acceptedWeightKg+rejectedWeightKg<=0 || notes.length > 1000 || (rejectedWeightKg>0 && reason.length < 3) ||
+      (acceptedWeightKg>0 && (!Number.isFinite(realPricePerKg) || Number(realPricePerKg)<=0))) return { ok: false, error: "Pastikan berat diterima + ditolak sama dengan berat aktual, harga real/kg diisi jika ada barang diterima, dan alasan diisi jika ada barang ditolak." };
     if (supplierCreditId && acceptedWeightKg <= 0) return { ok: false, error: "Kredit Return hanya dapat digunakan jika ada barang yang diterima." };
     const weightFiles = formData.getAll("weightFiles").filter((v): v is File => v instanceof File && v.size > 0);
     const valueFiles = formData.getAll("valueFiles").filter((v): v is File => v instanceof File && v.size > 0);
@@ -162,6 +165,10 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
     });
     if (createError || !newId) return { ok: false, error: "Draft penerimaan gagal dibuat." };
     receiptId = newId as string;
+    const { error: realPriceError } = await admin.from("purchase_receipts")
+      .update({ real_price_per_kg: acceptedWeightKg > 0 ? realPricePerKg : null, updated_at: new Date().toISOString(), updated_by: actor.userId })
+      .eq("tenant_id", actor.tenantId).eq("id", receiptId).eq("status", "Draft");
+    if (realPriceError) throw new Error("Harga real penerimaan gagal disimpan.");
     for (const [evidenceType, group] of [["weight",weightFiles],["value",valueFiles]] as const) {
       for (const file of group) {
         const safeName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_").slice(-100) || "evidence";
