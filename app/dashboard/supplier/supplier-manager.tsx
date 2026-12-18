@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { createSupplier, updateSupplier } from "./actions";
 import styles from "./supplier.module.css";
 
+export type TaxOption = {id:string;code:string;name:string;tax_type:string;tax_direction:string;calculation_method:string;default_value:number};
 export type Supplier = {
+  tax_component_ids:string[];
   id: string; code: string; name: string; contact_person: string | null; phone: string | null;
   email: string | null; address: string | null; notes: string | null; is_active: boolean;
 };
@@ -22,14 +24,14 @@ export type SupplierHistoryData = {
   receivables: ReceivableRow[]; allocations: AllocationRow[]; downPayments: DownPaymentRow[];
   returnCredits: CreditRow[]; projects: ProjectRow[];
 };
-type FormState = { name: string; contactPerson: string; phone: string; email: string; address: string; notes: string; isActive: boolean };
-const EMPTY_FORM: FormState = { name: "", contactPerson: "", phone: "", email: "", address: "", notes: "", isActive: true };
+type FormState = { name: string; contactPerson: string; phone: string; email: string; address: string; notes: string; isActive: boolean; taxComponentIds:string[] };
+const EMPTY_FORM: FormState = { name: "", contactPerson: "", phone: "", email: "", address: "", notes: "", isActive: true, taxComponentIds:[] };
 const money = (value: number | null | undefined) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(value ?? 0));
 const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value)) : "—";
 const sum = (values: Array<number | null | undefined>) => values.reduce<number>((total, value) => total + Number(value ?? 0), 0);
 const outstanding = (payment: PaymentRow) => ["Lunas", "Ditolak", "Dibatalkan"].includes(payment.status) ? 0 : Math.max(0, Number(payment.amount ?? 0) - Number(payment.paid_amount ?? 0));
 
-export default function SupplierManager({ initialSuppliers, history }: { initialSuppliers: Supplier[]; history: SupplierHistoryData[] }) {
+export default function SupplierManager({ initialSuppliers, history, taxOptions }: { initialSuppliers: Supplier[]; history: SupplierHistoryData[]; taxOptions:TaxOption[] }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -110,7 +112,7 @@ export default function SupplierManager({ initialSuppliers, history }: { initial
 
   function startNew() { setEditingId(null); setForm(EMPTY_FORM); setErrorMessage(""); setFormOpen(true); }
   function startEdit(s: Supplier) {
-    setEditingId(s.id); setForm({ name: s.name, contactPerson: s.contact_person ?? "", phone: s.phone ?? "", email: s.email ?? "", address: s.address ?? "", notes: s.notes ?? "", isActive: s.is_active });
+    setEditingId(s.id); setForm({ name: s.name, contactPerson: s.contact_person ?? "", phone: s.phone ?? "", email: s.email ?? "", address: s.address ?? "", notes: s.notes ?? "", isActive: s.is_active, taxComponentIds:s.tax_component_ids??[] });
     setErrorMessage(""); setFormOpen(true);
   }
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -136,6 +138,9 @@ export default function SupplierManager({ initialSuppliers, history }: { initial
           <label className={styles.field}><span>Nomor Telepon</span><input maxLength={40} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
           <label className={styles.field}><span>Email</span><input type="email" maxLength={254} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
           <label className={styles.fieldWide}><span>Alamat</span><textarea rows={2} maxLength={500} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></label>
+          <div className={styles.fieldWide}><b>Pajak yang dapat digunakan pada AP</b><small>Pilihan ini hanya konfigurasi supplier. Tidak otomatis dipotong saat pembayaran.</small>
+            {taxOptions.length ? taxOptions.map(t=><label key={t.id} className={styles.activeToggle}><input type="checkbox" checked={form.taxComponentIds.includes(t.id)} onChange={e=>setForm({...form,taxComponentIds:e.target.checked?[...form.taxComponentIds,t.id]:form.taxComponentIds.filter(id=>id!==t.id)})}/> {t.code} · {t.name} ({t.calculation_method==="percent"?t.default_value+"%":"Nominal"})</label>) : <small>Belum ada pajak AP aktif di Master Pajak.</small>}
+          </div>
           <label className={styles.fieldWide}><span>Catatan</span><textarea rows={2} maxLength={1000} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
           {editingId && <label className={styles.activeToggle}><input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} /> Supplier aktif</label>}
           {errorMessage && <p className={styles.error} role="alert">{errorMessage}</p>}
