@@ -149,13 +149,20 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [supplierForm, setSupplierForm] = useState({ name: "", contactPerson: "", phone: "", email: "", address: "", notes: "" });
 
   useEffect(() => {
-    const downPaymentId = new URLSearchParams(window.location.search).get("downPaymentId");
-    if (!downPaymentId) return;
-    setActiveBucket("dp");
+    const params = new URLSearchParams(window.location.search);
+    const purchaseRequestId = params.get("purchaseRequestId");
+    const downPaymentId = params.get("downPaymentId");
+    const targetRequestId = purchaseRequestId || (downPaymentId
+      ? data.downPayments.find(row => row.id === downPaymentId)?.purchase_request_id
+      : null);
+    if (!targetRequestId) return;
+    setActiveBucket("receipt");
+    setSelectedRequestId(targetRequestId);
+    setExpandedRequestId(targetRequestId);
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      document.getElementById(`down-payment-${downPaymentId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById(`purchase-order-${targetRequestId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     }));
-  }, []);
+  }, [data.downPayments]);
 
   useEffect(() => {
     if (!receiptFor) return;
@@ -592,7 +599,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const warehouse = lookup(data.warehouses, request.warehouse_id), category = lookup(data.categories, request.category_id);
           const receipts = data.receipts.filter(r => r.purchase_request_id === request.id);
           const receivedKg = receipts.reduce((sum,r) => sum + Number(r.accepted_weight_kg ?? (r.status === "Diterima" ? Number(r.weight) * (r.weight_unit === "ton" ? 1000 : 1) : 0)),0);
-          return <article className={styles.requestCard} key={request.id}>
+          return <article className={styles.requestCard} id={`purchase-order-${request.id}`} key={request.id}>
             <div className={styles.cardTop}><div><span className={styles.code}>{request.code}</span><span className={styles.pending}>{request.status}</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div>{isProcurement && request.status === "Menunggu Barang" && <div className={styles.cashierActions}><button type="button" className={styles.secondary} onClick={() => { setError(""); setReceiptFor(request); }}>+ Catat Penerimaan</button>{!data.downPayments.some(dp => dp.purchase_request_id === request.id) && !data.supplierReceivables.some(item => item.supplier_id === request.supplier_id && Number(item.remaining_amount) > 0) && <button type="button" className={styles.secondary} onClick={() => { setError(""); setDpAmountText(""); setDpFor(request); }}>+ Ajukan DP</button>}{data.supplierReceivables.some(item => item.supplier_id === request.supplier_id && Number(item.remaining_amount) > 0) && <small className={styles.notice}>DP tidak diajukan: masih ada piutang supplier.</small>}</div>}</div>
             <div className={styles.cardQuickFacts}><span><small>Estimasi Berat</small><b>{Number(request.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Estimasi Kadar</small><b>{request.estimated_value == null ? "—" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Tanggal PO</small><b>{dateLabel(request.request_date)}</b></span><span><small>Perkiraan Tiba</small><b>{request.expected_delivery_date ? dateLabel(request.expected_delivery_date) : "—"}</b></span></div>
             <button type="button" className={styles.detailToggle} aria-expanded={expandedRequestId === request.id} onClick={() => { const next = selectedRequestId === request.id ? null : request.id; setSelectedRequestId(next); setExpandedRequestId(next); }}>{selectedRequestId === request.id ? "Kembali ke Daftar" : "Lihat Detail"} <span>{expandedRequestId === request.id ? "−" : "+"}</span></button>
