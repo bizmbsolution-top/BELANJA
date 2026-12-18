@@ -661,7 +661,7 @@ export async function createPurchaseDownPaymentRequest(formData: FormData): Prom
       entityType: "purchase_down_payment_request",
       entityId: dpId as string,
       projectId: request.project_id,
-      targetPath: "/dashboard/pembelian",
+      targetPath: `/dashboard/pembelian?open=dp&downPaymentId=${dpId}`,
     });
     revalidatePath("/dashboard/pembelian");
     return { ok: true, id: dpId as string };
