@@ -37,7 +37,7 @@ export async function createFundRequest(input: { projectId: string; amount: stri
       p_actor_user_id: actor.userId, p_project_id: projectId, p_request_amount: amount, p_purpose: purpose,
     });
     if (error || !data) return { ok: false, error: "Permintaan dana gagal disimpan. Periksa Project dan nominal." };
-    await notifyTenantRoles({ tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Finance", "Management"], eventKey: "fund_request.created", title: "Pengajuan Dana Kasir", body: "Pengajuan dana baru menunggu tindak lanjut.", entityType: "fund_request", entityId: data as string, projectId, targetPath: "/dashboard/permintaan-penggunaan-dana" });
+    await notifyTenantRoles({ tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Finance", "Management"], eventKey: "fund_request.created", title: "Pengajuan Dana Kasir", body: "Pengajuan dana baru menunggu tindak lanjut.", entityType: "fund_request", entityId: data as string, projectId, targetPath: `/dashboard/permintaan-penggunaan-dana?requestId=${data as string}` });
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
     return { ok: true, id: data as string };
   } catch (error) {
@@ -129,7 +129,7 @@ export async function executeFundRequest(input: { requestId: string; amount: str
       body: "Permintaan " + request.code + " telah dibayar sebesar Rp " + new Intl.NumberFormat("id-ID").format(amount) + ".",
       entityType: "fund_request",
       entityId: requestId,
-      targetPath: "/dashboard/permintaan-penggunaan-dana",
+      targetPath: `/dashboard/permintaan-penggunaan-dana?requestId=${requestId}`,
     });
     revalidatePath("/dashboard/permintaan-penggunaan-dana");
     revalidatePath("/dashboard/kas-pembayaran");
