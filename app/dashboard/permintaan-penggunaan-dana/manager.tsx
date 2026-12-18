@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createFundRequest, executeFundRequest, openFundRequestDocument, uploadFundRequestDocuments } from "./actions";
 import styles from "./funds.module.css";
@@ -36,6 +36,21 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   const [note, setNote] = useState("");
   const [filter, setFilter] = useState("Semua");
   const [query, setQuery] = useState("");
+  useEffect(() => {
+    const requestId = new URLSearchParams(window.location.search).get("requestId");
+    if (!requestId) return;
+    const request = initialRequests.find(row => row.id === requestId);
+    if (!request) return;
+    setFilter("Semua");
+    if (canExecute && request.status === "Menunggu Eksekusi") {
+      setExecuteId(request.id);
+      setActualAmount("");
+      setError("");
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById(`fund-request-${requestId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }));
+  }, [initialRequests, canExecute]);
   const filtered = useMemo(() => initialRequests.filter(r => {
     const q = query.trim().toLowerCase();
     return (filter === "Semua" || r.status === filter) &&
@@ -88,7 +103,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     </section>}
     <section className={styles.panel}><div className={styles.listHead}><div><h2>Riwayat Permintaan Dana</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><select value={filter} onChange={e => setFilter(e.target.value)}><option value="Semua">Semua</option><option value="Menunggu Eksekusi">Menunggu Eksekusi</option><option value="Selesai">Sudah Dibayar</option></select></div></div>
       {!filtered.length ? <div className={styles.empty}><h3>Belum ada permintaan dana</h3><p>Permintaan yang diajukan Kasir akan tampil di sini.</p></div> :
-      <div className={styles.list}>{filtered.map(r => <article className={styles.item} key={r.id}>
+      <div className={styles.list}>{filtered.map(r => <article className={styles.item} id={`fund-request-${r.id}`} key={r.id}>
         <div className={styles.itemTop}><div><strong className={styles.code}>{r.code}</strong><span className={r.status === "Selesai" ? styles.done : styles.pending}>{r.status === "Selesai" ? "Sudah Dibayar" : "Menunggu Pembayaran"}</span></div><time>{dateTime(r.requested_at)}</time></div>
         <div className={styles.details}><div><small>PROJECT</small><strong>{r.projects?.code} · {r.projects?.name}</strong></div><div><small>NOMINAL DIMINTA</small><strong>{money(Number(r.request_amount))}</strong></div></div>
         <p className={styles.purpose}>{r.purpose}</p>
