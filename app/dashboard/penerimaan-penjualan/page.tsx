@@ -6,7 +6,7 @@ export const revalidate=0;
 export default async function SalesSettlementPage(){
  const actor=await requireAnyRole(["Finance"]);const db=createAdminClient();
  const [{data:orders,error},{data:receipts,error:receiptError},{data:customers},{data:projects}]=await Promise.all([
-  db.from("sales_orders").select("id,code,customer_id,project_id,final_amount,pph_amount,initial_ar_amount,due_date,payment_terms_days,received_weight_kg,final_grade_value,final_grade_unit,ba_number,ba_date").eq("tenant_id",actor.tenantId).eq("status","Selesai").not("ba_number","is",null).order("ba_date",{ascending:false}).limit(500),
+  db.from("sales_orders").select("id,code,customer_id,project_id,final_amount,pph_amount,tax_additions_amount,tax_deductions_amount,initial_ar_amount,due_date,payment_terms_days,received_weight_kg,final_grade_value,final_grade_unit,ba_number,ba_date").eq("tenant_id",actor.tenantId).eq("status","Selesai").not("ba_number","is",null).order("ba_date",{ascending:false}).limit(500),
   db.from("sales_order_receipts").select("id,sales_order_id,amount,received_at,payment_method,payment_reference,notes,evidence_file_name,evidence_storage_path").eq("tenant_id",actor.tenantId).order("received_at",{ascending:false}).limit(2000),
   db.from("customers").select("id,name").eq("tenant_id",actor.tenantId),
   db.from("projects").select("id,code,name").eq("tenant_id",actor.tenantId)
