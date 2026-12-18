@@ -713,7 +713,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
           const appliedPricePerKg = receipt?.real_price_per_kg ?? (Number(receipt?.accepted_weight_kg ?? 0) > 0 ? request?.price_per_kg ?? null : null);
           return <article className={styles.paymentCard} id={`purchase-payment-${payment.id}`} key={payment.id}>
-            <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div><strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong></div>
+            <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div>{(isCashier||isFinance)&&payment.status==="Menunggu Pembayaran"?<div className={styles.cashierNetHeadline}><small>Transfer bersih ke supplier</small><strong>{rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</strong></div>:<strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong>}</div>
             {lot && <div className={styles.paymentLine}>
               {lot.is_problematic ? <span className={styles.bad}>Karantina</span> : <span className={styles.good}>Stok aktif / dapat diperiksa di Persediaan</span>}
               {Number(lot.returned_weight_kg)>0 && <span className={styles.bad}>{lot.is_returned?"Return seluruhnya":`Return lama · ${Number(lot.returned_weight_kg).toLocaleString("id-ID")} kg`}</span>}
@@ -771,22 +771,31 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 {paymentBusy === payment.id ? "Memproses..." : "Batalkan Penerimaan"}
               </button>
             </div>}
-            {(isCashier || isFinance) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierActions}>
-              {withholdingTaxes.length>0&&<div className={styles.paymentLine} style={{display:"grid",gap:8}}>
-                <b>Pajak pada pembayaran supplier (opsional)</b>
-                <small>Tidak ada pajak yang dipilih otomatis. Pilih pajak penambah atau pemotong jika memang berlaku pada transaksi ini.</small>
-                {withholdingTaxes.map(t=><label key={t.id} style={{display:"flex",alignItems:"center",gap:8,lineHeight:1.5}}>
-                  <input type="checkbox" checked={selectedWithholding.includes(t.id)} onChange={e=>setPaymentTaxSelections(old=>({...old,[payment.id]:e.target.checked?[...selectedWithholding,t.id]:selectedWithholding.filter(id=>id!==t.id)}))}/>
-                  <span>{t.code} · {t.name} · {t.ap_tax_treatment==="add"?"Penambah pembayaran":"Pemotongan"} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
-                </label>)}
-                <small>Pajak penambah: +{rupiah(estimatedTaxAdded)} · Pajak dipotong: −{rupiah(estimatedWithholding)} · Transfer ke supplier: {rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</small>
-              </div>}
-              <PaymentEvidenceUploadForm
-                busy={paymentBusy === payment.id}
-                onUpload={form => void handlePaymentUpload(payment.id, form)}
-              />
-              <button className={styles.primary} type="button" onClick={() => void handlePay(payment.id)} disabled={paymentBusy === payment.id || docs.length === 0}>{paymentBusy === payment.id ? "Memproses..." : "Bayar Lunas"}</button>
-              {docs.length === 0 && <small>Unggah bukti transfer terlebih dahulu sebelum pembayaran dapat dieksekusi.</small>}
+            {(isCashier || isFinance) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierPaymentArea}>
+              <div className={styles.taxPaymentBreakdown}>
+                <div className={styles.taxPaymentTitle}><strong>Rincian pembayaran supplier</strong><small>Periksa nilai bersih sebelum melakukan transfer.</small></div>
+                <div className={styles.taxPaymentRow}><span>Nilai tagihan sebelum pajak</span><b>{rupiah(Number(payment.amount))}</b></div>
+                {selectedWithholding.map(id=>{const t=withholdingTaxes.find(x=>x.id===id);if(!t)return null;const base=t.ap_tax_treatment==="add"?taxBaseAmount:Number(payment.amount);const amount=t.calculation_method==="percent"?base*Number(t.default_value)/100:Number(t.default_value);return <div className={styles.taxPaymentRow} key={id}><span>{t.code} · {t.name} ({t.calculation_method==="percent"?String(Number(t.default_value))+"%":"Nominal"})</span><b className={t.ap_tax_treatment==="withhold"?styles.taxMinus:styles.taxPlus}>{t.ap_tax_treatment==="withhold"?"−":"+"}{rupiah(amount)}</b></div>;})}
+                {estimatedTaxAdded>0&&<div className={styles.taxPaymentRow}><span>Total pajak penambah</span><b className={styles.taxPlus}>+{rupiah(estimatedTaxAdded)}</b></div>}
+                {estimatedWithholding>0&&<div className={styles.taxPaymentRow}><span>Total potongan pajak</span><b className={styles.taxMinus}>−{rupiah(estimatedWithholding)}</b></div>}
+                <div className={styles.taxPaymentNet}><span>BERSIH DIBAYARKAN KE SUPPLIER</span><strong>{rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</strong></div>
+              </div>
+              <div className={styles.cashierActions}>
+                {withholdingTaxes.length>0&&<div className={styles.taxPaymentPicker}>
+                  <b>Pajak pada pembayaran</b>
+                  <small>Pilihan mengikuti pajak pada PO. Kasir dapat menyesuaikan jika diperlukan.</small>
+                  {withholdingTaxes.map(t=><label key={t.id} className={styles.cashierTaxChoice}>
+                    <input type="checkbox" checked={selectedWithholding.includes(t.id)} onChange={e=>setPaymentTaxSelections(old=>({...old,[payment.id]:e.target.checked?[...selectedWithholding,t.id]:selectedWithholding.filter(id=>id!==t.id)}))}/>
+                    <span>{t.code} · {t.name} · {t.ap_tax_treatment==="add"?"Penambah":"Potongan"} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
+                  </label>)}
+                </div>}
+                <PaymentEvidenceUploadForm
+                  busy={paymentBusy === payment.id}
+                  onUpload={form => void handlePaymentUpload(payment.id, form)}
+                />
+                <button className={styles.primary} type="button" onClick={() => void handlePay(payment.id)} disabled={paymentBusy === payment.id || docs.length === 0}>{paymentBusy === payment.id ? "Memproses..." : "Bayar Lunas"}</button>
+                {docs.length === 0 && <small>Unggah bukti transfer terlebih dahulu sebelum pembayaran dapat dieksekusi.</small>}
+              </div>
             </div>}
           </article>;
         })}
