@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { signOut, switchTenant, switchRole } from "@/app/login/actions";
 import styles from "./dashboard-shell.module.css";
 import NotificationPushControl from "@/components/notification-push-control";
@@ -128,12 +128,41 @@ export default function DashboardShell({ children, email, displayName, roles, is
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationWrapRef = useRef<HTMLDivElement>(null);
+  const profileWrapRef = useRef<HTMLDivElement>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState("");
   const [pushTestLoading, setPushTestLoading] = useState(false);
   const [pushTestMessage, setPushTestMessage] = useState("");
+
+  useEffect(() => {
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (notificationsOpen && !notificationWrapRef.current?.contains(target)) {
+        setNotificationsOpen(false);
+      }
+      if (profileOpen && !profileWrapRef.current?.contains(target)) {
+        setProfileOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setNotificationsOpen(false);
+        setProfileOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [notificationsOpen, profileOpen]);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("belanja-theme");
@@ -355,7 +384,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
           >☰</button>
           <div className={styles.topbarSpacer} />
           <div className={styles.topbarActions}>
-            <div className={styles.notificationWrap}>
+            <div className={styles.notificationWrap} ref={notificationWrapRef}>
               <button type="button" className={styles.iconButton} aria-label={unreadCount ? `Notifikasi, ${unreadCount} belum dibaca` : "Notifikasi"} aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((value) => !value); setProfileOpen(false); }}>
                 <span aria-hidden="true">🔔</span>
                 {unreadCount > 0 && <span className={styles.notificationBadge}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
@@ -401,7 +430,7 @@ export default function DashboardShell({ children, email, displayName, roles, is
                 </div>
               )}
             </div>
-            <div className={styles.profileWrap}>
+            <div className={styles.profileWrap} ref={profileWrapRef}>
               <button type="button" className={styles.profileButton} aria-expanded={profileOpen} onClick={() => { setProfileOpen((value) => !value); setNotificationsOpen(false); }}>
                 <span className={styles.profileAvatar}>{(displayName.trim()[0] || "U").toUpperCase()}</span>
                 <span className={styles.profileButtonName}>{displayName}</span>
