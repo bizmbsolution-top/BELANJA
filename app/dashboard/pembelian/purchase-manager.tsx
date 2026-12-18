@@ -693,7 +693,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const downPayment = request ? data.downPayments.find(dp => dp.purchase_request_id === request.id) : null;
           const dpPaidAmount = Number(downPayment?.paid_amount ?? 0);
           const withholdingTaxes=data.taxOptions.filter(t=>(payment.tax_component_ids??[]).includes(t.id)&&(t.tax_direction==="withholding"||t.tax_direction==="input"));
-          const selectedWithholding=(paymentTaxSelections[payment.id]??[]).filter(id=>withholdingTaxes.some(t=>t.id===id));
+          const selectedWithholding=(paymentTaxSelections[payment.id]??payment.tax_component_ids??[]).filter(id=>withholdingTaxes.some(t=>t.id===id));
           const taxBaseAmount=Number(receipt?.gross_purchase_amount??payment.amount);
           const estimatedTaxAdded=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_direction==="input"?(t.calculation_method==="percent"?taxBaseAmount*Number(t.default_value)/100:Number(t.default_value)):0);},0);
           const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_direction==="withholding"?(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value)):0);},0);
