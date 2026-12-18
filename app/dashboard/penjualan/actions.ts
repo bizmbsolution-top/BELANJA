@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { createHash } from "node:crypto";
 import { requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyTenantRoles } from "@/lib/notifications/delivery";
@@ -111,8 +112,19 @@ export async function saveSalesReceiptDraft(input:{salesOrderId:string;receivedW
   const uploadedPaths:string[]=[];
   try{
    const photoRows=[];
+   const {data:existingPhotos,error:existingPhotosError}=await admin.from("sales_order_documents").select("storage_path").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id).eq("document_type","buyer_receipt_photo");
+   if(existingPhotosError)throw new Error("Bukti foto penerimaan sebelumnya gagal diperiksa.");
+   const knownHashes=new Set<string>();
+   for(const existing of existingPhotos??[]){
+    const {data:blob}=await admin.storage.from(BA_BUCKET).download(existing.storage_path);
+    if(blob){const bytes=Buffer.from(await blob.arrayBuffer());knownHashes.add(createHash("sha256").update(bytes).digest("hex"));}
+   }
    for(let i=0;i<photoFiles.length;i++){
     const file=photoFiles[i];
+    const bytes=Buffer.from(await file.arrayBuffer());
+    const hash=createHash("sha256").update(bytes).digest("hex");
+    if(knownHashes.has(hash))continue;
+    knownHashes.add(hash);
     const safeName=file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_").slice(-100)||"foto-penerimaan.jpg";
     const path=actor.tenantId+"/"+order.id+"/receipt_"+crypto.randomUUID()+"_"+safeName;
     const {error:uploadError}=await admin.storage.from(BA_BUCKET).upload(path,file,{contentType:file.type,upsert:false});
