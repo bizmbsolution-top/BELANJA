@@ -71,7 +71,7 @@ export default async function PembelianPage() {
   ]);
 
   const { data: apTaxOptions } = await admin.from("sales_invoice_deduction_components")
-    .select("id,code,name,tax_type,tax_direction,calculation_method,default_value")
+    .select("id,code,name,tax_type,tax_direction,ar_tax_treatment,ap_tax_treatment,calculation_method,default_value")
     .eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AP"]).is("customer_id",null).order("sort_order");
   const taxIdsBySupplier=new Map<string,string[]>();
 
@@ -154,7 +154,7 @@ export default async function PembelianPage() {
       const receipt=(receipts ?? []).find(row=>row.id===payment.receipt_id);
       const request=receipt?(requests ?? []).find(row=>row.id===receipt.purchase_request_id):null;
       return {...payment,tax_component_ids:request?.ap_tax_enabled?request.ap_tax_component_ids??[]:[]};
-    }), taxOptions: (apTaxOptions ?? []).filter(t=>(t.tax_direction==="input"||t.tax_direction==="withholding")), lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
+    }), taxOptions: (apTaxOptions ?? []).filter(t=>(t.ap_tax_treatment==="add"||t.ap_tax_treatment==="withhold")), lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
     receiptDocs: signedReceiptDocs, paymentDocs: signedPaymentDocs, warehouseProjects: mappings ?? [],
     downPayments: downPayments ?? [], downPaymentOrders: downPaymentOrders ?? [], downPaymentDocs: signedDownPaymentDocs, supplierReceivables: supplierReceivables ?? [], receivableAllocations: receivableAllocations ?? [],
     supplierCredits: (supplierCredits ?? []).map(credit => ({
