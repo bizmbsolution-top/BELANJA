@@ -40,6 +40,9 @@ export default function SupplierManager({ initialSuppliers, history }: { initial
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -47,6 +50,63 @@ export default function SupplierManager({ initialSuppliers, history }: { initial
   }, [initialSuppliers, query]);
   const selected = initialSuppliers.find((s) => s.id === selectedId) ?? null;
   const selectedHistory = history.find((h) => h.supplierId === selectedId);
+  const inDateRange = (value: string | null | undefined) => {
+    if (!value) return !dateFrom && !dateTo;
+    const day = value.slice(0, 10);
+    return (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
+  };
+  const filteredPurchases = (selectedHistory?.purchases ?? []).filter((row) => inDateRange(row.request_date));
+  const filteredReceipts = (selectedHistory?.receipts ?? []).filter((row) => inDateRange(row.receipt_date));
+  const filteredPayments = (selectedHistory?.payments ?? []).filter((row) => inDateRange(row.paid_at || row.requested_at));
+  const filteredReceivables = (selectedHistory?.receivables ?? []).filter((row) => inDateRange(row.created_at));
+  const filteredAllocations = (selectedHistory?.allocations ?? []).filter((row) => inDateRange(row.created_at));
+  const filteredDownPayments = (selectedHistory?.downPayments ?? []).filter((row) => inDateRange(row.paid_at || row.requested_at));
+  const filteredCredits = (selectedHistory?.returnCredits ?? []).filter((row) => inDateRange(row.created_at));
+
+  function exportExcel() {
+    if (!selected || !selectedHistory) return;
+    const escapeCell = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const rows: string[][] = [];
+    const add = (...values: unknown[]) => rows.push(values.map((value) => String(value ?? "")));
+    add("Laporan Supplier", selected.name);
+    add("Periode", dateFrom || "Awal", dateTo || "Sekarang");
+    add("");
+    if (tab === "profil") {
+      add("Informasi", "Nilai");
+      add("Kode Supplier", selected.code); add("Nama Supplier", selected.name);
+      add("Kontak", selected.contact_person); add("Telepon", selected.phone);
+      add("Email", selected.email); add("Alamat", selected.address);
+      add("Status", selected.is_active ? "Aktif" : "Nonaktif");
+      add(""); add("Aktivitas pembelian pada periode", "Jumlah");
+      add("Purchase Order", filteredPurchases.length);
+      add("Penerimaan", filteredReceipts.length);
+      add("Pembayaran", filteredPayments.length);
+    } else if (tab === "transaksi") {
+      add("Kode PO", "Tanggal", "Proyek", "Status PO", "Kode Penerimaan", "Status Penerimaan", "Berat Diterima (kg)", "Nilai Barang", "Kode Pembayaran", "Status Pembayaran", "Tagihan");
+      filteredPurchases.forEach((po) => {
+        const receipt = selectedHistory.receipts.find((r) => r.purchase_request_id === po.id);
+        const payment = receipt ? selectedHistory.payments.find((p) => p.receipt_id === receipt.id) : undefined;
+        const project = selectedHistory.projects.find((p) => p.id === po.project_id);
+        add(po.code, date(po.request_date), project ? project.code + " - " + project.name : "", po.status, receipt?.code, receipt?.status, receipt?.accepted_weight_kg, receipt?.gross_purchase_amount, payment?.code, payment?.status, payment?.amount);
+      });
+    } else {
+      add("Jenis", "Kode / Referensi", "Tanggal", "Status", "Nilai Awal / Tagihan", "Sudah Dibayar / Dialokasikan", "Saldo");
+      filteredReceivables.forEach((r) => add("Piutang supplier", r.id, date(r.created_at), r.status, r.original_amount, Number(r.original_amount) - Number(r.remaining_amount), r.remaining_amount));
+      filteredPayments.forEach((p) => add("Tagihan tenant", p.code, date(p.paid_at || p.requested_at), p.status, p.amount, p.paid_amount, outstanding(p)));
+      filteredDownPayments.forEach((d) => add("DP", d.code, date(d.paid_at || d.requested_at), d.status, d.amount, d.paid_amount, Math.max(0, Number(d.amount) - Number(d.paid_amount ?? 0))));
+      filteredCredits.forEach((cr) => add("Kredit return", cr.id, date(cr.created_at), cr.status, cr.credit_amount, Number(cr.credit_amount) - Number(cr.remaining_amount), cr.remaining_amount));
+      filteredAllocations.forEach((al) => add("Alokasi piutang", al.id, date(al.created_at), al.reversed_at ? "Dibatalkan" : "Aktif", al.amount, al.reversed_at ? 0 : al.amount, al.reversed_at ? al.amount : 0));
+    }
+    const html = '<html><head><meta charset="utf-8"></head><body><table border="1">' + rows.map((row) => "<tr>" + row.map((cell) => "<td>" + escapeCell(cell) + "</td>").join("") + "</tr>").join("") + "</table></body></html>";
+    const blob = new Blob(["\ufeff", html], { type: "application/vnd.ms-excel;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "laporan-supplier-" + selected.code + "-" + tab + ".xls";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
 
   function startNew() { setEditingId(null); setForm(EMPTY_FORM); setErrorMessage(""); setFormOpen(true); }
   function startEdit(s: Supplier) {
@@ -97,30 +157,54 @@ export default function SupplierManager({ initialSuppliers, history }: { initial
         <section className={styles.detailPanel} role="dialog" aria-modal="true" aria-labelledby="supplier-detail-title">
           <header className={styles.detailHeader}><div><span className={styles.code}>{selected.code}</span><h2 id="supplier-detail-title">{selected.name}</h2><p>{selected.contact_person || "Kontak belum diisi"}{selected.phone ? " · " + selected.phone : ""}</p></div><button className={styles.closeButton} type="button" onClick={() => setSelectedId(null)} aria-label="Tutup detail">×</button></header>
           <div className={styles.tabs}><button className={tab === "profil" ? styles.tabActive : ""} onClick={() => setTab("profil")}>Profil</button><button className={tab === "transaksi" ? styles.tabActive : ""} onClick={() => setTab("transaksi")}>Transaksi ({selectedHistory.purchases.length})</button><button className={tab === "keuangan" ? styles.tabActive : ""} onClick={() => setTab("keuangan")}>Keuangan</button></div>
-          <div className={styles.detailBody}>
-            {tab === "profil" && <div className={styles.profileGrid}>
-              <div><span>Nama kontak</span><strong>{selected.contact_person || "—"}</strong></div><div><span>Telepon</span><strong>{selected.phone || "—"}</strong></div><div><span>Email</span><strong>{selected.email || "—"}</strong></div><div><span>Status</span><strong>{selected.is_active ? "Aktif" : "Nonaktif"}</strong></div><div className={styles.wide}><span>Alamat</span><strong>{selected.address || "—"}</strong></div><div className={styles.wide}><span>Catatan</span><strong>{selected.notes || "—"}</strong></div>
+          <div className={styles.reportToolbar}>
+            <div className={styles.dateFilters}>
+              <label>Dari tanggal<input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} /></label>
+              <label>Sampai tanggal<input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} /></label>
+              <button type="button" className={styles.clearFilter} onClick={() => { setDateFrom(""); setDateTo(""); }}>Reset</button>
+            </div>
+            <div className={styles.exportActions}>
+              <button type="button" className={styles.exportButton} onClick={exportExcel}>Ekspor Excel</button>
+              <button type="button" className={styles.exportButton} onClick={() => window.print()}>Cetak / PDF</button>
+            </div>
+          </div>
+          <div className={styles.detailBody} id="supplier-report-content">
+            {tab === "profil" && <div className={styles.reportSection}>
+              <div className={styles.profileGrid}>
+                <div><span>Kode Supplier</span><strong>{selected.code}</strong></div><div><span>Status</span><strong>{selected.is_active ? "Aktif" : "Nonaktif"}</strong></div>
+                <div><span>Nama kontak</span><strong>{selected.contact_person || "—"}</strong></div><div><span>Telepon</span><strong>{selected.phone || "—"}</strong></div>
+                <div><span>Email</span><strong>{selected.email || "—"}</strong></div><div><span>Alamat</span><strong>{selected.address || "—"}</strong></div><div className={styles.wide}><span>Catatan</span><strong>{selected.notes || "—"}</strong></div>
+              </div>
+              <h3>Aktivitas pada periode terpilih</h3>
+              <div className={styles.financeCards}><div><span>Purchase Order</span><strong>{filteredPurchases.length}</strong></div><div><span>Penerimaan</span><strong>{filteredReceipts.length}</strong></div><div><span>Tagihan pembayaran</span><strong>{filteredPayments.length}</strong></div><div><span>Piutang tercatat</span><strong>{money(sum(filteredReceivables.map((r) => r.original_amount)))}</strong></div></div>
             </div>}
-            {tab === "transaksi" && <div className={styles.historyList}>
-              {!selectedHistory.purchases.length && <p className={styles.emptyText}>Belum ada transaksi pembelian.</p>}
-              {selectedHistory.purchases.map((po) => {
-                const receipt = selectedHistory.receipts.find((r) => r.purchase_request_id === po.id);
-                const payment = receipt ? selectedHistory.payments.find((p) => p.receipt_id === receipt.id) : undefined;
-                const project = selectedHistory.projects.find((p) => p.id === po.project_id);
-                return <article className={styles.historyItem} key={po.id}><div className={styles.historyTitle}><strong>{po.code}</strong><span>{date(po.request_date)}</span></div><p>{project ? project.code + " · " + project.name : "Proyek"} · {po.status}</p><div className={styles.historyMeta}><span>Penerimaan: {receipt?.code ?? "Belum ada"}</span><span>{receipt?.status ?? "—"}</span></div><div className={styles.historyMeta}><span>Pembayaran: {payment?.code ?? "Belum dibuat"}</span><b>{payment ? money(payment.amount) : "—"}</b></div><small>Status bayar: {payment?.status ?? "Belum ada tagihan"}</small></article>;
-              })}
+            {tab === "transaksi" && <div className={styles.tableWrap}>
+              <table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Kode PO</th><th>Proyek</th><th>Status PO</th><th>Penerimaan</th><th>Berat diterima</th><th>Nilai barang</th><th>Pembayaran</th><th>Status bayar</th><th>Tagihan</th></tr></thead><tbody>
+                {filteredPurchases.map((po) => {
+                  const receipt = selectedHistory.receipts.find((r) => r.purchase_request_id === po.id);
+                  const payment = receipt ? selectedHistory.payments.find((p) => p.receipt_id === receipt.id) : undefined;
+                  const project = selectedHistory.projects.find((p) => p.id === po.project_id);
+                  return <tr key={po.id}><td>{date(po.request_date)}</td><td><b>{po.code}</b></td><td>{project ? project.code + " · " + project.name : "—"}</td><td>{po.status}</td><td>{receipt?.code ?? "—"}</td><td>{receipt?.accepted_weight_kg != null ? receipt.accepted_weight_kg + " kg" : "—"}</td><td>{receipt ? money(receipt.gross_purchase_amount) : "—"}</td><td>{payment?.code ?? "—"}</td><td>{payment?.status ?? "—"}</td><td>{payment ? money(payment.amount) : "—"}</td></tr>;
+                })}
+                {!filteredPurchases.length && <tr><td colSpan={10} className={styles.tableEmpty}>Tidak ada transaksi pada periode ini.</td></tr>}
+              </tbody></table>
             </div>}
             {tab === "keuangan" && (() => {
-              const receivable = sum(selectedHistory.receivables.filter((r) => Number(r.remaining_amount) > 0).map((r) => r.remaining_amount));
-              const payable = sum(selectedHistory.payments.map(outstanding));
-              const paid = sum(selectedHistory.payments.map((p) => p.paid_amount));
-              const credit = sum(selectedHistory.returnCredits.filter((c) => ["available", "partially_used"].includes(c.status)).map((c) => c.remaining_amount));
+              const receivable = sum(filteredReceivables.filter((r) => Number(r.remaining_amount) > 0).map((r) => r.remaining_amount));
+              const payable = sum(filteredPayments.map(outstanding));
+              const paid = sum(filteredPayments.map((p) => p.paid_amount));
+              const credit = sum(filteredCredits.filter((cr) => ["available", "partially_used"].includes(cr.status)).map((cr) => cr.remaining_amount));
               return <div className={styles.financeView}>
-                <div className={styles.financeCards}><div><span>Piutang supplier</span><strong className={styles.positive}>{money(receivable)}</strong></div><div><span>Hutang tenant</span><strong className={styles.negative}>{money(payable)}</strong></div><div><span>Sudah dibayar</span><strong>{money(paid)}</strong></div><div><span>Kredit Return Supplier</span><strong>{money(credit)}</strong></div></div>
-                <h3>Piutang supplier</h3>{selectedHistory.receivables.length ? selectedHistory.receivables.map((r) => <article className={styles.financeRow} key={r.id}><div><b>{money(r.original_amount)}</b><small>{date(r.created_at)} · {r.status}</small>{r.supplier_decision_note && <small>{r.supplier_decision_note}</small>}</div><strong>Sisa {money(r.remaining_amount)}</strong></article>) : <p className={styles.emptyText}>Tidak ada piutang supplier.</p>}
-                <h3>Tagihan & pembayaran tenant</h3>{selectedHistory.payments.length ? selectedHistory.payments.map((p) => <article className={styles.financeRow} key={p.id}><div><b>{p.code}</b><small>{date(p.requested_at)} · {p.status}</small></div><div><strong>{money(p.amount)}</strong><small>Belum dibayar {money(outstanding(p))}</small></div></article>) : <p className={styles.emptyText}>Belum ada tagihan pembayaran.</p>}
-                <h3>DP & kredit retur</h3>{selectedHistory.downPayments.map((d) => <article className={styles.financeRow} key={d.id}><div><b>DP · {d.code}</b><small>{date(d.requested_at)} · {d.status}</small></div><strong>{money(d.paid_amount ?? d.amount)}</strong></article>)}{selectedHistory.returnCredits.map((c) => <article className={styles.financeRow} key={c.id}><div><b>Kredit Return Supplier</b><small>{date(c.created_at)} · {c.status}</small></div><strong>Sisa {money(c.remaining_amount)}</strong></article>)}
-                <p className={styles.disclaimer}>Piutang supplier, tagihan pembelian, DP, dan kredit retur dicatat terpisah. Saldo hanya dihitung dari transaksi yang tercatat.</p>
+                <div className={styles.financeCards}><div><span>Piutang supplier tersisa</span><strong className={styles.positive}>{money(receivable)}</strong></div><div><span>Hutang tenant</span><strong className={styles.negative}>{money(payable)}</strong></div><div><span>Sudah dibayar</span><strong>{money(paid)}</strong></div><div><span>Kredit Return tersisa</span><strong>{money(credit)}</strong></div></div>
+                <h3>Piutang supplier</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Referensi</th><th>Status</th><th>Nilai awal</th><th>Sisa piutang</th><th>Catatan</th></tr></thead><tbody>{filteredReceivables.map((r) => <tr key={r.id}><td>{date(r.created_at)}</td><td>{r.source_receipt_id || r.source_down_payment_id || r.id}</td><td>{r.status}</td><td>{money(r.original_amount)}</td><td>{money(r.remaining_amount)}</td><td>{r.supplier_decision_note || "—"}</td></tr>)}{!filteredReceivables.length && <tr><td colSpan={6} className={styles.tableEmpty}>Tidak ada piutang pada periode ini.</td></tr>}</tbody></table></div>
+                <h3>Tagihan & pembayaran tenant</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Kode</th><th>Status</th><th>Nilai tagihan</th><th>Sudah dibayar</th><th>Sisa</th></tr></thead><tbody>{filteredPayments.map((p) => <tr key={p.id}><td>{date(p.paid_at || p.requested_at)}</td><td>{p.code}</td><td>{p.status}</td><td>{money(p.amount)}</td><td>{money(p.paid_amount)}</td><td>{money(outstanding(p))}</td></tr>)}{!filteredPayments.length && <tr><td colSpan={6} className={styles.tableEmpty}>Tidak ada tagihan pada periode ini.</td></tr>}</tbody></table></div>
+                <h3>DP & kredit retur</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Jenis</th><th>Tanggal</th><th>Kode</th><th>Status</th><th>Nilai</th><th>Sudah digunakan / dibayar</th><th>Sisa</th></tr></thead><tbody>
+                  {filteredDownPayments.map((d) => <tr key={d.id}><td>DP</td><td>{date(d.paid_at || d.requested_at)}</td><td>{d.code}</td><td>{d.status}</td><td>{money(d.amount)}</td><td>{money(d.paid_amount)}</td><td>{money(Math.max(0, Number(d.amount) - Number(d.paid_amount ?? 0)))}</td></tr>)}
+                  {filteredCredits.map((cr) => <tr key={cr.id}><td>Kredit Return</td><td>{date(cr.created_at)}</td><td>—</td><td>{cr.status}</td><td>{money(cr.credit_amount)}</td><td>{money(Number(cr.credit_amount) - Number(cr.remaining_amount))}</td><td>{money(cr.remaining_amount)}</td></tr>)}
+                  {!filteredDownPayments.length && !filteredCredits.length && <tr><td colSpan={7} className={styles.tableEmpty}>Tidak ada DP atau kredit retur pada periode ini.</td></tr>}
+                </tbody></table></div>
+                <h3>Riwayat alokasi piutang</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Referensi</th><th>Status</th><th>Nilai alokasi</th><th>Catatan pembatalan</th></tr></thead><tbody>{filteredAllocations.map((a) => <tr key={a.id}><td>{date(a.created_at)}</td><td>{a.purchase_request_id || a.receipt_id || a.id}</td><td>{a.reversed_at ? "Dibatalkan" : "Aktif"}</td><td>{money(a.amount)}</td><td>{a.reversal_reason || "—"}</td></tr>)}{!filteredAllocations.length && <tr><td colSpan={5} className={styles.tableEmpty}>Tidak ada alokasi piutang pada periode ini.</td></tr>}</tbody></table></div>
+                <p className={styles.disclaimer}>Piutang supplier, tagihan pembelian, DP, alokasi piutang, dan kredit retur dicatat terpisah. Filter tanggal mengikuti tanggal transaksi masing-masing.</p>
               </div>;
             })()}
           </div>
