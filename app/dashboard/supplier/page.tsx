@@ -28,7 +28,7 @@ export default async function SupplierPage() {
   for (const link of taxLinks ?? []) taxIdsBySupplier.set(link.supplier_id, [...(taxIdsBySupplier.get(link.supplier_id) ?? []), link.component_id]);
   const suppliers = (supplierRows ?? []).map(s => ({...s, tax_component_ids: taxIdsBySupplier.get(s.id) ?? []})) as Supplier[];
   const supplierIds = suppliers.map((row) => row.id);
-  if (!supplierIds.length) return <SupplierManager initialSuppliers={[]} history={[]} taxOptions={taxOptions ?? []} />;
+  if (!supplierIds.length) return <SupplierManager initialSuppliers={[]} history={[]} taxOptions={(taxOptions ?? []).filter(t => (t.tax_type==="PPN" && t.tax_direction==="input") || (t.tax_type==="PPH" && t.tax_direction==="withholding"))} />;
 
   const { data: purchaseRows, error: purchaseError } = await admin
     .from("purchase_requests")
