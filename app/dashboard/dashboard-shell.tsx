@@ -424,7 +424,9 @@ export default function DashboardShell({ children, email, displayName, roles, is
                             ? `/dashboard/pembelian?open=dp&downPaymentId=${encodeURIComponent(item.entity_id)}`
                             : item.entity_id && item.entity_type === "expense" && ["expense.submitted", "expense.paid"].includes(item.event_key ?? "")
                               ? `/dashboard/pengeluaran?expenseId=${encodeURIComponent(item.entity_id)}`
-                              : item.entity_id && item.entity_type === "sales_order" && ["sales.goods_dispatched_from_stock", "sales.goods_received_at_customer"].includes(item.event_key ?? "")
+                              : item.entity_id && item.entity_type === "purchase_receipt" && item.event_key === "purchase.receipt.completed"
+                               ? `/dashboard/pembelian?receiptId=${encodeURIComponent(item.entity_id)}`
+                               : item.entity_id && item.entity_type === "sales_order" && ["sales.goods_dispatched_from_stock", "sales.goods_received_at_customer"].includes(item.event_key ?? "")
                                 ? `/dashboard/penjualan?salesOrderId=${encodeURIComponent(item.entity_id)}`
                                 : item.entity_id && item.entity_type === "fund_request" && ["fund_request.created", "fund_request.paid"].includes(item.event_key ?? "")
                                 ? `/dashboard/permintaan-penggunaan-dana?requestId=${encodeURIComponent(item.entity_id)}`
