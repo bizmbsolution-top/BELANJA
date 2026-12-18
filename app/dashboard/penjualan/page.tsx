@@ -9,12 +9,16 @@ export default async function PenjualanPage(){
  if(!broad){const {data:s}=await admin.from("tenant_user_work_scopes").select("scope_mode,resource_ids").eq("tenant_id", actor.tenantId).eq("user_id",actor.userId).eq("dimension","project").maybeSingle();if(!s)projectIds=[];else if(s.scope_mode==="all")projectIds=null;else if(s.scope_mode==="selected")projectIds=s.resource_ids??[];else projectIds=[];}
  let warehouseIds:string[]|null=null;
  if(!broad){const {data:s}=await admin.from("tenant_user_work_scopes").select("scope_mode,resource_ids").eq("tenant_id", actor.tenantId).eq("user_id",actor.userId).eq("dimension","warehouse").maybeSingle();if(!s)warehouseIds=[];else if(s.scope_mode==="all")warehouseIds=null;else if(s.scope_mode==="selected")warehouseIds=s.resource_ids??[];else warehouseIds=[];}
- const [{data:projects},{data:warehouses},{data:mappings},{data:customers}]=await Promise.all([
+ const [{data:projects},{data:warehouses},{data:mappings},{data:customers},{data:taxOptions},{data:customerTaxLinks}]=await Promise.all([
   admin.from("projects").select("id,code,name").eq("tenant_id", actor.tenantId).eq("is_active",true).order("name"),
   admin.from("warehouses").select("id,code,name").eq("tenant_id", actor.tenantId).eq("is_active",true).order("name"),
   admin.from("warehouse_projects").select("project_id,warehouse_id").eq("tenant_id", actor.tenantId),
-  admin.from("customers").select("id,code,name,billing_address,customer_warehouse_addresses(id,label,address,is_active)").eq("is_active",true).eq("tenant_id", actor.tenantId).eq("is_active",true).order("name")
+  admin.from("customers").select("id,code,name,billing_address,customer_warehouse_addresses(id,label,address,is_active)").eq("tenant_id", actor.tenantId).eq("is_active",true).order("name"),
+  admin.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,calculation_method,default_value").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).is("customer_id",null).order("sort_order"),
+  admin.from("customer_tax_components").select("customer_id,component_id").eq("tenant_id",actor.tenantId)
  ]);
+ const taxIdsByCustomer=new Map<string,string[]>();
+ for(const link of customerTaxLinks??[])taxIdsByCustomer.set(link.customer_id,[...(taxIdsByCustomer.get(link.customer_id)??[]),link.component_id]);
  const scopedProjects=(projects??[]).filter(p=>projectIds===null||projectIds.includes(p.id));
  const scopedWarehouses=(warehouses??[]).filter(w=>(warehouseIds===null||warehouseIds.includes(w.id))&&(mappings??[]).some(m=>m.warehouse_id===w.id&&scopedProjects.some(p=>p.id===m.project_id)));
  const pids=scopedProjects.map(p=>p.id), wids=scopedWarehouses.map(w=>w.id);
@@ -44,6 +48,6 @@ export default async function PenjualanPage(){
  const {data:receiptDrafts}=visibleOrders.length?await admin.from("sales_order_receipt_drafts").select("sales_order_id,received_weight_kg,final_grade_value,final_grade_unit,final_price_per_kg,ba_number,ba_date,discrepancy_notes,payment_terms_days,updated_at").eq("tenant_id",actor.tenantId).in("sales_order_id",visibleOrders.map(o=>o.id)): {data:[]};
  const signedDocuments=await Promise.all((documents??[]).map(async doc=>{const {data}=await admin.storage.from("sales-buyer-ba-evidence").createSignedUrl(doc.storage_path,3600);return {...doc,signed_url:data?.signedUrl??null};}));
 
- const data:SalesPageData={actorRoles:actor.tenantRole === "superadmin"?["Superadmin"]:actor.activeRole?[actor.activeRole]:[],projects:scopedProjects,warehouses:scopedWarehouses,warehouseProjects:mappings??[],customers:(customers??[]).map(c=>({...c,warehouse_addresses:(c.customer_warehouse_addresses??[]).filter(a=>a.is_active)})),lots:eligibleLots.map(l=>({...l,available_weight_kg:available.find(a=>a.id===l.id)?.available_weight_kg??0,category_name:(categories??[]).find(c=>c.id===l.category_id)?.name??"—",supplier_name:(suppliers??[]).find(s=>s.id===l.supplier_id)?.name??"—"})),orders:visibleOrders,allocations:(allocations??[]).filter(a=>visibleOrderIds.has(a.sales_order_id)),documents:signedDocuments,receiptDrafts:receiptDrafts??[],categories:categories??[],suppliers:suppliers??[]};
+ const data:SalesPageData={actorRoles:actor.tenantRole === "superadmin"?["Superadmin"]:actor.activeRole?[actor.activeRole]:[],projects:scopedProjects,warehouses:scopedWarehouses,warehouseProjects:mappings??[],customers:(customers??[]).map(c=>({...c,tax_component_ids:taxIdsByCustomer.get(c.id)??[],warehouse_addresses:(c.customer_warehouse_addresses??[]).filter(a=>a.is_active)})),lots:eligibleLots.map(l=>({...l,available_weight_kg:available.find(a=>a.id===l.id)?.available_weight_kg??0,category_name:(categories??[]).find(c=>c.id===l.category_id)?.name??"—",supplier_name:(suppliers??[]).find(s=>s.id===l.supplier_id)?.name??"—"})),orders:visibleOrders,allocations:(allocations??[]).filter(a=>visibleOrderIds.has(a.sales_order_id)),documents:signedDocuments,receiptDrafts:receiptDrafts??[],categories:categories??[],suppliers:suppliers??[],taxOptions:taxOptions??[]};
  return <SalesManager data={data}/>;
 }
