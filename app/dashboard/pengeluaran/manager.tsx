@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { cancelExpense, createExpenseDraft, deleteExpenseDocument, openExpenseDocument, openExpensePaymentEvidence, payExpense, submitExpense, updateExpenseDraft, uploadExpenseDocuments, uploadExpensePaymentEvidence } from "./actions";
 import styles from "./expenses.module.css";
@@ -37,6 +37,18 @@ export default function ExpenseManager({categories,projects,initialItems,balance
   const [description,setDescription]=useState(""),[amount,setAmount]=useState("");
   const [busyId,setBusyId]=useState(""),[cancelId,setCancelId]=useState(""),[cancelReason,setCancelReason]=useState("");
   const [paymentMethods,setPaymentMethods]=useState<Record<string,string>>({});
+  useEffect(()=>{
+    const expenseId=new URLSearchParams(window.location.search).get("expenseId");
+    if(!expenseId)return;
+    const item=initialItems.find(row=>row.id===expenseId);
+    if(!item)return;
+    setSelectedStatus(item.status);
+    setSelectedDetailId(item.id);
+    setFilter("Semua");
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      document.getElementById(`expense-${expenseId}`)?.scrollIntoView({behavior:"smooth",block:"center"});
+    }));
+  },[initialItems]);
   const filtered=useMemo(()=>initialItems.filter(item=>{
     const q=query.trim().toLowerCase();
     const match=!q||[item.code,item.description,item.projects?.name,item.expense_categories?.name].some(v=>v?.toLowerCase().includes(q));
@@ -123,7 +135,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
       <div className={styles.summary}>{projects.map(p=><div key={p.id}><strong>{money(balances[p.id]??0)}</strong><span>{p.code} · {p.name}</span></div>)}</div>
     </section>}
     {canPay&&selectedStatus==="Menunggu Pembayaran"&&<section className={styles.panel}><div className={styles.listHead}><div><h2>Antrean Pembayaran Kasir</h2><p>{paymentQueue.length} voucher menunggu penyelesaian · pembayaran harus penuh</p></div><button type="button" className={styles.backButton} onClick={()=>{setSelectedStatus("");setSelectedDetailId("");}}>Kembali ke Status</button></div>
-      {!paymentQueue.length?<div className={styles.empty}><h3>Antrean pembayaran kosong</h3><p>Voucher yang sudah disubmit staf akan muncul di sini.</p></div>:<div className={styles.list}>{paymentQueue.filter(item=>!selectedDetailId||item.id===selectedDetailId).map(item=><article className={styles.item} key={item.id}>
+      {!paymentQueue.length?<div className={styles.empty}><h3>Antrean pembayaran kosong</h3><p>Voucher yang sudah disubmit staf akan muncul di sini.</p></div>:<div className={styles.list}>{paymentQueue.filter(item=>!selectedDetailId||item.id===selectedDetailId).map(item=><article className={styles.item} id={`expense-${item.id}`} key={item.id}>
         <button type="button" className={styles.cardOpen} onClick={()=>setSelectedDetailId(item.id)}><div className={styles.itemTop}><div><span className={styles.code}>{item.code}</span><span className={styles.pending}>Menunggu Pembayaran</span></div><time>{date(item.expense_date)}</time></div>
         <div className={styles.itemMain}><div><h3>{item.code} · {item.description}</h3><p>{item.projects?item.projects.code+" · "+item.projects.name:"Project tidak tersedia"} · {item.expense_categories?.name??"Kategori tidak tersedia"}</p></div><strong className={styles.amount}>{money(Number(item.amount))}</strong></div><div className={styles.applicant}><div><span>Pengaju</span><strong>{item.applicant?.name ?? "Nama tidak tersedia"}</strong></div><div><span>Role</span><strong>{item.applicant?.roles?.join(" · ") || "Role tidak tersedia"}</strong></div></div></button>{selectedDetailId===item.id&&<div className={styles.detailBody}><div className={styles.detailToolbar}><strong>Detail Pembayaran · {item.code}</strong><button type="button" onClick={()=>setSelectedDetailId("")}>Kembali ke Daftar</button></div>
         <section className={styles.settlementPanel}><div className={styles.settlementHeading}><span>SETTLEMENT KASIR</span><strong>Proses pembayaran voucher</strong></div><div className={styles.executeForm}>
