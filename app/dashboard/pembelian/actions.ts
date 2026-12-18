@@ -244,8 +244,8 @@ export async function payPurchasePayment(paymentRequestId: string, taxComponentI
     const admin=createAdminClient();
     if(taxIds.length){
       const {data:links,error:linkError}=await admin.from("supplier_tax_components").select("component_id").eq("tenant_id",actor.tenantId).eq("supplier_id",context.request.supplier_id).in("component_id",taxIds);
-      const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AP"]).in("tax_type",["PPH","PPN"]).in("tax_direction",["withholding","input"]).is("customer_id",null).in("id",taxIds);
-      if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length)return{ok:false,error:"PPh harus aktif, tersedia untuk AP, dan telah dipilih pada Master Supplier."};
+      const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id,tax_type,tax_direction").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AP"]).is("customer_id",null).in("id",taxIds);
+      if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length||(components??[]).some(x=>!((x.tax_type==="PPH"&&x.tax_direction==="withholding")||(x.tax_type==="PPN"&&x.tax_direction==="input"))))return{ok:false,error:"Pajak harus berupa PPN Masukan atau PPh Pemotongan yang aktif dan dipilih pada Master Supplier."};
     }
     const {error}=await admin.rpc("pay_purchase_payment_with_audit",{p_payment_request_id:paymentRequestId,p_actor_user_id:actor.userId,p_tax_component_ids:taxIds});
     if(error) return {ok:false,error:error.message.toLowerCase().includes("insufficient")?"Saldo Kasir Project tidak mencukupi. Pembayaran diblokir; tidak ada pembayaran parsial.":"Pembayaran gagal. Pastikan bukti Transfer sudah diunggah."};
