@@ -13,7 +13,13 @@ export type SalesReportOrder = {
   final_amount: number | null; ba_number: string | null; ba_date: string;
   dispatched_weight_kg: number | null; received_weight_kg: number | null;
   dispatched_purchase_cost: number | null; pph_rate: number | null; pph_amount: number | null;
+  tax_additions_amount: number | null; tax_deductions_amount: number | null;
   initial_ar_amount: number | null; due_date: string | null; hpp: number; receipts: SalesReportReceipt[];
+};
+export type SalesReportTaxLine = {
+  id: string; sales_order_id: string; code_snapshot: string; name_snapshot: string;
+  tax_type: string; tax_direction: string; ar_tax_treatment: string;
+  calculation_method: string; calculation_value: number; base_amount: number; tax_amount: number;
 };
 type NameRow = { id: string; name?: string; code?: string };
 type ProjectRow = { id: string; code: string; name: string };
@@ -22,7 +28,7 @@ const money = (value: number) => new Intl.NumberFormat("id-ID", { style: "curren
 const number = (value: number) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
 const date = (value: string | null) => value ? new Date(value + "T00:00:00Z").toLocaleDateString("id-ID", { timeZone: "UTC" }) : "—";
 
-export default function SalesReport({ orders, customers, projects }: { orders: SalesReportOrder[]; customers: NameRow[]; projects: ProjectRow[] }) {
+export default function SalesReport({ orders, customers, projects, taxLines }: { orders: SalesReportOrder[]; customers: NameRow[]; projects: ProjectRow[]; taxLines: SalesReportTaxLine[] }) {
   const [activeWidget, setActiveWidget] = useState<WidgetKey | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [from, setFrom] = useState("");
@@ -44,6 +50,11 @@ export default function SalesReport({ orders, customers, projects }: { orders: S
       received: sum.received + received, count: sum.count + 1 };
   }, { revenue: 0, hpp: 0, weight: 0, received: 0, count: 0 }), [filtered]);
   const selected = filtered.find(order => order.id === selectedId) ?? null;
+  const selectedTaxLines = selected ? taxLines.filter(line => line.sales_order_id === selected.id) : [];
+  const selectedTaxAdditions = selectedTaxLines.filter(line => line.ar_tax_treatment === "add").reduce((sum, line) => sum + Number(line.tax_amount ?? 0), 0);
+  const selectedTaxDeductions = selectedTaxLines.filter(line => line.ar_tax_treatment === "withhold").reduce((sum, line) => sum + Number(line.tax_amount ?? 0), 0);
+  const selectedPph23 = selectedTaxLines.filter(line => line.tax_type === "PPH" && line.code_snapshot === "PPH23" && line.ar_tax_treatment === "withhold").reduce((sum, line) => sum + Number(line.tax_amount ?? 0), 0);
+  const selectedNetReceivable = selected ? Number(selected.initial_ar_amount ?? (Number(selected.final_amount ?? 0) + Number(selected.tax_additions_amount ?? selectedTaxAdditions) - Number(selected.tax_deductions_amount ?? selectedTaxDeductions))) : 0;
   const widgets: { key: WidgetKey; label: string; value: string; hint: string }[] = [
     { key: "revenue", label: "Penjualan Bruto", value: money(totals.revenue), hint: "Nilai seluruh BA final" },
     { key: "ba", label: "Jumlah BA Final", value: number(totals.count), hint: "Transaksi penjualan selesai" },
@@ -83,11 +94,15 @@ export default function SalesReport({ orders, customers, projects }: { orders: S
           <article><span>Penjualan Bruto</span><b>{money(Number(selected.final_amount ?? 0))}</b></article>
           <article><span>HPP Lot</span><b>{money(Number(selected.hpp ?? 0))}</b></article>
           <article><span>Laba Kotor</span><b>{money(Number(selected.final_amount ?? 0) - Number(selected.hpp ?? 0))}</b></article>
-          <article><span>PPh Pembeli</span><b>{money(Number(selected.pph_amount ?? 0))} ({Number(selected.pph_rate ?? 0)}%)</b></article>
-          <article><span>AR Awal</span><b>{selected.initial_ar_amount == null ? "Belum tersedia" : money(Number(selected.initial_ar_amount))}</b></article>
-          <article><span>Outstanding</span><b>{selected.initial_ar_amount == null ? "Perlu rekonsiliasi" : money(Math.max(0, Number(selected.initial_ar_amount) - selected.receipts.reduce((sum, receipt) => sum + Number(receipt.amount ?? 0), 0)))}</b></article>
+          <article><span>PPh23 Dipotong</span><b>{money(selectedPph23 || Number(selected.pph_amount ?? 0))}</b></article>
+          <article><span>Total Pajak Penambah</span><b>{money(Number(selected.tax_additions_amount ?? selectedTaxAdditions))}</b></article>
+          <article><span>Total Pajak Dipotong</span><b>{money(Number(selected.tax_deductions_amount ?? selectedTaxDeductions))}</b></article>
+          <article><span>Nilai Bersih / Piutang Awal</span><b>{money(selectedNetReceivable)}</b></article>
+          <article><span>Outstanding</span><b>{money(Math.max(0, selectedNetReceivable - selected.receipts.reduce((sum, receipt) => sum + Number(receipt.amount ?? 0), 0)))}</b></article>
           <article><span>Jatuh Tempo</span><b>{date(selected.due_date)}</b></article>
         </div>
+        <div className={styles.subHead}><h3>Rincian Pajak pada BA</h3><strong>{money(Number(selected.tax_additions_amount ?? selectedTaxAdditions) - Number(selected.tax_deductions_amount ?? selectedTaxDeductions))}</strong></div>
+        {!selectedTaxLines.length ? <p className={styles.empty}>Tidak ada pajak yang diterapkan pada transaksi ini.</p> : <div className={styles.receipts}>{selectedTaxLines.map(line => <article key={line.id}><b>{line.code_snapshot} · {line.name_snapshot}</b><span>{line.calculation_method === "percent" ? number(Number(line.calculation_value)) + "%" : "Nominal tetap"} · {line.ar_tax_treatment === "withhold" ? "Dipotong dari tagihan" : "Ditambahkan ke tagihan"}</span><small>Dasar {money(Number(line.base_amount))} · Nilai pajak {money(Number(line.tax_amount))}</small></article>)}</div>}
         <div className={styles.subHead}><h3>Riwayat Penerimaan Pembeli</h3><strong>{money(selected.receipts.reduce((sum, receipt) => sum + Number(receipt.amount ?? 0), 0))}</strong></div>
         {!selected.receipts.length ? <p className={styles.empty}>Belum ada pembayaran tercatat.</p> : <div className={styles.receipts}>{selected.receipts.map(receipt => <article key={receipt.id}><b>{money(Number(receipt.amount))}</b><span>{date(receipt.received_at.slice(0, 10))} · {receipt.payment_method}</span><small>{receipt.payment_reference || receipt.notes || "—"}</small></article>)}</div>}
       </section> : <section className={styles.listSection}>
@@ -98,7 +113,7 @@ export default function SalesReport({ orders, customers, projects }: { orders: S
             <span className={styles.cardTop}><b>{order.code}</b><small>{date(order.ba_date)}</small></span>
             <strong>{customerMap.get(order.customer_id) ?? "Pembeli"}</strong>
             <span>BA {order.ba_number ?? "—"} · {projectMap.get(order.project_id)?.code ?? "—"}</span>
-            <span className={styles.cardBottom}><b>{money(revenue)}</b><small>Berat {number(Number(order.received_weight_kg ?? order.dispatched_weight_kg ?? 0))} kg · Diterima {money(received)}</small></span>
+            <span className={styles.cardBottom}><b>Bruto {money(revenue)}</b><small>Piutang bersih {money(Number(order.initial_ar_amount ?? (revenue + Number(order.tax_additions_amount ?? 0) - Number(order.tax_deductions_amount ?? order.pph_amount ?? 0))))}</small><small>Berat {number(Number(order.received_weight_kg ?? order.dispatched_weight_kg ?? 0))} kg · Diterima {money(received)}</small></span>
             <em>Buka detail →</em>
           </button>;
         })}</div>}
