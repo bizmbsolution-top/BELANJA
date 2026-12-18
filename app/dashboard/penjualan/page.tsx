@@ -2,7 +2,7 @@ import { requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import SalesManager, { type SalesPageData } from "./sales-manager";
 export default async function PenjualanPage(){
- const actor=await requireAnyRole(["Sales","Warehouse","Management"]);
+ const actor=await requireAnyRole(["Sales","Warehouse","Management","Cashier"]);
  const admin=createAdminClient();
  const broad=actor.tenantRole === "superadmin"||actor.activeRole==="Management";
  let projectIds:string[]|null=null;
