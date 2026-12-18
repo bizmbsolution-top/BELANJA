@@ -45,10 +45,10 @@ async function validatePurchaseTaxSelection(tenantId:string|null, enabled:boolea
   if(unique.length>10 || unique.some(id=>!uuid(id))) throw new Error("Pilihan pajak AP tidak valid.");
   if(!unique.length) return unique;
   const {data,error}=await createAdminClient().from("sales_invoice_deduction_components")
-    .select("id,tax_direction,code").eq("tenant_id",tenantId).eq("is_active",true)
+    .select("id,ap_tax_treatment,code").eq("tenant_id",tenantId).eq("is_active",true)
     .contains("applies_to",["AP"]).is("customer_id",null).in("id",unique);
   if(error || (data??[]).length!==unique.length) throw new Error("Pilih pajak AP yang aktif dari Master Pajak.");
-  if((data??[]).some(x=>!["input","withholding"].includes(x.tax_direction))) throw new Error("Pajak AP memiliki perlakuan yang tidak didukung.");
+  if((data??[]).some(x=>!["add","withhold"].includes(x.ap_tax_treatment))) throw new Error("Pajak AP memiliki perlakuan yang tidak didukung.");
   return unique;
 }
 async function getRequest(id: string, tenantId: string | null) {
