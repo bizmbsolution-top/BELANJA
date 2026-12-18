@@ -69,8 +69,15 @@ export default function SalesManager({data}:{data:SalesPageData}){
   e.preventDefault();setFinalizingId(id);setError("");setMessage("");
   const form=new FormData(e.currentTarget);const file=form.getAll("baFile").find((entry):entry is File=>entry instanceof File&&entry.size>0);
   if(!(file instanceof File)||!file.size){setFinalizingId("");setError("Lampirkan Berita Acara Penerimaan pembeli.");return;}
-  const result=await finalizeSalesOrder({salesOrderId:id,receivedWeightKg:String(form.get("receivedWeightKg")??""),finalGradeValue:String(form.get("finalGradeValue")??""),finalGradeUnit:String(form.get("finalGradeUnit")??"%"),finalPricePerKg:String(form.get("finalPricePerKg")??"").replace(/[^0-9]/g,""),baNumber:String(form.get("baNumber")??""),baDate:String(form.get("baDate")??""),discrepancyNotes:String(form.get("discrepancyNotes")??""),paymentTermsDays:String(form.get("paymentTermsDays")??"0")},file);
-  setFinalizingId("");if(!result.ok){setError(result.error);return;}
+  const receiptInput={salesOrderId:id,receivedWeightKg:String(form.get("receivedWeightKg")??""),finalGradeValue:String(form.get("finalGradeValue")??""),finalGradeUnit:String(form.get("finalGradeUnit")??"%"),finalPricePerKg:String(form.get("finalPricePerKg")??"").replace(/[^0-9]/g,""),baNumber:String(form.get("baNumber")??""),baDate:String(form.get("baDate")??""),discrepancyNotes:String(form.get("discrepancyNotes")??""),paymentTermsDays:String(form.get("paymentTermsDays")??"0")};
+  const photos=form.getAll("receiptPhotos").filter((entry):entry is File=>entry instanceof File&&entry.size>0);
+  if(photos.length){
+   const photoNotes=form.getAll("receiptPhotoNotes").map(entry=>String(entry));
+   const saved=await saveSalesReceiptDraft(receiptInput,photos,photoNotes);
+   if(!saved.ok){setFinalizingId("");setError(saved.error);return;}
+  }
+  const result=await finalizeSalesOrder(receiptInput,file);
+  setFinalizingId("");if(!result.ok){if(photos.length)router.refresh();setError(result.error);return;}
   setFinalizeId("");setMessage("Penerimaan pembeli berhasil difinalisasi berdasarkan BA.");router.refresh();
  }
  async function saveReceiptDraft(id:string,form:HTMLFormElement){
