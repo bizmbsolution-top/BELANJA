@@ -93,7 +93,7 @@ export async function createPurchaseRequest(input: {
 
 export async function savePurchaseDraft(input: {
   requestDate: string; projectId: string; supplierId: string; warehouseId: string; categoryId: string;
-  estimatedWeightKg: string; estimatedValue: string; pricePerKg: string; notes: string;
+  estimatedWeightKg: string; estimatedValue: string; pricePerKg: string; notes: string; apTaxEnabled?: boolean; apTaxComponentIds?: string[];
 }): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Procurement"]);
