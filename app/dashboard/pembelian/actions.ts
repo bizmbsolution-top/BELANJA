@@ -246,12 +246,12 @@ export async function payPurchasePayment(paymentRequestId: string): Promise<Resu
       actorUserId: actor.userId,
       recipientRoles: ["Procurement", "Finance"],
       eventKey: "purchase.payment.paid",
-      title: "Pembelian Sudah Dibayar",
-      body: "Pembayaran pembelian telah berhasil diselesaikan oleh Kasir.",
+      title: "Pelunasan Pembelian Selesai",
+      body: `Pelunasan PO ${context.request.code} telah berhasil diselesaikan oleh Kasir.`,
       entityType: "purchase_payment_request",
       entityId: paymentRequestId,
       projectId: context.request.project_id,
-      targetPath: "/dashboard/pembelian",
+      targetPath: `/dashboard/pembelian?paymentId=${paymentRequestId}`,
     });
     revalidatePath("/dashboard/pembelian"); revalidatePath("/dashboard/permintaan-penggunaan-dana"); return {ok:true};
   }catch(error){return {ok:false,error:error instanceof Error?error.message:"Akses pembayaran ditolak."};}
