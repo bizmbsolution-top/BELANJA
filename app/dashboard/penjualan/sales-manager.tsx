@@ -15,7 +15,7 @@ type ReceiptDraft={sales_order_id:string;received_weight_kg:number|null;final_gr
 export type SalesPageData={actorRoles:string[];projects:Lookup[];warehouses:Lookup[];warehouseProjects:{project_id:string;warehouse_id:string}[];customers:CustomerLookup[];lots:Lot[];orders:Order[];allocations:Allocation[];documents:SalesDocument[];receiptDrafts:ReceiptDraft[];categories:{id:string;name:string}[];suppliers:{id:string;name:string}[]};
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
 const qty=(n:number)=>Number(n).toLocaleString("id-ID",{maximumFractionDigits:3});
-const formatRupiahInput=(value:string|number)=>{const digits=String(value??"").replace(/[^0-9]/g,"");return digits.replace(/\\B(?=(\\d{3})+(?!\\d))/g,".");};
+const formatRupiahInput=(value:string|number)=>{const digits=String(value??"").replace(/[^0-9]/g,"");return digits.replace(/\B(?=(\d{3})+(?!\d))/g,".");};
 const weightedLotGrade=(allocations:Allocation[])=>{const units=[...new Set(allocations.map(x=>x.grade_unit))];const weight=allocations.reduce((s,x)=>s+Number(x.allocated_weight_kg),0);return units.length===1&&weight>0?{value:allocations.reduce((s,x)=>s+Number(x.grade_value)*Number(x.allocated_weight_kg),0)/weight,unit:units[0]}:null;};
 export default function SalesManager({data}:{data:SalesPageData}){
  const router=useRouter();const [selectedStatus,setSelectedStatus]=useState<"Draft"|"Dikirim"|"Selesai"|null>(null),[selectedDetailId,setSelectedDetailId]=useState<string|null>(null);const canCreate=data.actorRoles.includes("Sales")||data.actorRoles.includes("Superadmin");const canDispatch=data.actorRoles.includes("Sales")||data.actorRoles.includes("Warehouse")||data.actorRoles.includes("Superadmin");
