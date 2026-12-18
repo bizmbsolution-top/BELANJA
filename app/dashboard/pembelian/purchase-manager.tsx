@@ -150,8 +150,15 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const purchaseRequestId = params.get("purchaseRequestId");
     const downPaymentId = params.get("downPaymentId");
+    if (params.get("open") === "dp" && downPaymentId) {
+      setActiveBucket("dp");
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.getElementById(`down-payment-${downPaymentId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }));
+      return;
+    }
+    const purchaseRequestId = params.get("purchaseRequestId");
     const targetRequestId = purchaseRequestId || (downPaymentId
       ? data.downPayments.find(row => row.id === downPaymentId)?.purchase_request_id
       : null);
