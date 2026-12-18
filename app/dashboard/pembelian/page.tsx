@@ -90,7 +90,18 @@ export default async function PembelianPage() {
     downPaymentQuery = downPaymentQuery.in("purchase_request_id", scopedPoIds.length ? scopedPoIds : ["00000000-0000-0000-0000-000000000000"]);
   }
   const { data: downPayments, error: downPaymentError } = await downPaymentQuery;
-  if (downPaymentError) throw new Error("Data Down Payment gagal dimuat.");
+  if (downPaymentError) {
+    console.error("[pembelian] purchase_down_payment_requests query failed", {
+      code: downPaymentError.code,
+      message: downPaymentError.message,
+      details: downPaymentError.details,
+      hint: downPaymentError.hint,
+      tenantId: actor.tenantId,
+      projectScopeCount: projectIds?.length ?? null,
+      warehouseScopeCount: warehouseIds?.length ?? null,
+    });
+    throw new Error("Data Down Payment gagal dimuat.");
+  }
   const downPaymentIds = (downPayments ?? []).map(row => row.id);
   const downPaymentPoIds = [...new Set((downPayments ?? []).map(row => row.purchase_request_id))];
   const { data: downPaymentOrders } = downPaymentPoIds.length
