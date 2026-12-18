@@ -109,3 +109,7 @@
 :global([data-theme="dark"]) .taxTreatmentWithhold{background:#493a20;color:#f4cf83}
 :global([data-theme="dark"]) .taxTotal{border-color:#43536c}
 @media(max-width:640px){.taxPanel{padding:12px}.taxPanelHeader{align-items:stretch;flex-direction:column}.taxChoice{width:100%}.taxChoiceButton,.taxChoiceActive{flex:1}.taxGrid{grid-template-columns:1fr}.taxTotal{align-items:flex-start;flex-direction:column}.taxTotal strong{text-align:left}}
+
+/* Reset style form input for compact native multi-select tax checkbox */
+.taxOption,.taxOptionSelected{display:flex!important;flex-direction:row!important;align-items:flex-start!important;justify-content:flex-start!important}
+.taxOption input[type="checkbox"],.taxOptionSelected input[type="checkbox"]{appearance:auto!important;-webkit-appearance:checkbox!important;display:inline-block!important;position:static!important;flex:0 0 17px!important;box-sizing:border-box!important;width:17px!important;min-width:17px!important;max-width:17px!important;height:17px!important;min-height:17px!important;max-height:17px!important;margin:2px 0 0!important;padding:0!important;border:initial!important;border-radius:2px!important;background:initial!important;accent-color:#111!important;transform:none!important;cursor:pointer}
