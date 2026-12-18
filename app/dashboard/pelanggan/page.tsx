@@ -28,7 +28,7 @@ export default async function PelangganPage() {
   const ids = customers.map(c => c.id);
   const [{ data: orders, error: orderError }, { data: receipts, error: receiptError }, { data: projects, error: projectError }] = ids.length
     ? await Promise.all([
-        db.from("sales_orders").select("id,code,customer_id,project_id,status,destination,sale_price_per_kg,dispatched_weight_kg,dispatched_purchase_cost,dispatched_at,received_weight_kg,final_price_per_kg,final_amount,ba_number,ba_date,pph_rate,pph_amount,initial_ar_amount,due_date,created_at").eq("tenant_id", actor.tenantId).in("customer_id", ids).order("created_at", { ascending: false }).limit(3000),
+        db.from("sales_orders").select("id,code,customer_id,project_id,status,destination,sale_price_per_kg,dispatched_weight_kg,dispatched_purchase_cost,dispatched_at,received_weight_kg,final_price_per_kg,final_amount,ba_number,ba_date,pph_rate,pph_amount,tax_additions_amount,tax_deductions_amount,initial_ar_amount,due_date,created_at").eq("tenant_id", actor.tenantId).in("customer_id", ids).order("created_at", { ascending: false }).limit(3000),
         db.from("sales_order_receipts").select("id,sales_order_id,amount,received_at,payment_method,payment_reference,notes").eq("tenant_id", actor.tenantId).order("received_at", { ascending: false }).limit(5000),
         db.from("projects").select("id,code,name").eq("tenant_id", actor.tenantId),
       ])
