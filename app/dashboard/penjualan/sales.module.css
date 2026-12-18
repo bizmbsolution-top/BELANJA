@@ -24,3 +24,24 @@
 :global([data-theme="dark"]) .status{background:#293b56;color:#cbd5e1}
 :global([data-theme="dark"]) .success{background:#173c30;color:#8de0b5}
 :global([data-theme="dark"]) .error{background:#482b31;color:#ffaaa2}
+
+
+/* Receipt tax selection: clear grouping, readable spacing and responsive rows. */
+.taxPanel{display:grid;gap:12px;min-width:0;padding:15px;border:1px solid var(--line,#e5eaf2);border-radius:11px;background:var(--surface,#fff)}
+.taxHeading{display:grid;gap:6px}
+.taxHeading>b{font-size:13px;line-height:1.5}
+.taxHeading>b span{font-size:11px;font-weight:600;color:var(--muted,#62718a)}
+.taxHeading p{margin:0;color:var(--muted,#62718a);font-size:11px;line-height:1.65}
+.taxOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.taxOption{display:flex!important;align-items:center;gap:11px!important;min-width:0;min-height:58px;padding:11px 12px;border:1px solid var(--line,#e5eaf2);border-radius:9px;background:var(--surface,#fff);cursor:pointer;line-height:1.5!important}
+.taxOption input{flex:0 0 auto;width:18px!important;height:18px;min-height:18px!important;margin:0;accent-color:#155eef}
+.taxOption>span{display:grid;gap:4px;min-width:0}
+.taxOption b{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.taxOption small{font-size:11px;font-weight:500;line-height:1.5;color:var(--muted,#62718a)}
+.taxOption small i{font-style:normal;color:var(--muted,#62718a)}
+.taxOption:has(input:checked){border-color:#155eef;background:#eef4ff;box-shadow:inset 0 0 0 1px #155eef}
+.taxEmpty{margin:0;padding:11px 12px;border-radius:8px;background:#f1f5f9;color:var(--muted,#62718a);font-size:11px;line-height:1.65}
+:global([data-theme="dark"]) .taxPanel,:global([data-theme="dark"]) .taxOption{background:#142238;border-color:#43536c}
+:global([data-theme="dark"]) .taxOption:has(input:checked){background:#1d3557;border-color:#5b91f5}
+:global([data-theme="dark"]) .taxEmpty{background:#25354b;color:#cbd5e1}
+@media(max-width:720px){.taxPanel{padding:12px}.taxOptions{grid-template-columns:1fr}.taxOption{min-height:54px}}
