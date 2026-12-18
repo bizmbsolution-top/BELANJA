@@ -418,7 +418,9 @@ export default function DashboardShell({ children, email, displayName, roles, is
                             </span>
                           </>
                         );
-                        const notificationHref = item.entity_id && item.entity_type === "purchase_down_payment_request" && item.event_key === "purchase.down_payment.paid"
+                        const notificationHref = item.entity_id && item.entity_type === "purchase_payment_request" && item.event_key === "purchase.payment.paid"
+                          ? `/dashboard/pembelian?paymentId=${encodeURIComponent(item.entity_id)}`
+                          : item.entity_id && item.entity_type === "purchase_down_payment_request" && item.event_key === "purchase.down_payment.paid"
                           ? `/dashboard/pembelian?downPaymentId=${encodeURIComponent(item.entity_id)}`
                           : item.entity_id && item.entity_type === "purchase_down_payment_request" && item.event_key === "purchase.down_payment.requested"
                             ? `/dashboard/pembelian?open=dp&downPaymentId=${encodeURIComponent(item.entity_id)}`
