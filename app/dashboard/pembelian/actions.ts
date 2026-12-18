@@ -84,7 +84,7 @@ export async function savePurchaseDraft(input: {
     const actor = await requireAnyRole(["Procurement"]);
     if (actor.activeRole !== "Procurement" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Pembelian untuk menyimpan draft." };
     if (!(await hasPermission(actor.userId, "transaction.post_recognition", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission transaksi belum diberikan oleh Superadmin perusahaan." };
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input?.requestDate ?? "") || !uuid(input?.projectId ?? "") ||
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input?.requestDate ?? "") || !uuid(input?.projectId ?? "") ||
       !uuid(input?.supplierId ?? "") || !uuid(input?.warehouseId ?? "") || !uuid(input?.categoryId ?? "")) return { ok: false, error: "Lengkapi tanggal, Project, Supplier, Warehouse, dan Kategori." };
     const weight = Number(input.estimatedWeightKg), grade = Number(input.estimatedValue), price = Number(input.pricePerKg), notes = (input.notes ?? "").trim();
     if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(grade) || grade < 0 || grade > 100 || !Number.isFinite(price) || price <= 0 || notes.length > 1000) return { ok: false, error: "Estimasi berat, kadar (0–100%), harga per kg, atau keterangan tidak valid." };
