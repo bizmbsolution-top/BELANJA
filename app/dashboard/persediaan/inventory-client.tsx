@@ -5,7 +5,7 @@ import QuarantineEvidenceForm from "./quarantine-evidence-form";
 import styles from "./inventory.module.css";
 type Grade={key:string;gradeValue:number;gradeUnit:string;category:string;weight:number;readyWeight:number;quarantineWeight:number;unpaidWeight:number;inventoryValue:number;lotCount:number};
 type Warehouse={id:string;code:string;name:string;location:string|null;projectLabel:string;totalKg:number;readyKg:number;quarantineKg:number;unpaidKg:number;inventoryValue:number;gradeCount:number;grades:Grade[]};
-type Lot={id:string;code:string;inboundDate:string;category:string;supplier:string;initialWeight:number;availableWeight:number;normalWeight:number;quarantineWeight:number;gradeValue:number;gradeUnit:string;purchasePricePerKg:number;inventoryValue:number;isProblematic:boolean;problematicReason:string|null;problematicAt:string|null;paymentStatus:string;paidAt:string|null};
+type Lot={id:string;code:string;inboundDate:string;category:string;supplierId:string;supplier:string;initialWeight:number;availableWeight:number;normalWeight:number;quarantineWeight:number;gradeValue:number;gradeUnit:string;purchasePricePerKg:number;inventoryValue:number;isProblematic:boolean;problematicReason:string|null;problematicAt:string|null;paymentStatus:string;paidAt:string|null};
 type Movement={id:string;lotId:string|null;type:string;date:string;category:string;weight:number;value:number;valueUnit:string;reason:string|null;reference:string;lotCode:string;gradeValue:number;gradeUnit:string;projectCode:string;projectName:string};
 type QuarantineDocument={id:string;lotId:string;fileName:string;signedUrl:string;createdAt:string};
 type Props={quarantineDocuments:QuarantineDocument[];warehouses:Warehouse[];lots:Record<string,Lot[]>;movements:Record<string,Movement[]>;totalKg:number;readyKg:number;quarantineKg:number;inventoryValue:number;gradeCount:number;movementCount:number;canManageQuarantine:boolean};
@@ -32,6 +32,7 @@ export default function InventoryClient({quarantineDocuments,warehouses,lots,mov
  const filteredGrades=(active?.grades??[]).filter(g=>(categoryFilter==="all"||g.category===categoryFilter)&&(gradeFilter==="all"||(g.gradeValue+"|"+g.gradeUnit)===gradeFilter));
  const lot=activeLots.find(l=>l.id===selectedLot)??null;
  const gradeLots=grade?activeLots.filter(l=>l.category===grade.category&&l.gradeValue===grade.gradeValue&&l.gradeUnit===grade.gradeUnit):[];
+ const supplierBreakdown=[...gradeLots.reduce((map,l)=>{const key=l.supplierId||l.supplier;const item=map.get(key)??{supplierId:key,supplier:l.supplier,weight:0,readyWeight:0,quarantineWeight:0,lotCount:0};item.weight+=l.availableWeight;item.readyWeight+=l.normalWeight;item.quarantineWeight+=l.quarantineWeight;item.lotCount++;map.set(key,item);return map;},new Map<string,{supplierId:string;supplier:string;weight:number;readyWeight:number;quarantineWeight:number;lotCount:number}>()).values()].sort((a,b)=>b.weight-a.weight||a.supplier.localeCompare(b.supplier));
  const lotEvidence=quarantineDocuments.filter(doc=>doc.lotId===selectedLot);
  const rows=useMemo(()=>activeMoves.filter(m=>(type==="all"||m.type===type)&&(!selectedLot||m.lotId===selectedLot)),[activeMoves,type,selectedLot]);
  const pageSize=12,pageCount=Math.max(1,Math.ceil(rows.length/pageSize)),pageRows=rows.slice(page*pageSize,(page+1)*pageSize);
@@ -85,6 +86,14 @@ export default function InventoryClient({quarantineDocuments,warehouses,lots,mov
     </div>}
    </section>:!selectedLot?<section className={styles.section}>
     <div className={styles.sectionHeading}><div><span className={styles.categoryTag}>{grade?.category}</span><h2>Kadar {grade?.gradeValue} {grade?.gradeUnit}</h2><p>{gradeLots.length} Lot · Total saldo {qty(grade?.weight??0)}</p></div><span className={styles.countPill}>Daftar Lot</span></div>
+    {supplierBreakdown.length>0&&<div className={styles.section} style={{marginBottom:18}}>
+     <div className={styles.sectionHeading}><div><h3>Breakdown Stok per Supplier</h3><p>Saldo aktual berdasarkan Lot yang masih memiliki stok pada gudang dan kadar ini.</p></div><span className={styles.countPill}>{supplierBreakdown.length} supplier</span></div>
+     <div className={styles.lotList}>{supplierBreakdown.map(s=><article className={styles.lotCard} key={s.supplierId}>
+      <div className={styles.lotTop}><div><strong>{s.supplier}</strong><span>{s.lotCount} Lot</span></div><strong>{qty(s.weight)}</strong></div>
+      <div className={styles.lotStatus}><span className={styles.readyBadge}>Siap dijual {qty(s.readyWeight)}</span><span className={styles.quarantineBadge}>Karantina {qty(s.quarantineWeight)}</span></div>
+     </article>)}</div>
+     <div className={styles.sectionHeading} style={{marginTop:18}}><div><h3>Rincian Lot</h3><p>Daftar lot pembentuk saldo masing-masing supplier.</p></div></div>
+    </div>}
     {gradeLots.length===0?<div className={styles.empty}><p>Tidak ada Lot pada kelompok ini.</p></div>:<div className={styles.lotList}>{gradeLots.map(l=><article className={styles.lotCard} key={l.id}>
      <div className={styles.lotTop}><div><strong>{l.code}</strong><span>{l.supplier} · Diterima {day(l.inboundDate)}</span></div><strong>{qty(l.availableWeight)}</strong></div>
      <div className={styles.lotStatus}><span><strong>Harga beli/kg:</strong> {money(l.purchasePricePerKg)}</span><span><strong>Nilai persediaan:</strong> {money(l.inventoryValue)}</span>{l.normalWeight>0?<span className={styles.readyBadge}>Siap dijual {qty(l.normalWeight)}</span>:null}{l.quarantineWeight>0?<span className={styles.quarantineBadge}>Karantina {qty(l.quarantineWeight)}</span>:null}<span className={styles.unpaidBadge}>{l.paymentStatus}</span></div>
