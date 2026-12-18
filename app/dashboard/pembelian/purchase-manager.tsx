@@ -676,7 +676,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const selectedWithholding=(paymentTaxSelections[payment.id]??[]).filter(id=>withholdingTaxes.some(t=>t.id===id));
           const taxBaseAmount=Number(receipt?.gross_purchase_amount??payment.amount);
           const estimatedTaxAdded=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_type==="PPN"?(t.calculation_method==="percent"?taxBaseAmount*Number(t.default_value)/100:Number(t.default_value)):0);},0);
-          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_type==="PPH"?(t.calculation_method==="percent"?taxBaseAmount*Number(t.default_value)/100:Number(t.default_value)):0);},0);
+          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_type==="PPH"?(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value)):0);},0);
           const supplierOffsetAmount = receipt ? data.receivableAllocations.filter(a => a.receipt_id === receipt.id).reduce((sum, a) => sum + Number(a.amount), 0) : 0;
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
