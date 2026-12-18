@@ -707,7 +707,7 @@ export async function approvePurchaseDownPayment(downPaymentId: string): Promise
       eventKey: "purchase.down_payment.approved", title: "DP Disetujui",
       body: "Permintaan DP " + context.request.code + " disetujui. Silakan lanjutkan pembayaran.",
       entityType: "purchase_down_payment_request", entityId: downPaymentId,
-      projectId: context.request.project_id, targetPath: `/dashboard/pembelian?bucket=dp&downPaymentId=${downPaymentId}`,
+      projectId: context.request.project_id, targetPath: `/dashboard/pembelian?purchaseRequestId=${context.request.id}`,
     });
     await notifyTenantRoles({
       tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Finance"],
