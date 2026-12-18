@@ -5,6 +5,7 @@ import {recordSalesOrderReceipt} from "./actions";
 type Order={id:string;code:string;customer_id:string;project_id:string;final_amount:number;pph_amount:number;tax_additions_amount:number;tax_deductions_amount:number;initial_ar_amount:number;due_date:string;payment_terms_days:number;received_weight_kg:number;final_grade_value:number;final_grade_unit:string;ba_number:string;ba_date:string;customer_name:string;project_label:string};
 type Receipt={id:string;sales_order_id:string;amount:number;received_at:string;payment_method:string;payment_reference:string|null;notes:string|null;evidence_file_name:string|null;evidence_url:string|null};
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
+const formatAmountInput=(raw:string)=>raw?new Intl.NumberFormat("id-ID",{maximumFractionDigits:0}).format(Number(raw)): "";
 const date=(v:string)=>new Date(v+"T00:00:00").toLocaleDateString("id-ID");
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const paymentStatus=(o:{received:number;outstanding:number;due_date:string})=>o.outstanding<=0?"Lunas":o.due_date<today()?(o.received>0?"Dibayar Sebagian · Jatuh Tempo":"Jatuh Tempo"):o.received>0?"Dibayar Sebagian":"Belum Dibayar";
@@ -25,7 +26,7 @@ export default function ReceiptManager({orders,receipts}:{orders:Order[];receipt
    <div style={summary}><span>Nilai bruto BA</span><b>{money(Number(order.final_amount))}</b><span>Pajak ditambahkan</span><b>{money(Number(order.tax_additions_amount??0))}</b><span>Pajak dipotong</span><b>{money(Number(order.tax_deductions_amount??order.pph_amount??0))}</b><span>Piutang awal</span><b>{money(Number(order.initial_ar_amount))}</b><span>Sudah diterima</span><b>{money(order.received)}</b><span>Sisa piutang</span><b style={{fontSize:20,color:"#155eef"}}>{money(order.outstanding)}</b></div>
    <form onSubmit={submit} style={{display:"grid",gap:12,marginTop:15}}>
     <div style={formGrid}>
-     <label style={field}>Nominal Penerimaan (Rp)<input required type="number" min="1" step="1" max={order.outstanding} value={amount} onChange={e=>setAmount(e.target.value)} style={control}/></label>
+     <label style={field}>Nominal Penerimaan (Rp)<input required type="text" inputMode="numeric" autoComplete="off" placeholder="Contoh: 1.000.000" value={formatAmountInput(amount)} onChange={e=>setAmount(e.target.value.replace(/\D/g,""))} style={control}/></label>
      <label style={field}>Tanggal & Waktu<input required type="datetime-local" value={receivedAt} onChange={e=>setReceivedAt(e.target.value)} style={control}/></label>
      <label style={field}>Metode<select style={control} value={method} onChange={e=>setMethod(e.target.value)}><option>Transfer</option><option>Tunai</option></select></label>
      <label style={field}>Referensi Transfer<input maxLength={120} value={reference} onChange={e=>setReference(e.target.value)} style={control}/></label>
