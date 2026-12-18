@@ -292,6 +292,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       supplierId: String(form.get("supplierId") ?? ""), warehouseId: String(form.get("warehouseId") ?? ""),
       categoryId: String(form.get("categoryId") ?? ""), estimatedWeightKg: String(form.get("estimatedWeightKg") ?? ""),
       estimatedValue: String(form.get("estimatedValue") ?? ""), pricePerKg: String(form.get("pricePerKg") ?? "").replace(/\./g, ""), notes: String(form.get("notes") ?? ""),
+      apTaxEnabled: purchaseTaxEnabled === "yes", apTaxComponentIds: purchaseTaxEnabled === "yes" ? purchaseTaxSelections : [],
     });
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
@@ -310,6 +311,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       categoryId: String(values.get("categoryId") ?? ""), estimatedWeightKg: String(values.get("estimatedWeightKg") ?? ""),
       estimatedValue: String(values.get("estimatedValue") ?? ""), pricePerKg: String(values.get("pricePerKg") ?? "").replace(/\./g, ""),
       notes: String(values.get("notes") ?? ""),
+      apTaxEnabled: purchaseTaxEnabled === "yes", apTaxComponentIds: purchaseTaxEnabled === "yes" ? purchaseTaxSelections : [],
     });
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
