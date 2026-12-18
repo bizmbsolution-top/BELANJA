@@ -781,7 +781,7 @@ export async function payPurchaseDownPayment(downPaymentId: string): Promise<Res
       eventKey: "purchase.down_payment.paid", title: "DP Pembelian Dibayar",
       body: "Pembayaran DP untuk PO " + context.request.code + " telah dicatat.",
       entityType: "purchase_down_payment_request", entityId: downPaymentId,
-      projectId: context.request.project_id, targetPath: "/dashboard/pembelian",
+      projectId: context.request.project_id, targetPath: `/dashboard/pembelian?bucket=dp&downPaymentId=${downPaymentId}`,
     });
     revalidatePath("/dashboard/pembelian");
     return { ok: true };
