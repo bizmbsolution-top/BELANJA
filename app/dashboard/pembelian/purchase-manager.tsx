@@ -167,13 +167,28 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       ? data.downPayments.find(row => row.id === downPaymentId)?.purchase_request_id
       : null);
     if (!targetRequestId) return;
+
+    // Kasir menindaklanjuti penerimaan dari antrean pembayaran, bukan antrean penerimaan barang.
+    const receiptPayment = receiptId
+      ? data.payments.find(row => row.receipt_id === receiptId && row.status === "Menunggu Pembayaran")
+      : null;
+    if (receiptId && data.actorRoles.includes("Cashier") && receiptPayment) {
+      setActiveBucket("payment");
+      setSelectedPaymentId(receiptPayment.id);
+      setExpandedPaymentId(receiptPayment.id);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.getElementById(`purchase-payment-${receiptPayment.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }));
+      return;
+    }
+
     setActiveBucket("receipt");
     setSelectedRequestId(targetRequestId);
     setExpandedRequestId(targetRequestId);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       document.getElementById(`purchase-order-${targetRequestId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     }));
-  }, [data.downPayments, data.receipts]);
+  }, [data.actorRoles, data.downPayments, data.payments, data.receipts]);
 
   useEffect(() => {
     if (!receiptFor) return;
@@ -647,7 +662,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
           const appliedPricePerKg = receipt?.real_price_per_kg ?? (Number(receipt?.accepted_weight_kg ?? 0) > 0 ? request?.price_per_kg ?? null : null);
-          return <article className={styles.paymentCard} key={payment.id}>
+          return <article className={styles.paymentCard} id={`purchase-payment-${payment.id}`} key={payment.id}>
             <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div><strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong></div>
             {lot && <div className={styles.paymentLine}>
               {lot.is_problematic ? <span className={styles.bad}>Karantina</span> : <span className={styles.good}>Stok aktif / dapat diperiksa di Persediaan</span>}
