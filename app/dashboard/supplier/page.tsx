@@ -18,9 +18,17 @@ export default async function SupplierPage() {
 
   if (error) throw new Error("Data supplier gagal dimuat. Silakan muat ulang halaman.");
 
-  const suppliers = (supplierRows ?? []) as Supplier[];
+  const [{ data: taxOptions, error: taxError }, { data: taxLinks, error: taxLinkError }] = await Promise.all([
+    admin.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,calculation_method,default_value")
+      .eq("tenant_id", tenantId).eq("is_active", true).contains("applies_to", ["AP"]).is("customer_id", null).order("sort_order").order("name"),
+    admin.from("supplier_tax_components").select("supplier_id,component_id").eq("tenant_id", tenantId),
+  ]);
+  if (taxError || taxLinkError) throw new Error("Konfigurasi pajak supplier gagal dimuat.");
+  const taxIdsBySupplier = new Map<string,string[]>();
+  for (const link of taxLinks ?? []) taxIdsBySupplier.set(link.supplier_id, [...(taxIdsBySupplier.get(link.supplier_id) ?? []), link.component_id]);
+  const suppliers = (supplierRows ?? []).map(s => ({...s, tax_component_ids: taxIdsBySupplier.get(s.id) ?? []})) as Supplier[];
   const supplierIds = suppliers.map((row) => row.id);
-  if (!supplierIds.length) return <SupplierManager initialSuppliers={[]} history={[]} />;
+  if (!supplierIds.length) return <SupplierManager initialSuppliers={[]} history={[]} taxOptions={taxOptions ?? []} />;
 
   const { data: purchaseRows, error: purchaseError } = await admin
     .from("purchase_requests")
@@ -86,5 +94,5 @@ export default async function SupplierPage() {
     } as SupplierHistoryData;
   });
 
-  return <SupplierManager initialSuppliers={suppliers} history={history} />;
+  return <SupplierManager initialSuppliers={suppliers} history={history} taxOptions={taxOptions ?? []} />;
 }
