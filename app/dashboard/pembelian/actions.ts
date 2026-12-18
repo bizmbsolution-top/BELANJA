@@ -48,7 +48,7 @@ async function getPaymentContext(id: string, tenantId: string | null) {
   if (!payment) return null;
   const { data: receipt } = await admin.from("purchase_receipts").select("purchase_request_id").eq("tenant_id", tenantId).eq("id", payment.receipt_id).maybeSingle();
   if (!receipt) return null;
-  const { data: request } = await admin.from("purchase_requests").select("id,project_id,warehouse_id,status").eq("tenant_id", tenantId).eq("id", receipt.purchase_request_id).maybeSingle();
+  const { data: request } = await admin.from("purchase_requests").select("id,project_id,warehouse_id,status,code").eq("tenant_id", tenantId).eq("id", receipt.purchase_request_id).maybeSingle();
   return request ? { payment, request } : null;
 }
 
