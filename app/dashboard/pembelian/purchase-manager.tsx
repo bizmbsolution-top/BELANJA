@@ -672,11 +672,11 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const lot = receipt ? data.lots.find(l => l.source_receipt_id === receipt.id) : null;
           const downPayment = request ? data.downPayments.find(dp => dp.purchase_request_id === request.id) : null;
           const dpPaidAmount = Number(downPayment?.paid_amount ?? 0);
-          const withholdingTaxes=data.taxOptions.filter(t=>(payment.tax_component_ids??[]).includes(t.id)&&((t.tax_type==="PPH"&&t.tax_direction==="withholding")||(t.tax_type==="PPN"&&t.tax_direction==="input")));
+          const withholdingTaxes=data.taxOptions.filter(t=>(payment.tax_component_ids??[]).includes(t.id)&&(t.tax_direction==="withholding"||t.tax_direction==="input"));
           const selectedWithholding=(paymentTaxSelections[payment.id]??[]).filter(id=>withholdingTaxes.some(t=>t.id===id));
           const taxBaseAmount=Number(receipt?.gross_purchase_amount??payment.amount);
-          const estimatedTaxAdded=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_type==="PPN"?(t.calculation_method==="percent"?taxBaseAmount*Number(t.default_value)/100:Number(t.default_value)):0);},0);
-          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_type==="PPH"?(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value)):0);},0);
+          const estimatedTaxAdded=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_direction==="input"?(t.calculation_method==="percent"?taxBaseAmount*Number(t.default_value)/100:Number(t.default_value)):0);},0);
+          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_direction==="withholding"?(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value)):0);},0);
           const supplierOffsetAmount = receipt ? data.receivableAllocations.filter(a => a.receipt_id === receipt.id).reduce((sum, a) => sum + Number(a.amount), 0) : 0;
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
@@ -708,7 +708,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               <span><small>DP Dibayar</small><b>{rupiah(dpPaidAmount)}</b></span>
               <span><small>Piutang Supplier Dipotong</small><b>{rupiah(supplierOffsetAmount)}</b></span>
               <span><small>Saldo Piutang Supplier (belum dipotong)</small><b>{rupiah(supplierOpenReceivableAmount)}</b></span>
-              <span><small>Nilai Tagihan</small><b>{rupiah(Number(payment.amount))}</b></span><span><small>PPN Masukan</small><b>{rupiah(Number(payment.tax_added_amount??0))}</b></span><span><small>PPh Dipotong</small><b>{rupiah(Number(payment.tax_withheld_amount??0))}</b></span><span><small>Ditransfer ke Supplier</small><b>{rupiah(Number(payment.net_paid_amount??payment.paid_amount??0))}</b></span>
+              <span><small>Nilai Tagihan</small><b>{rupiah(Number(payment.amount))}</b></span><span><small>Pajak Penambah</small><b>{rupiah(Number(payment.tax_added_amount??0))}</b></span><span><small>Pajak Dipotong</small><b>{rupiah(Number(payment.tax_withheld_amount??0))}</b></span><span><small>Ditransfer ke Supplier</small><b>{rupiah(Number(payment.net_paid_amount??payment.paid_amount??0))}</b></span>
               {supplierOpenReceivables.length > 0 && <span style={{ gridColumn: "1 / -1" }}><small>Rincian saldo piutang supplier</small><b>{supplierOpenReceivables.map(item => { const sourceReceipt = data.receipts.find(row => row.id === item.source_receipt_id); const sourceRequest = sourceReceipt ? data.requests.find(row => row.id === sourceReceipt.purchase_request_id) : null; return `${sourceRequest?.code ?? "PO sumber"} · ${rupiah(Number(item.remaining_amount))} · ${item.status}`; }).join(" | ")}</b><small>{supplierOpenReceivables.some(item => item.status === "Ditolak") ? "Supplier sebelumnya menolak pemotongan. Saldo tetap tercatat dan belum mengurangi pembayaran ini." : "Saldo piutang ini belum dialokasikan sebagai pemotongan pada penerimaan ini."}</small></span>}
               <span style={{ gridColumn: "1 / -1" }}><small>Dasar Perhitungan Pembayaran</small><b>{receipt?.accepted_weight_kg == null || appliedPricePerKg == null ? "Data berat atau harga real belum tersedia" : `${Number(receipt.accepted_weight_kg).toLocaleString("id-ID")} kg × ${rupiah(Number(appliedPricePerKg))}/kg = ${rupiah(Number(receipt.gross_purchase_amount ?? Number(receipt.accepted_weight_kg) * Number(appliedPricePerKg)))} `}</b></span>
               <span><small>Estimasi Kadar</small><b>{request?.estimated_value == null ? "Belum tersedia" : Number(request.estimated_value).toLocaleString("id-ID") + " %"}</b></span>
@@ -743,12 +743,12 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             {(isCashier || isFinance) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierActions}>
               {withholdingTaxes.length>0&&<div className={styles.paymentLine} style={{display:"grid",gap:8}}>
                 <b>Pajak pada pembayaran supplier (opsional)</b>
-                <small>Tidak ada pajak yang dipilih otomatis. Pilih PPN Masukan dan/atau PPh jika memang berlaku pada transaksi ini.</small>
+                <small>Tidak ada pajak yang dipilih otomatis. Pilih pajak penambah atau pemotong jika memang berlaku pada transaksi ini.</small>
                 {withholdingTaxes.map(t=><label key={t.id} style={{display:"flex",alignItems:"center",gap:8,lineHeight:1.5}}>
                   <input type="checkbox" checked={selectedWithholding.includes(t.id)} onChange={e=>setPaymentTaxSelections(old=>({...old,[payment.id]:e.target.checked?[...selectedWithholding,t.id]:selectedWithholding.filter(id=>id!==t.id)}))}/>
-                  <span>{t.code} · {t.name} · {t.tax_type==="PPN"?"PPN Masukan":"PPh Dipotong"} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
+                  <span>{t.code} · {t.name} · {t.tax_direction==="input"?"Penambah pembayaran":"Pemotongan"} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
                 </label>)}
-                <small>PPN Masukan: +{rupiah(estimatedTaxAdded)} · PPh dipotong: −{rupiah(estimatedWithholding)} · Transfer ke supplier: {rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</small>
+                <small>Pajak penambah: +{rupiah(estimatedTaxAdded)} · Pajak dipotong: −{rupiah(estimatedWithholding)} · Transfer ke supplier: {rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</small>
               </div>}
               <PaymentEvidenceUploadForm
                 busy={paymentBusy === payment.id}
