@@ -64,3 +64,48 @@
 .notice strong{font-size:14px;color:#1e293b}
 .notice span{line-height:1.5}
 :global([data-theme="dark"]) .notice strong{color:#f1f5f9}
+
+/* Pemilihan pajak AP pada form pembelian */
+.taxPanel{grid-column:1/-1;display:grid;gap:13px;padding:16px;border:1px solid #dbe3ed;border-radius:12px;background:#f8fafc;color:#172b4d}
+.taxPanelHeader{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.taxPanelHeader>div:first-child{display:grid;gap:4px}
+.taxPanelHeader>div:first-child strong{font-size:14px}
+.taxPanelHeader>div:first-child span,.taxPickerHeading small{font-size:11px;color:#64748b;line-height:1.5}
+.taxChoice{display:inline-flex;gap:4px;padding:4px;border:1px solid #dbe3ed;border-radius:10px;background:#fff}
+.taxChoiceButton,.taxChoiceActive{min-height:34px;padding:7px 13px;border:0;border-radius:7px;background:transparent;color:#475569;font-size:11px;font-weight:700;cursor:pointer}
+.taxChoiceActive{background:#155eef;color:#fff;box-shadow:0 1px 3px #0f172a20}
+.taxPicker{display:grid;gap:10px;padding-top:13px;border-top:1px solid #e2e8f0}
+.taxPickerHeading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.taxPickerHeading strong{font-size:12px}
+.taxGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.taxOption,.taxOptionSelected{display:flex!important;align-items:flex-start;gap:11px!important;min-width:0;padding:12px;border:1px solid #dbe3ed;border-radius:10px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s}
+.taxOptionSelected{border-color:#6d9af8;background:#eef4ff;box-shadow:0 0 0 1px #155eef18}
+.taxOption input{flex:0 0 17px;width:17px!important;min-height:17px!important;height:17px;margin:2px 0 0;accent-color:#155eef;cursor:pointer}
+.taxOptionBody{display:grid;gap:4px;min-width:0;flex:1}
+.taxOptionTop{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.taxOptionTop b{font-size:12px;color:#172b4d}
+.taxOptionTop strong{font-size:12px;white-space:nowrap;color:#172b4d}
+.taxOptionName{font-size:11px;font-weight:500;color:#475569;line-height:1.45}
+.taxTreatmentAdd,.taxTreatmentWithhold{justify-self:start;margin-top:3px;padding:3px 7px;border-radius:5px;font-size:10px;font-weight:700}
+.taxTreatmentAdd{background:#e8f2ff;color:#175cd3}
+.taxTreatmentWithhold{background:#fff3df;color:#9a5b00}
+.taxEmpty{margin:0;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;color:#64748b;font-size:11px}
+.taxEstimate{display:grid;gap:3px;margin:0;padding:10px 11px;border-radius:8px;background:#fff;color:#475569;font-size:11px}
+.taxEstimate b{color:#172b4d}
+.taxEstimate span{font-size:10px;color:#64748b;line-height:1.5}
+.taxTotal{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:11px;border-top:1px solid #e2e8f0;font-size:12px}
+.taxTotal strong{font-size:15px;color:#172b4d;text-align:right}
+.taxReminder{margin:0;color:#64748b;font-size:10px;line-height:1.5}
+:global([data-theme="dark"]) .taxPanel{background:#1c2b42;border-color:#43536c;color:#e5edf8}
+:global([data-theme="dark"]) .taxPanelHeader>div:first-child span,:global([data-theme="dark"]) .taxPickerHeading small,:global([data-theme="dark"]) .taxReminder{color:#aab8cc}
+:global([data-theme="dark"]) .taxChoice{background:#142238;border-color:#43536c}
+:global([data-theme="dark"]) .taxChoiceButton{color:#cbd5e1}
+:global([data-theme="dark"]) .taxPicker{border-color:#43536c}
+:global([data-theme="dark"]) .taxOption,:global([data-theme="dark"]) .taxEstimate{background:#142238;border-color:#43536c;color:#cbd5e1}
+:global([data-theme="dark"]) .taxOptionSelected{background:#20395c;border-color:#6d9af8}
+:global([data-theme="dark"]) .taxOptionTop b,:global([data-theme="dark"]) .taxOptionTop strong,:global([data-theme="dark"]) .taxEstimate b,:global([data-theme="dark"]) .taxTotal strong{color:#f1f5f9}
+:global([data-theme="dark"]) .taxOptionName,:global([data-theme="dark"]) .taxEstimate span,:global([data-theme="dark"]) .taxEmpty{color:#aab8cc}
+:global([data-theme="dark"]) .taxTreatmentAdd{background:#193b66;color:#a9caff}
+:global([data-theme="dark"]) .taxTreatmentWithhold{background:#493a20;color:#f4cf83}
+:global([data-theme="dark"]) .taxTotal{border-color:#43536c}
+@media(max-width:640px){.taxPanel{padding:12px}.taxPanelHeader{align-items:stretch;flex-direction:column}.taxChoice{width:100%}.taxChoiceButton,.taxChoiceActive{flex:1}.taxGrid{grid-template-columns:1fr}.taxTotal{align-items:flex-start;flex-direction:column}.taxTotal strong{text-align:left}}
