@@ -11,7 +11,8 @@ import PhotoEvidenceInput from "@/components/photo-evidence-input";
 type Lookup = { id: string; code: string; name: string };
 type RequestRow = { id: string; code: string; request_date: string; expected_delivery_date?: string | null; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string };
 type ReceiptRow = { id: string; code: string; purchase_request_id: string; receipt_date: string; value: number; value_unit: string; weight: number; weight_unit: string; accepted_weight_kg: number | null; rejected_weight_kg: number | null; received_weight_kg: number | null; rejection_reason: string | null; notes: string | null; status: string; decision_reason: string | null; completed_at: string | null; gross_purchase_amount?: number | null; supplier_credit_amount?: number | null; net_purchase_amount?: number | null; real_price_per_kg?: number | null };
-type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; paid_amount?: number | null };
+type TaxOption = {id:string;code:string;name:string;tax_type:string;tax_direction:string;calculation_method:string;default_value:number};
+type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; paid_amount?: number | null; tax_component_ids?:string[]; tax_withheld_amount?:number; net_paid_amount?:number };
 type LotRow = { id: string; source_receipt_id: string; is_problematic: boolean; problematic_reason: string | null; is_cancelled: boolean; cancellation_reason: string | null; is_returned: boolean; returned_weight_kg: number };
 type DocRow = { id: string; receipt_id?: string; payment_request_id?: string; evidence_type?: string; file_name: string; mime_type?: string; signed_url: string | null };
 type SupplierCreditRow = { id: string; supplier_id: string; returned_weight_kg: number; unit_price_per_kg: number; credit_amount: number; remaining_amount: number; status: string; return_code: string };
@@ -20,7 +21,7 @@ type DownPaymentOrder = { id: string; code: string; project_id: string; warehous
 type DownPaymentDocRow = { id: string; down_payment_id: string; document_type: string; file_name: string; mime_type: string; signed_url: string | null };
 type SupplierReceivableRow = { id: string; supplier_id: string; source_down_payment_id: string; source_receipt_id: string; original_amount: number; remaining_amount: number; status: string; supplier_decision_note: string | null; created_at: string };
 type ReceivableAllocationRow = { id: string; receipt_id: string; supplier_receivable_id: string; amount: number };
-export type PurchasePageData = { actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
+export type PurchasePageData = { taxOptions:TaxOption[]; actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
@@ -135,6 +136,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [error, setError] = useState("");
   const [selectedProject, setSelectedProject] = useState("");
   const [paymentBusy, setPaymentBusy] = useState<string | null>(null);
+  const [paymentTaxSelections,setPaymentTaxSelections]=useState<Record<string,string[]>>({});
   const [lotStatusBusy, setLotStatusBusy] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState("");
   const [supplierSearch, setSupplierSearch] = useState("");
@@ -426,7 +428,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
 
   async function handlePay(paymentId: string) {
     setPaymentBusy(paymentId); setError(""); setMessage("");
-    const result = await payPurchasePayment(paymentId);
+    const result = await payPurchasePayment(paymentId,paymentTaxSelections[paymentId]??[]);
     setPaymentBusy(null);
     if (!result.ok) { setError(result.error); return; }
     setMessage("Pembayaran berhasil dicatat dan saldo Project diperbarui."); router.refresh();
@@ -670,6 +672,9 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const lot = receipt ? data.lots.find(l => l.source_receipt_id === receipt.id) : null;
           const downPayment = request ? data.downPayments.find(dp => dp.purchase_request_id === request.id) : null;
           const dpPaidAmount = Number(downPayment?.paid_amount ?? 0);
+          const withholdingTaxes=data.taxOptions.filter(t=>(payment.tax_component_ids??[]).includes(t.id)&&t.tax_type==="PPH"&&t.tax_direction==="withholding");
+          const selectedWithholding=(paymentTaxSelections[payment.id]??[]).filter(id=>withholdingTaxes.some(t=>t.id===id));
+          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value));},0);
           const supplierOffsetAmount = receipt ? data.receivableAllocations.filter(a => a.receipt_id === receipt.id).reduce((sum, a) => sum + Number(a.amount), 0) : 0;
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
@@ -734,6 +739,15 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               </button>
             </div>}
             {(isCashier || isFinance) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierActions}>
+              {withholdingTaxes.length>0&&<div className={styles.paymentLine} style={{display:"grid",gap:8}}>
+                <b>PPh saat pembayaran supplier (opsional)</b>
+                <small>Tidak ada PPh yang dipilih otomatis. Centang hanya jika transaksi ini memang wajib dipotong PPh.</small>
+                {withholdingTaxes.map(t=><label key={t.id} style={{display:"flex",alignItems:"center",gap:8,lineHeight:1.5}}>
+                  <input type="checkbox" checked={selectedWithholding.includes(t.id)} onChange={e=>setPaymentTaxSelections(old=>({...old,[payment.id]:e.target.checked?[...selectedWithholding,t.id]:selectedWithholding.filter(id=>id!==t.id)}))}/>
+                  <span>{t.code} · {t.name} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
+                </label>)}
+                <small>Estimasi potongan: {rupiah(estimatedWithholding)} · Transfer ke supplier: {rupiah(Math.max(0,Number(payment.amount)-estimatedWithholding))}</small>
+              </div>}
               <PaymentEvidenceUploadForm
                 busy={paymentBusy === payment.id}
                 onUpload={form => void handlePaymentUpload(payment.id, form)}
