@@ -159,6 +159,18 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       return;
     }
     const purchaseRequestId = params.get("purchaseRequestId");
+    const paymentId = params.get("paymentId");
+    if (paymentId) {
+      const targetPayment = data.payments.find(row => row.id === paymentId);
+      if (!targetPayment) return;
+      setActiveBucket(targetPayment.status === "Lunas" ? "paid" : "payment");
+      setSelectedPaymentId(targetPayment.id);
+      setExpandedPaymentId(targetPayment.id);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.getElementById(`purchase-payment-${targetPayment.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }));
+      return;
+    }
     const receiptId = params.get("receiptId");
     const receiptRequestId = receiptId
       ? data.receipts.find(row => row.id === receiptId)?.purchase_request_id
