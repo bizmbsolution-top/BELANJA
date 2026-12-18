@@ -74,7 +74,7 @@ export async function confirmSalesDispatch(salesOrderId:string):Promise<Result>{
  }catch(error){return{ok:false,error:error instanceof Error?error.message:"Konfirmasi barang keluar gagal."};}
 }
 
-export async function saveSalesReceiptDraft(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string;paymentTermsDays:string}):Promise<Result>{
+export async function saveSalesReceiptDraft(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string;paymentTermsDays:string},photoFiles:File[]=[],photoNotes:string[]=[]):Promise<Result>{
  try{
   const actor=await requireAnyRole(["Sales"]);
   if(actor.tenantRole !== "superadmin" && actor.activeRole !== "Sales")return{ok:false,error:"Pilih Mode Kerja Sales untuk menyimpan draft penerimaan."};
@@ -91,6 +91,9 @@ export async function saveSalesReceiptDraft(input:{salesOrderId:string;receivedW
   const baNumber=input.baNumber.trim()||null,baDate=input.baDate.trim()||null,unit=input.finalGradeUnit.trim()||null,notes=input.discrepancyNotes.trim()||null;
   if(baNumber&&baNumber.length>100||unit&&unit.length>20||notes&&notes.length>1000)return{ok:false,error:"Periksa panjang nomor BA, satuan kadar, atau catatan."};
   if(baDate&&!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(baDate))return{ok:false,error:"Tanggal BA tidak valid."};
+  if(photoFiles.length>8)return{ok:false,error:"Maksimal 8 foto bukti penerimaan dalam satu kali simpan."};
+  if(photoNotes.length!==photoFiles.length||photoNotes.some(note=>note.length>500))return{ok:false,error:"Catatan foto tidak valid atau melebihi 500 karakter."};
+  if(photoFiles.some(file=>!(file instanceof File)||file.size<=0||file.size>MAX_BA_FILE||!["image/jpeg","image/png"].includes(file.type)))return{ok:false,error:"Foto penerimaan harus JPG/PNG dan maksimal 10 MB per foto."};
   const admin=createAdminClient();
   const {data:order,error:oe}=await admin.from("sales_orders").select("id,tenant_id,project_id,status,dispatched_weight_kg").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
   if(oe||!order||order.status!=="Dikirim")return{ok:false,error:"Draft penerimaan hanya dapat disimpan untuk penjualan berstatus Dikirim."};
@@ -105,6 +108,26 @@ export async function saveSalesReceiptDraft(input:{salesOrderId:string;receivedW
    updated_by:actor.userId,updated_at:new Date().toISOString()
   },{onConflict:"tenant_id,sales_order_id"});
   if(error)return{ok:false,error:error.message};
+  const uploadedPaths:string[]=[];
+  try{
+   const photoRows=[];
+   for(let i=0;i<photoFiles.length;i++){
+    const file=photoFiles[i];
+    const safeName=file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_").slice(-100)||"foto-penerimaan.jpg";
+    const path=actor.tenantId+"/"+order.id+"/receipt_"+crypto.randomUUID()+"_"+safeName;
+    const {error:uploadError}=await admin.storage.from(BA_BUCKET).upload(path,file,{contentType:file.type,upsert:false});
+    if(uploadError)throw new Error("Salah satu foto penerimaan gagal diunggah. Draft data tetap tersimpan; silakan coba unggah ulang foto tersebut.");
+    uploadedPaths.push(path);
+    photoRows.push({tenant_id:actor.tenantId,sales_order_id:order.id,document_type:"buyer_receipt_photo",storage_path:path,file_name:file.name.slice(0,255),mime_type:file.type,file_size:file.size,description:photoNotes[i]?.trim()||null,created_by:actor.userId});
+   }
+   if(photoRows.length){
+    const {error:photoError}=await admin.from("sales_order_documents").insert(photoRows);
+    if(photoError)throw new Error("Foto terunggah, tetapi pencatatan bukti gagal. Silakan simpan ulang.");
+   }
+  }catch(photoError){
+   if(uploadedPaths.length)await admin.storage.from(BA_BUCKET).remove(uploadedPaths);
+   return{ok:false,error:photoError instanceof Error?photoError.message:"Foto penerimaan gagal disimpan."};
+  }
   revalidatePath("/dashboard/penjualan");
   return{ok:true,id:order.id};
  }catch(error){return{ok:false,error:error instanceof Error?error.message:"Draft penerimaan gagal disimpan."};}
