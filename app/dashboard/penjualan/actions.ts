@@ -74,6 +74,42 @@ export async function confirmSalesDispatch(salesOrderId:string):Promise<Result>{
  }catch(error){return{ok:false,error:error instanceof Error?error.message:"Konfirmasi barang keluar gagal."};}
 }
 
+export async function saveSalesReceiptDraft(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string;paymentTermsDays:string}):Promise<Result>{
+ try{
+  const actor=await requireAnyRole(["Sales"]);
+  if(actor.tenantRole !== "superadmin" && actor.activeRole !== "Sales")return{ok:false,error:"Pilih Mode Kerja Sales untuk menyimpan draft penerimaan."};
+  if(!uuid(input.salesOrderId))return{ok:false,error:"Transaksi penjualan tidak valid."};
+  if(!(await canWrite(actor.userId,actor.tenantRole === "superadmin",actor.tenantId)))return{ok:false,error:"Permission transaksi belum diberikan oleh Superadmin perusahaan."};
+  const weight=Number(input.receivedWeightKg);
+  if(!Number.isFinite(weight)||weight<=0)return{ok:false,error:"Isi berat bersih yang benar-benar diterima pembeli untuk menyimpan draft."};
+  const gradeText=input.finalGradeValue.trim(),priceText=input.finalPricePerKg.replace(/[^0-9]/g,"").trim();
+  const grade=gradeText===""?null:Number(gradeText),price=priceText===""?null:Number(priceText);
+  if(grade!==null&&(!Number.isFinite(grade)||grade<0))return{ok:false,error:"Kadar akhir harus berupa angka nol atau lebih."};
+  if(price!==null&&(!Number.isFinite(price)||price<=0))return{ok:false,error:"Harga final harus lebih besar dari nol."};
+  const topText=input.paymentTermsDays.trim(),top=topText===""?null:Number(topText);
+  if(top!==null&&(!Number.isInteger(top)||top<0||top>3650))return{ok:false,error:"TOP harus berupa bilangan bulat 0 sampai 3650 hari."};
+  const baNumber=input.baNumber.trim()||null,baDate=input.baDate.trim()||null,unit=input.finalGradeUnit.trim()||null,notes=input.discrepancyNotes.trim()||null;
+  if(baNumber&&baNumber.length>100||unit&&unit.length>20||notes&&notes.length>1000)return{ok:false,error:"Periksa panjang nomor BA, satuan kadar, atau catatan."};
+  if(baDate&&!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(baDate))return{ok:false,error:"Tanggal BA tidak valid."};
+  const admin=createAdminClient();
+  const {data:order,error:oe}=await admin.from("sales_orders").select("id,tenant_id,project_id,status,dispatched_weight_kg").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  if(oe||!order||order.status!=="Dikirim")return{ok:false,error:"Draft penerimaan hanya dapat disimpan untuk penjualan berstatus Dikirim."};
+  if(weight>Number(order.dispatched_weight_kg))return{ok:false,error:"Berat diterima tidak boleh melebihi berat yang dikirim."};
+  const {data:allocs,error:ae}=await admin.from("sales_order_lot_allocations").select("source_warehouse_id").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
+  if(ae||!allocs?.length)return{ok:false,error:"Alokasi Lot transaksi tidak ditemukan."};
+  await assertScope(actor.userId,order.project_id,[...new Set(allocs.map(a=>a.source_warehouse_id))],actor.tenantRole === "superadmin",actor.roles,actor.tenantId);
+  const {error}=await admin.from("sales_order_receipt_drafts").upsert({
+   tenant_id:actor.tenantId,sales_order_id:order.id,received_weight_kg:weight,
+   final_grade_value:grade,final_grade_unit:unit,final_price_per_kg:price,
+   ba_number:baNumber,ba_date:baDate,discrepancy_notes:notes,payment_terms_days:top,
+   updated_by:actor.userId,updated_at:new Date().toISOString()
+  },{onConflict:"tenant_id,sales_order_id"});
+  if(error)return{ok:false,error:error.message};
+  revalidatePath("/dashboard/penjualan");
+  return{ok:true,id:order.id};
+ }catch(error){return{ok:false,error:error instanceof Error?error.message:"Draft penerimaan gagal disimpan."};}
+}
+
 const BA_BUCKET="sales-buyer-ba-evidence";
 const MAX_BA_FILE=10*1024*1024;
 export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string;paymentTermsDays:string},file:File):Promise<Result>{
@@ -114,6 +150,7 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
   if(error){rpcConfirmedFailure=true;throw new Error(error.message);}
   if(!data)throw new Error("Respons finalisasi belum dapat dipastikan. Periksa status BA sebelum mencoba kembali.");
   await notifyTenantRoles({tenantId:actor.tenantId,actorUserId:actor.userId,recipientRoles:["Sales","Warehouse","Cashier","Finance","Management"],eventKey:"sales.goods_received_at_customer",title:"Barang Diterima di Gudang Pembeli",body:"Pembeli telah menerima barang di gudang tujuan dan Berita Acara Penerimaan telah dicatat.",entityType:"sales_order",entityId:order.id,projectId:order.project_id,targetPath:"/dashboard/penjualan"});
+  await admin.from("sales_order_receipt_drafts").delete().eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
   revalidatePath("/dashboard/penjualan");revalidatePath("/dashboard/persediaan");
   return{ok:true,id:data as string};
  }catch(error){
