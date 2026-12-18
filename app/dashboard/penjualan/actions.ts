@@ -133,6 +133,29 @@ export async function saveSalesReceiptDraft(input:{salesOrderId:string;receivedW
  }catch(error){return{ok:false,error:error instanceof Error?error.message:"Draft penerimaan gagal disimpan."};}
 }
 
+export async function deleteSalesReceiptPhoto(input:{salesOrderId:string;documentId:string}):Promise<Result>{
+ try{
+  const actor=await requireAnyRole(["Sales"]);
+  if(actor.tenantRole!=="superadmin"&&actor.activeRole!=="Sales")return{ok:false,error:"Pilih Mode Kerja Sales untuk menghapus foto draft penerimaan."};
+  if(!uuid(input.salesOrderId)||!uuid(input.documentId))return{ok:false,error:"Referensi foto penerimaan tidak valid."};
+  if(!(await canWrite(actor.userId,actor.tenantRole==="superadmin",actor.tenantId)))return{ok:false,error:"Permission transaksi belum diberikan oleh Superadmin perusahaan."};
+  const admin=createAdminClient();
+  const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  if(oe||!order||order.status!=="Dikirim")return{ok:false,error:"Foto hanya dapat dihapus selama penerimaan masih berupa draft."};
+  const {data:allocs,error:ae}=await admin.from("sales_order_lot_allocations").select("source_warehouse_id").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
+  if(ae||!allocs?.length)return{ok:false,error:"Alokasi Lot transaksi tidak ditemukan."};
+  await assertScope(actor.userId,order.project_id,[...new Set(allocs.map(x=>x.source_warehouse_id))],actor.tenantRole==="superadmin",actor.roles,actor.tenantId);
+  const {data:doc,error:de}=await admin.from("sales_order_documents").select("id,storage_path").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id).eq("id",input.documentId).eq("document_type","buyer_receipt_photo").maybeSingle();
+  if(de||!doc)return{ok:false,error:"Foto bukti penerimaan tidak ditemukan."};
+  const {error:storageError}=await admin.storage.from(BA_BUCKET).remove([doc.storage_path]);
+  if(storageError)return{ok:false,error:"File foto gagal dihapus dari penyimpanan."};
+  const {error:deleteError}=await admin.from("sales_order_documents").delete().eq("tenant_id",actor.tenantId).eq("id",doc.id);
+  if(deleteError)return{ok:false,error:"File terhapus, tetapi catatan foto gagal diperbarui. Muat ulang halaman."};
+  revalidatePath("/dashboard/penjualan");
+  return{ok:true,id:doc.id};
+ }catch(error){return{ok:false,error:error instanceof Error?error.message:"Foto penerimaan gagal dihapus."};}
+}
+
 const BA_BUCKET="sales-buyer-ba-evidence";
 const MAX_BA_FILE=10*1024*1024;
 export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string;paymentTermsDays:string},file:File):Promise<Result>{
