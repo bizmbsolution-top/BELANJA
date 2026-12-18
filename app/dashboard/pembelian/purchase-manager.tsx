@@ -672,9 +672,10 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const lot = receipt ? data.lots.find(l => l.source_receipt_id === receipt.id) : null;
           const downPayment = request ? data.downPayments.find(dp => dp.purchase_request_id === request.id) : null;
           const dpPaidAmount = Number(downPayment?.paid_amount ?? 0);
-          const withholdingTaxes=data.taxOptions.filter(t=>(payment.tax_component_ids??[]).includes(t.id)&&t.tax_type==="PPH"&&t.tax_direction==="withholding");
+          const withholdingTaxes=data.taxOptions.filter(t=>(payment.tax_component_ids??[]).includes(t.id)&&((t.tax_type==="PPH"&&t.tax_direction==="withholding")||(t.tax_type==="PPN"&&t.tax_direction==="input")));
           const selectedWithholding=(paymentTaxSelections[payment.id]??[]).filter(id=>withholdingTaxes.some(t=>t.id===id));
-          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value));},0);
+          const estimatedTaxAdded=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_type==="PPN"?(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value)):0);},0);
+          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_type==="PPH"?(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value)):0);},0);
           const supplierOffsetAmount = receipt ? data.receivableAllocations.filter(a => a.receipt_id === receipt.id).reduce((sum, a) => sum + Number(a.amount), 0) : 0;
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
@@ -740,13 +741,13 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             </div>}
             {(isCashier || isFinance) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierActions}>
               {withholdingTaxes.length>0&&<div className={styles.paymentLine} style={{display:"grid",gap:8}}>
-                <b>PPh saat pembayaran supplier (opsional)</b>
-                <small>Tidak ada PPh yang dipilih otomatis. Centang hanya jika transaksi ini memang wajib dipotong PPh.</small>
+                <b>Pajak pada pembayaran supplier (opsional)</b>
+                <small>Tidak ada pajak yang dipilih otomatis. Pilih PPN Masukan dan/atau PPh jika memang berlaku pada transaksi ini.</small>
                 {withholdingTaxes.map(t=><label key={t.id} style={{display:"flex",alignItems:"center",gap:8,lineHeight:1.5}}>
                   <input type="checkbox" checked={selectedWithholding.includes(t.id)} onChange={e=>setPaymentTaxSelections(old=>({...old,[payment.id]:e.target.checked?[...selectedWithholding,t.id]:selectedWithholding.filter(id=>id!==t.id)}))}/>
-                  <span>{t.code} · {t.name} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
+                  <span>{t.code} · {t.name} · {t.tax_type==="PPN"?"PPN Masukan":"PPh Dipotong"} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
                 </label>)}
-                <small>Estimasi potongan: {rupiah(estimatedWithholding)} · Transfer ke supplier: {rupiah(Math.max(0,Number(payment.amount)-estimatedWithholding))}</small>
+                <small>PPN Masukan: +{rupiah(estimatedTaxAdded)} · PPh dipotong: −{rupiah(estimatedWithholding)} · Transfer ke supplier: {rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</small>
               </div>}
               <PaymentEvidenceUploadForm
                 busy={paymentBusy === payment.id}
