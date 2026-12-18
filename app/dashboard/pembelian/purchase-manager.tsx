@@ -159,7 +159,11 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       return;
     }
     const purchaseRequestId = params.get("purchaseRequestId");
-    const targetRequestId = purchaseRequestId || (downPaymentId
+    const receiptId = params.get("receiptId");
+    const receiptRequestId = receiptId
+      ? data.receipts.find(row => row.id === receiptId)?.purchase_request_id
+      : null;
+    const targetRequestId = purchaseRequestId || receiptRequestId || (downPaymentId
       ? data.downPayments.find(row => row.id === downPaymentId)?.purchase_request_id
       : null);
     if (!targetRequestId) return;
@@ -169,7 +173,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       document.getElementById(`purchase-order-${targetRequestId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     }));
-  }, [data.downPayments]);
+  }, [data.downPayments, data.receipts]);
 
   useEffect(() => {
     if (!receiptFor) return;
@@ -234,7 +238,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       (!filterTo || request.request_date <= filterTo);
   };
   const visibleRequests = data.requests.filter(request => {
-    if (activeBucket === "receipt" && request.status !== "Menunggu Barang") return false;
+    if (activeBucket === "receipt" && request.status !== "Menunggu Barang" && request.id !== selectedRequestId) return false;
     return matchesRequest(request) && (!selectedRequestId || request.id === selectedRequestId);
   });
   const visiblePayments = data.payments.filter(payment => {
