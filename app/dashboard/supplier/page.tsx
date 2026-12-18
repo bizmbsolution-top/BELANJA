@@ -65,7 +65,7 @@ export default async function SupplierPage() {
 
   const [paymentResult, allocationResult] = await Promise.all([
     receiptIds.length
-      ? admin.from("purchase_payment_requests").select("id, code, receipt_id, amount, paid_amount, status, requested_at, paid_at, payment_method").eq("tenant_id", tenantId).in("receipt_id", receiptIds).order("requested_at", { ascending: false })
+      ? admin.from("purchase_payment_requests").select("id, code, receipt_id, amount, paid_amount, tax_withheld_amount, net_paid_amount, status, requested_at, paid_at, payment_method").eq("tenant_id", tenantId).in("receipt_id", receiptIds).order("requested_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
     receivableIds.length
       ? admin.from("supplier_receivable_allocations").select("id, supplier_receivable_id, receipt_id, purchase_request_id, amount, created_at, reversed_at, reversal_reason").eq("tenant_id", tenantId).in("supplier_receivable_id", receivableIds).order("created_at", { ascending: false })
