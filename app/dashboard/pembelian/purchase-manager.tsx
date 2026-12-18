@@ -783,12 +783,6 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 <div className={styles.taxPaymentNet}><span>BERSIH DIBAYARKAN KE SUPPLIER</span><strong>{rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</strong></div>
               </div>
               <div className={styles.cashierActions}>
-                {withholdingTaxes.length>0&&<div className={styles.taxPaymentPicker}>
-                  {withholdingTaxes.map(t=><label key={t.id} className={styles.cashierTaxChoice}>
-                    <input type="checkbox" checked={selectedWithholding.includes(t.id)} onChange={e=>setPaymentTaxSelections(old=>({...old,[payment.id]:e.target.checked?[...selectedWithholding,t.id]:selectedWithholding.filter(id=>id!==t.id)}))}/>
-                    <span>{t.code} · {t.name} · {t.ap_tax_treatment==="add"?"Penambah":"Potongan"} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
-                  </label>)}
-                </div>}
                 <PaymentEvidenceUploadForm
                   busy={paymentBusy === payment.id}
                   onUpload={form => void handlePaymentUpload(payment.id, form)}
