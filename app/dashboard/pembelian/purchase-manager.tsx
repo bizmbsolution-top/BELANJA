@@ -254,6 +254,9 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const selectedSupplierReceivables = supplierId ? data.supplierReceivables.filter(item => item.supplier_id === supplierId && Number(item.remaining_amount) > 0 && item.status !== "Habis Digunakan") : [];
   const selectedSupplierReceivableTotal = selectedSupplierReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
   const estimatedPurchaseValue = (Number(estimatedWeightText) || 0) * (Number(pricePerKgText.replace(/\D/g, "")) || 0);
+  const selectedPurchaseTaxes=data.taxOptions.filter(t=>purchaseTaxSelections.includes(t.id));
+  const estimatedPurchaseTax=selectedPurchaseTaxes.reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0);
+  const estimatedPurchaseTotal=estimatedPurchaseValue+selectedPurchaseTaxes.filter(t=>t.tax_direction==="input").reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0)-selectedPurchaseTaxes.filter(t=>t.tax_direction==="withholding").reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0);
   const matchesRequest = (request: RequestRow | null) => {
     if (!request) return false;
     const supplier = lookup(data.suppliers, request.supplier_id);
