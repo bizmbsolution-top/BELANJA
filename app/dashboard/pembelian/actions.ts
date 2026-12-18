@@ -48,7 +48,7 @@ async function getPaymentContext(id: string, tenantId: string | null) {
   if (!payment) return null;
   const { data: receipt } = await admin.from("purchase_receipts").select("purchase_request_id").eq("tenant_id", tenantId).eq("id", payment.receipt_id).maybeSingle();
   if (!receipt) return null;
-  const { data: request } = await admin.from("purchase_requests").select("id,project_id,warehouse_id,status,code").eq("tenant_id", tenantId).eq("id", receipt.purchase_request_id).maybeSingle();
+  const { data: request } = await admin.from("purchase_requests").select("id,project_id,warehouse_id,status,code,supplier_id").eq("tenant_id", tenantId).eq("id", receipt.purchase_request_id).maybeSingle();
   return request ? { payment, request } : null;
 }
 
@@ -230,7 +230,7 @@ export async function uploadPurchasePaymentEvidence(paymentRequestId: string, fo
   }catch(error){return {ok:false,error:error instanceof Error?error.message:"Unggah bukti Transfer gagal."};}
 }
 
-export async function payPurchasePayment(paymentRequestId: string): Promise<Result> {
+export async function payPurchasePayment(paymentRequestId: string, taxComponentIds: string[] = []): Promise<Result> {
   try {
     const actor=await requireAnyRole(["Cashier", "Finance"]);
     if(!["Cashier", "Finance"].includes(actor.activeRole ?? "") && actor.tenantRole !== "superadmin") return {ok:false,error:"Pilih Mode Kerja Kasir atau Finance untuk mengeksekusi pembayaran."};
@@ -239,7 +239,15 @@ export async function payPurchasePayment(paymentRequestId: string): Promise<Resu
     const context=await getPaymentContext(paymentRequestId, actor.tenantId);
     if(!context||context.payment.status!=="Menunggu Pembayaran") return {ok:false,error:"Pengajuan sudah diproses atau tidak ditemukan."};
     await assertProjectAccess(actor.userId,context.request.project_id,actor.tenantRole === "superadmin",actor.roles,actor.tenantId);
-    const {error}=await createAdminClient().rpc("pay_purchase_payment_with_audit",{p_payment_request_id:paymentRequestId,p_actor_user_id:actor.userId});
+    const taxIds=[...new Set(taxComponentIds)];
+    if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan PPh transaksi tidak valid."};
+    const admin=createAdminClient();
+    if(taxIds.length){
+      const {data:links,error:linkError}=await admin.from("supplier_tax_components").select("component_id").eq("tenant_id",actor.tenantId).eq("supplier_id",context.request.supplier_id).in("component_id",taxIds);
+      const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AP"]).eq("tax_type","PPH").eq("tax_direction","withholding").is("customer_id",null).in("id",taxIds);
+      if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length)return{ok:false,error:"PPh harus aktif, tersedia untuk AP, dan telah dipilih pada Master Supplier."};
+    }
+    const {error}=await admin.rpc("pay_purchase_payment_with_audit",{p_payment_request_id:paymentRequestId,p_actor_user_id:actor.userId,p_tax_component_ids:taxIds});
     if(error) return {ok:false,error:error.message.toLowerCase().includes("insufficient")?"Saldo Kasir Project tidak mencukupi. Pembayaran diblokir; tidak ada pembayaran parsial.":"Pembayaran gagal. Pastikan bukti Transfer sudah diunggah."};
     await notifyTenantRoles({
       tenantId: actor.tenantId,
