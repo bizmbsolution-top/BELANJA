@@ -70,6 +70,14 @@ export default async function PembelianPage() {
       : Promise.resolve({ data: [] }),
   ]);
 
+  const [{ data: apTaxOptions }, { data: supplierTaxLinks }] = await Promise.all([
+    admin.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,calculation_method,default_value")
+      .eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AP"]).is("customer_id",null).order("sort_order"),
+    admin.from("supplier_tax_components").select("supplier_id,component_id").eq("tenant_id",actor.tenantId),
+  ]);
+  const taxIdsBySupplier=new Map<string,string[]>();
+  for(const link of supplierTaxLinks??[])taxIdsBySupplier.set(link.supplier_id,[...(taxIdsBySupplier.get(link.supplier_id)??[]),link.component_id]);
+
   let downPaymentQuery = admin.from("purchase_down_payment_requests").select("*")
     .eq("tenant_id", actor.tenantId).order("created_at", { ascending: false }).limit(500);
   if (projectIds !== null) {
@@ -133,7 +141,11 @@ export default async function PembelianPage() {
   const data: PurchasePageData = {
     actorRoles: actor.tenantRole === "superadmin" ? ["Superadmin"] : actor.activeRole ? [actor.activeRole] : [],
     projects: scopedProjects, suppliers: suppliers ?? [], categories: categories ?? [], warehouses: scopedWarehouses,
-    requests: requests ?? [], receipts: receipts ?? [], payments: payments ?? [], lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
+    requests: requests ?? [], receipts: receipts ?? [], payments: (payments ?? []).map(payment => {
+      const receipt=(receipts ?? []).find(row=>row.id===payment.receipt_id);
+      const request=receipt?(requests ?? []).find(row=>row.id===receipt.purchase_request_id):null;
+      return {...payment,tax_component_ids:request?taxIdsBySupplier.get(request.supplier_id)??[]:[]};
+    }), taxOptions: apTaxOptions ?? [], lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
     receiptDocs: signedReceiptDocs, paymentDocs: signedPaymentDocs, warehouseProjects: mappings ?? [],
     downPayments: downPayments ?? [], downPaymentOrders: downPaymentOrders ?? [], downPaymentDocs: signedDownPaymentDocs, supplierReceivables: supplierReceivables ?? [], receivableAllocations: receivableAllocations ?? [],
     supplierCredits: (supplierCredits ?? []).map(credit => ({
