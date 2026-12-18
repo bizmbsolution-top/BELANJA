@@ -113,3 +113,34 @@
 /* Reset style form input for compact native multi-select tax checkbox */
 .taxOption,.taxOptionSelected{display:flex!important;flex-direction:row!important;align-items:flex-start!important;justify-content:flex-start!important}
 .taxOption input[type="checkbox"],.taxOptionSelected input[type="checkbox"]{appearance:auto!important;-webkit-appearance:checkbox!important;display:inline-block!important;position:static!important;flex:0 0 17px!important;box-sizing:border-box!important;width:17px!important;min-width:17px!important;max-width:17px!important;height:17px!important;min-height:17px!important;max-height:17px!important;margin:2px 0 0!important;padding:0!important;border:initial!important;border-radius:2px!important;background:initial!important;accent-color:#111!important;transform:none!important;cursor:pointer}
+
+/* Rincian nilai bersih pembayaran supplier pada antrean Kasir */
+.cashierNetHeadline{display:grid;gap:4px;justify-items:end;align-content:center;text-align:right;min-width:190px}
+.cashierNetHeadline small{font-size:10px;color:#64748b;font-weight:700}
+.cashierNetHeadline strong{font-size:19px;line-height:1.25;color:#0f5132;white-space:nowrap}
+.cashierPaymentArea{display:grid;gap:12px;margin-top:14px;padding-top:13px;border-top:1px solid var(--line,#e5eaf2)}
+.taxPaymentBreakdown{display:grid;gap:8px;padding:13px 14px;border:1px solid #dbe5ef;border-radius:10px;background:#f8fafc}
+.taxPaymentTitle{display:grid;gap:3px;margin-bottom:2px}
+.taxPaymentTitle strong{font-size:13px;color:#172b4d}
+.taxPaymentTitle small{font-size:10px;color:#64748b}
+.taxPaymentRow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;font-size:11px;line-height:1.5}
+.taxPaymentRow span{color:#475569}
+.taxPaymentRow b{white-space:nowrap;color:#172b4d}
+.taxMinus{color:#b42318!important}
+.taxPlus{color:#18794e!important}
+.taxPaymentNet{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:3px;padding-top:10px;border-top:1px solid #cbd5e1}
+.taxPaymentNet span{font-size:10px;font-weight:800;letter-spacing:.025em;color:#475569}
+.taxPaymentNet strong{font-size:17px;color:#0f5132;text-align:right;white-space:nowrap}
+.taxPaymentPicker{display:grid;gap:7px;min-width:0}
+.taxPaymentPicker>b{font-size:11px}
+.taxPaymentPicker>small{font-size:10px;color:var(--muted,#62718a);line-height:1.5}
+.cashierTaxChoice{display:flex!important;grid-template-columns:none!important;align-items:flex-start;gap:8px!important;font-size:11px!important;font-weight:500!important;line-height:1.5}
+.cashierTaxChoice input[type="checkbox"]{appearance:auto;-webkit-appearance:checkbox;width:15px!important;min-width:15px;max-width:15px;height:15px;min-height:15px;margin:1px 0 0;padding:0;accent-color:#111;flex:0 0 15px}
+.cashierTaxChoice span{color:#475569}
+:global([data-theme="dark"]) .cashierNetHeadline small,:global([data-theme="dark"]) .taxPaymentTitle small,:global([data-theme="dark"]) .taxPaymentPicker>small{color:#aab8cc}
+:global([data-theme="dark"]) .cashierNetHeadline strong,:global([data-theme="dark"]) .taxPaymentNet strong{color:#86efac}
+:global([data-theme="dark"]) .taxPaymentBreakdown{background:#1c2b42;border-color:#43536c}
+:global([data-theme="dark"]) .taxPaymentTitle strong,:global([data-theme="dark"]) .taxPaymentRow b{color:#f1f5f9}
+:global([data-theme="dark"]) .taxPaymentRow span,:global([data-theme="dark"]) .taxPaymentNet span,:global([data-theme="dark"]) .cashierTaxChoice span{color:#cbd5e1}
+:global([data-theme="dark"]) .taxPaymentNet{border-color:#43536c}
+@media(max-width:640px){.cashierNetHeadline{justify-items:start;text-align:left;min-width:0}.taxPaymentNet{align-items:flex-start;flex-direction:column}.taxPaymentNet strong{text-align:left}.taxPaymentRow{gap:8px}}
