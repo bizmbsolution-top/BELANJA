@@ -104,7 +104,7 @@ const groups: MenuGroup[] = [
       { label: "Riwayat Aktivitas", href: "/dashboard/riwayat-aktivitas" },
       { label: "Profil Perusahaan", href: "/dashboard/profil-perusahaan" },
       { label: "Master Project", href: "/dashboard/project" },
-      { label: "Master Potongan Invoice", href: "/dashboard/potongan-invoice" },
+      { label: "Master Pajak", href: "/dashboard/potongan-invoice" },
     ],
   },
 ];
