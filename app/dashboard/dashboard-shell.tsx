@@ -31,6 +31,9 @@ type NotificationItem = {
   title: string;
   body: string;
   target_path: string | null;
+  event_key?: string;
+  entity_type?: string | null;
+  entity_id?: string | null;
   created_at: string;
   read_at: string | null;
 };
@@ -415,8 +418,11 @@ export default function DashboardShell({ children, email, displayName, roles, is
                             </span>
                           </>
                         );
-                        return item.target_path ? (
-                          <Link key={item.id} href={item.target_path} className={styles.notificationItem} data-unread={!item.read_at ? "true" : "false"} onClick={() => { if (!item.read_at) void markOneRead(item.id).catch(() => undefined); setNotificationsOpen(false); }}>
+                        const notificationHref = item.entity_type === "purchase_down_payment_request" && item.event_key === "purchase.down_payment.paid" && item.entity_id
+                          ? `/dashboard/pembelian?bucket=dp&downPaymentId=${encodeURIComponent(item.entity_id)}`
+                          : item.target_path;
+                        return notificationHref ? (
+                          <Link key={item.id} href={notificationHref} className={styles.notificationItem} data-unread={!item.read_at ? "true" : "false"} onClick={() => { if (!item.read_at) void markOneRead(item.id).catch(() => undefined); setNotificationsOpen(false); }}>
                             {content}
                           </Link>
                         ) : (
