@@ -135,7 +135,9 @@ begin
   if not exists(select 1 from public.sales_order_documents where sales_order_id=p_sales_order_id and document_type='buyer_ba') then raise exception 'Buyer BA document is required'; end if;
 
   if coalesce(cardinality(p_tax_component_ids),0)>10 then raise exception 'At most 10 tax components may be applied'; end if;
-  if coalesce(cardinality(p_tax_component_ids),0)<>(select count(distinct x) from unnest(coalesce(p_tax_component_ids,array[]::uuid[])) x) then
+  select count(distinct x) into v_tax_count
+  from unnest(coalesce(p_tax_component_ids,array[]::uuid[])) x;
+  if coalesce(cardinality(p_tax_component_ids),0)<>v_tax_count then
     raise exception 'Duplicate tax component selection';
   end if;
   if exists (
