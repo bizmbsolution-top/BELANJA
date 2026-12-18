@@ -15,7 +15,7 @@ export default async function SalesReportPage() {
     { data: projects, error: projectError },
   ] = await Promise.all([
     db.from("sales_orders")
-      .select("id,code,customer_id,project_id,status,final_amount,ba_number,ba_date,dispatched_weight_kg,received_weight_kg,dispatched_purchase_cost,pph_rate,pph_amount,initial_ar_amount,due_date")
+      .select("id,code,customer_id,project_id,status,final_amount,ba_number,ba_date,dispatched_weight_kg,received_weight_kg,dispatched_purchase_cost,pph_rate,pph_amount,tax_additions_amount,tax_deductions_amount,initial_ar_amount,due_date")
       .eq("tenant_id", actor.tenantId).eq("status", "Selesai").not("ba_number", "is", null)
       .order("ba_date", { ascending: false }).limit(1000),
     db.from("sales_order_receipts")
