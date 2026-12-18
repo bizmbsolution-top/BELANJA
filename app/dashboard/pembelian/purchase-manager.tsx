@@ -9,7 +9,7 @@ import styles from "./purchase.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
 
 type Lookup = { id: string; code: string; name: string };
-type RequestRow = { id: string; code: string; request_date: string; expected_delivery_date?: string | null; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string };
+type RequestRow = { id: string; code: string; request_date: string; expected_delivery_date?: string | null; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string; ap_tax_enabled?:boolean; ap_tax_component_ids?:string[] };
 type ReceiptRow = { id: string; code: string; purchase_request_id: string; receipt_date: string; value: number; value_unit: string; weight: number; weight_unit: string; accepted_weight_kg: number | null; rejected_weight_kg: number | null; received_weight_kg: number | null; rejection_reason: string | null; notes: string | null; status: string; decision_reason: string | null; completed_at: string | null; gross_purchase_amount?: number | null; supplier_credit_amount?: number | null; net_purchase_amount?: number | null; real_price_per_kg?: number | null };
 type TaxOption = {id:string;code:string;name:string;tax_type:string;tax_direction:string;calculation_method:string;default_value:number};
 type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; paid_amount?: number | null; tax_component_ids?:string[]; tax_added_amount?:number; tax_withheld_amount?:number; net_paid_amount?:number };
@@ -144,6 +144,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const supplierFieldRef = useRef<HTMLDivElement>(null);
   const [pricePerKgText, setPricePerKgText] = useState("");
   const [estimatedWeightText, setEstimatedWeightText] = useState("");
+  const [purchaseTaxEnabled,setPurchaseTaxEnabled]=useState("no");
+  const [purchaseTaxSelections,setPurchaseTaxSelections]=useState<string[]>([]);
   const [supplierFormOpen, setSupplierFormOpen] = useState(false);
   const [supplierSaving, setSupplierSaving] = useState(false);
   const [supplierFormError, setSupplierFormError] = useState("");
@@ -290,7 +292,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     });
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
-    setMessage("Permintaan pembelian berhasil dibuat."); setShowRequest(false); setSelectedProject(""); setPricePerKgText(""); router.refresh();
+    setMessage("Permintaan pembelian berhasil dibuat."); setShowRequest(false); setSelectedProject(""); setPricePerKgText(""); setPurchaseTaxEnabled("no"); setPurchaseTaxSelections([]); router.refresh();
   }
 
 
@@ -309,7 +311,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
     setMessage("Draft pembelian berhasil disimpan. Draft dapat dikirim ke antrean penerimaan saat sudah siap.");
-    setShowRequest(false); setSelectedProject(""); setPricePerKgText(""); form.reset(); router.refresh();
+    setShowRequest(false); setSelectedProject(""); setPricePerKgText(""); setPurchaseTaxEnabled("no"); setPurchaseTaxSelections([]); form.reset(); router.refresh();
   }
 
   async function handleSubmitDraft(id: string) {
@@ -575,6 +577,24 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <label>Estimasi Kadar (%)<input name="estimatedValue" type="number" min="0" max="100" step="0.0001" required placeholder="Contoh: 72.5" /></label>
           <label>Harga Kesepakatan per kg (Rp)<input name="pricePerKg" type="text" inputMode="numeric" value={pricePerKgText} onChange={e => setPricePerKgText(formatRupiahInput(e.target.value))} required placeholder="Contoh: 125.000" autoComplete="off" /></label>
           <div className={styles.notice}><strong>Estimasi Nominal Pembelian: {rupiah(estimatedPurchaseValue)}</strong><span>Estimasi berat × harga kesepakatan per kg. Nilai akhir mengikuti berat dan kesepakatan aktual saat penerimaan.</span></div>
+          <div className={styles.notice} style={{gridColumn:"1 / -1"}}>
+            <strong>Pengenaan Pajak AP</strong>
+            <span>Apakah kesepakatan pembelian ini dikenakan pajak? Pilih sesuai invoice/kesepakatan supplier.</span>
+            <div style={{display:"flex",gap:18,marginTop:8}}>
+              <label style={{display:"flex",alignItems:"center",gap:7}}><input type="radio" name="purchaseTaxEnabled" value="no" checked={purchaseTaxEnabled==="no"} onChange={()=>{setPurchaseTaxEnabled("no");setPurchaseTaxSelections([]);}}/> Tidak</label>
+              <label style={{display:"flex",alignItems:"center",gap:7}}><input type="radio" name="purchaseTaxEnabled" value="yes" checked={purchaseTaxEnabled==="yes"} onChange={()=>setPurchaseTaxEnabled("yes")}/> Ya</label>
+            </div>
+            {purchaseTaxEnabled==="yes"&&<div style={{display:"grid",gap:8,marginTop:10}}>
+              <strong>Pilih pajak AP</strong>
+              {data.taxOptions.length===0?<small>Belum ada pajak AP aktif di Master Pajak.</small>:data.taxOptions.map(t=><label key={t.id} style={{display:"flex",alignItems:"center",gap:8,fontWeight:500}}>
+                <input type="checkbox" checked={purchaseTaxSelections.includes(t.id)} onChange={e=>setPurchaseTaxSelections(old=>e.target.checked?[...old,t.id]:old.filter(id=>id!==t.id))}/>
+                <span>{t.code} · {t.name} ({Number(t.default_value).toLocaleString("id-ID",{maximumFractionDigits:2})}%) · {t.tax_direction==="input"?"Menambah tagihan":"Mengurangi transfer"}</span>
+              </label>)}
+              <small>Estimasi dampak pajak: {rupiah(estimatedPurchaseTax)}. Nilai final dihitung ulang dari berat dan harga real saat penerimaan/pembayaran.</small>
+            </div>}
+            <strong style={{display:"block",marginTop:8}}>Estimasi total setelah pajak: {rupiah(purchaseTaxEnabled==="yes"?estimatedPurchaseTotal:estimatedPurchaseValue)}</strong>
+            <small style={{display:"block",marginTop:4}}>Periksa apakah harga kesepakatan sudah termasuk PPN. Jangan menambahkan PPN kembali jika harga sudah termasuk PPN.</small>
+          </div>
           <label className={styles.wide}>Keterangan<textarea name="notes" rows={3} maxLength={1000} placeholder="Keterangan pembelian (opsional)" /></label>
           <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setShowRequest(false)}>Batal</button><button type="button" className={styles.secondary} disabled={saving} onClick={() => void handleDraftSave()}>{saving ? "Menyimpan..." : "Simpan Draft"}</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Kirim Permintaan"}</button></div>
         </form>
