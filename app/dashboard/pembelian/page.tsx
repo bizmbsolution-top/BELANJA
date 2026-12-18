@@ -72,7 +72,7 @@ export default async function PembelianPage() {
 
   const { data: apTaxOptions } = await admin.from("sales_invoice_deduction_components")
     .select("id,code,name,tax_type,tax_direction,ar_tax_treatment,ap_tax_treatment,calculation_method,default_value")
-    .eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AP"]).is("customer_id",null).order("sort_order");
+    .eq("tenant_id",actor.tenantId).eq("is_active",true).in("code",["PPN","PPNBM","PPH22","PPH23","PPH4(2)","METERAI"]).contains("applies_to",["AP"]).is("customer_id",null).order("sort_order");
   const taxIdsBySupplier=new Map<string,string[]>();
 
 
