@@ -418,9 +418,15 @@ export default function DashboardShell({ children, email, displayName, roles, is
                             </span>
                           </>
                         );
-                        const notificationHref = item.entity_type === "purchase_down_payment_request" && item.event_key === "purchase.down_payment.paid" && item.entity_id
-                          ? `/dashboard/pembelian?bucket=dp&downPaymentId=${encodeURIComponent(item.entity_id)}`
-                          : item.target_path;
+                        const notificationHref = item.entity_id && item.entity_type === "purchase_down_payment_request" && item.event_key === "purchase.down_payment.paid"
+                          ? `/dashboard/pembelian?purchaseRequestId=${encodeURIComponent(item.entity_id)}`
+                          : item.entity_id && item.entity_type === "purchase_down_payment_request" && item.event_key === "purchase.down_payment.requested"
+                            ? `/dashboard/pembelian?open=dp&downPaymentId=${encodeURIComponent(item.entity_id)}`
+                            : item.entity_id && item.entity_type === "expense" && ["expense.submitted", "expense.paid"].includes(item.event_key ?? "")
+                              ? `/dashboard/pengeluaran?expenseId=${encodeURIComponent(item.entity_id)}`
+                              : item.entity_id && item.entity_type === "fund_request" && ["fund_request.created", "fund_request.paid"].includes(item.event_key ?? "")
+                                ? `/dashboard/permintaan-penggunaan-dana?requestId=${encodeURIComponent(item.entity_id)}`
+                                : item.target_path;
                         return notificationHref ? (
                           <Link key={item.id} href={notificationHref} className={styles.notificationItem} data-unread={!item.read_at ? "true" : "false"} onClick={() => { if (!item.read_at) void markOneRead(item.id).catch(() => undefined); setNotificationsOpen(false); }}>
                             {content}
