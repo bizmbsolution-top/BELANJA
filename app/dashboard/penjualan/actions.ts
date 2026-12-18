@@ -152,7 +152,7 @@ export async function deleteSalesReceiptPhoto(input:{salesOrderId:string;documen
   if(!uuid(input.salesOrderId)||!uuid(input.documentId))return{ok:false,error:"Referensi foto penerimaan tidak valid."};
   if(!(await canWrite(actor.userId,actor.tenantRole==="superadmin",actor.tenantId)))return{ok:false,error:"Permission transaksi belum diberikan oleh Superadmin perusahaan."};
   const admin=createAdminClient();
-  const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status,customer_id").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
   if(oe||!order||order.status!=="Dikirim")return{ok:false,error:"Foto hanya dapat dihapus selama penerimaan masih berupa draft."};
   const {data:allocs,error:ae}=await admin.from("sales_order_lot_allocations").select("source_warehouse_id").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
   if(ae||!allocs?.length)return{ok:false,error:"Alokasi Lot transaksi tidak ditemukan."};
