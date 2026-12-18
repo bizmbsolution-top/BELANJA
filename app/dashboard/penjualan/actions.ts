@@ -60,7 +60,7 @@ export async function confirmSalesDispatch(salesOrderId:string):Promise<Result>{
   if(!uuid(salesOrderId))return{ok:false,error:"Transaksi penjualan tidak valid."};
   if(!(await canWrite(actor.userId,actor.tenantRole === "superadmin",actor.tenantId)))return{ok:false,error:"Permission transaksi belum diberikan oleh Superadmin perusahaan."};
   const admin=createAdminClient();
-  const {data:order,error:orderError}=await admin.from("sales_orders").select("id,project_id,status").eq("tenant_id",actor.tenantId).eq("id",salesOrderId).maybeSingle();
+  const {data:order,error:orderError}=await admin.from("sales_orders").select("id,project_id,status,customer_id").eq("tenant_id",actor.tenantId).eq("id",salesOrderId).maybeSingle();
   if(orderError||!order)return{ok:false,error:"Transaksi penjualan tidak ditemukan."};
   if(order.status!=="Draft")return{ok:false,error:"Hanya Draft yang dapat dikonfirmasi keluar."};
   const {data:allocations,error:allocationError}=await admin.from("sales_order_lot_allocations").select("source_warehouse_id").eq("tenant_id",actor.tenantId).eq("sales_order_id",salesOrderId);
@@ -170,7 +170,7 @@ export async function deleteSalesReceiptPhoto(input:{salesOrderId:string;documen
 
 const BA_BUCKET="sales-buyer-ba-evidence";
 const MAX_BA_FILE=10*1024*1024;
-export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string;paymentTermsDays:string},file:File):Promise<Result>{
+export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeightKg:string;finalGradeValue:string;finalGradeUnit:string;finalPricePerKg:string;baNumber:string;baDate:string;discrepancyNotes:string;paymentTermsDays:string;taxComponentIds?:string[]},file:File):Promise<Result>{
  let uploadedPath:string|null=null;
  let cleanupTenantId:string|null=null;
  let rpcAttempted=false;
@@ -189,6 +189,13 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
   const admin=createAdminClient();
   const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
   if(oe||!order||order.status!=="Dikirim")return{ok:false,error:"Hanya transaksi Dikirim yang dapat difinalisasi."};
+  const taxIds=[...new Set(input.taxComponentIds??[])];
+  if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan pajak transaksi tidak valid."};
+  if(taxIds.length){
+   const {data:links,error:linkError}=await admin.from("customer_tax_components").select("component_id").eq("tenant_id",actor.tenantId).eq("customer_id",order.customer_id).in("component_id",taxIds);
+   const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id,tax_direction").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).is("customer_id",null).in("id",taxIds);
+   if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length||(components??[]).some(x=>!["output","withholding","collection"].includes(x.tax_direction)))return{ok:false,error:"Pajak harus aktif, tersedia untuk AR, dan telah dipilih pada Master Customer."};
+  }
   const {data:allocs,error:ae}=await admin.from("sales_order_lot_allocations").select("source_warehouse_id").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
   if(ae||!allocs?.length)return{ok:false,error:"Alokasi Lot transaksi tidak ditemukan."};
   await assertScope(actor.userId,order.project_id,[...new Set(allocs.map(a=>a.source_warehouse_id))],actor.tenantRole === "superadmin",actor.roles,actor.tenantId);
@@ -203,7 +210,8 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
    p_sales_order_id:order.id,p_actor_user_id:actor.userId,p_received_weight_kg:weight,
    p_final_grade_value:grade,p_final_grade_unit:input.finalGradeUnit.trim(),
    p_final_price_per_kg:price,p_ba_number:input.baNumber.trim(),p_ba_date:input.baDate,
-   p_discrepancy_notes:input.discrepancyNotes.trim()||null,p_payment_terms_days:paymentTermsDays
+   p_discrepancy_notes:input.discrepancyNotes.trim()||null,p_payment_terms_days:paymentTermsDays,
+   p_tax_component_ids:taxIds
   });
   if(error){rpcConfirmedFailure=true;throw new Error(error.message);}
   if(!data)throw new Error("Respons finalisasi belum dapat dipastikan. Periksa status BA sebelum mencoba kembali.");
