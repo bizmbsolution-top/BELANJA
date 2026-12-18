@@ -4,16 +4,17 @@ import { useRouter } from "next/navigation";
 import { saveCustomer } from "./actions";
 import styles from "./customer.module.css";
 
-export type Customer = { id:string; code:string; name:string; phone:string|null; email:string|null; billing_address:string|null; notes:string|null; is_active:boolean; created_at:string; warehouse_addresses:{id:string;label:string;address:string}[] };
+export type TaxOption = {id:string;code:string;name:string;tax_type:string;tax_direction:string;calculation_method:string;default_value:number};
+export type Customer = { tax_component_ids:string[]; id:string; code:string; name:string; phone:string|null; email:string|null; billing_address:string|null; notes:string|null; is_active:boolean; created_at:string; warehouse_addresses:{id:string;label:string;address:string}[] };
 type Order = { id:string; code:string; customer_id:string; project_id:string; status:string; destination:string; sale_price_per_kg:number|null; dispatched_weight_kg:number|null; dispatched_purchase_cost:number|null; dispatched_at:string|null; received_weight_kg:number|null; final_price_per_kg:number|null; final_amount:number|null; ba_number:string|null; ba_date:string|null; pph_rate:number|null; pph_amount:number|null; initial_ar_amount:number|null; due_date:string|null; created_at:string; hpp:number };
 type Receipt = { id:string; sales_order_id:string; amount:number; received_at:string; payment_method:string; payment_reference:string|null; notes:string|null };
 export type CustomerHistoryData = { customerId:string; orders:Order[]; receipts:Receipt[]; projects:{id:string;code:string;name:string}[] };
-const blank = { id:"",name:"",phone:"",email:"",billingAddress:"",notes:"",active:true,warehouseAddresses:[] as {id?:string;label:string;address:string}[] };
+const blank = { id:"",name:"",phone:"",email:"",billingAddress:"",notes:"",active:true,taxComponentIds:[] as string[],warehouseAddresses:[] as {id?:string;label:string;address:string}[] };
 const money=(v:number|null|undefined)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(v??0));
 const date=(v:string|null|undefined)=>v?new Intl.DateTimeFormat("id-ID",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(v)):"—";
 const outstanding=(o:Order, receipts:Receipt[])=>Math.max(0,Number(o.initial_ar_amount??0)-receipts.filter(r=>r.sales_order_id===o.id).reduce((n,r)=>n+Number(r.amount),0));
 
-export default function CustomerManager({initialCustomers,history,canEdit}:{initialCustomers:Customer[];history:CustomerHistoryData[];canEdit:boolean}) {
+export default function CustomerManager({initialCustomers,history,taxOptions,canEdit}:{initialCustomers:Customer[];history:CustomerHistoryData[];taxOptions:TaxOption[];canEdit:boolean}) {
  const router=useRouter(); const [form,setForm]=useState(blank); const [open,setOpen]=useState(false); const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [message,setMessage]=useState("");
  const [query,setQuery]=useState(""); const [selectedId,setSelectedId]=useState<string|null>(null); const [tab,setTab]=useState<"profil"|"transaksi"|"keuangan">("profil"); const [dateFrom,setDateFrom]=useState(""); const [dateTo,setDateTo]=useState("");
  const filtered=useMemo(()=>{const q=query.trim().toLowerCase();return initialCustomers.filter(c=>!q||[c.code,c.name,c.phone,c.email].some(v=>v?.toLowerCase().includes(q)));},[initialCustomers,query]);
@@ -26,7 +27,7 @@ export default function CustomerManager({initialCustomers,history,canEdit}:{init
  const totalAR=completed.reduce((n,o)=>n+Number(o.initial_ar_amount??0),0);
  const totalReceived=completed.reduce((n,o)=>n+receipts.filter(r=>r.sales_order_id===o.id).reduce((x,r)=>x+Number(r.amount),0),0);
  const totalOutstanding=completed.reduce((n,o)=>n+outstanding(o,data?.receipts??[]),0);
- function edit(c:Customer){setForm({id:c.id,name:c.name,phone:c.phone??"",email:c.email??"",billingAddress:c.billing_address??"",notes:c.notes??"",active:c.is_active,warehouseAddresses:(c.warehouse_addresses??[]).map(a=>({id:a.id,label:a.label,address:a.address}))});setOpen(true);setError("");}
+ function edit(c:Customer){setForm({id:c.id,name:c.name,phone:c.phone??"",email:c.email??"",billingAddress:c.billing_address??"",notes:c.notes??"",active:c.is_active,taxComponentIds:c.tax_component_ids??[],warehouseAddresses:(c.warehouse_addresses??[]).map(a=>({id:a.id,label:a.label,address:a.address}))});setOpen(true);setError("");}
  function reset(){setForm(blank);setOpen(false);}
  async function submit(e:FormEvent){e.preventDefault();setBusy(true);setError("");setMessage("");const r=await saveCustomer(form);setBusy(false);if(!r.ok){setError(r.error);return;}setMessage("Data pelanggan berhasil disimpan.");reset();router.refresh();}
  function exportExcel(){
@@ -48,6 +49,9 @@ export default function CustomerManager({initialCustomers,history,canEdit}:{init
    <div className={styles.wide}><div className={styles.formTitle}><b>Alamat Gudang / Penerimaan</b><button type="button" className={styles.secondary} onClick={()=>setForm({...form,warehouseAddresses:[...form.warehouseAddresses,{label:"",address:""}]})}>+ Tambah Alamat Gudang</button></div>
     {form.warehouseAddresses.map((a,i)=><div key={a.id??i} className={styles.addressRow}><label>Nama Lokasi<input value={a.label} onChange={e=>setForm({...form,warehouseAddresses:form.warehouseAddresses.map((x,j)=>j===i?{...x,label:e.target.value}:x)})}/></label><label>Alamat Gudang<textarea value={a.address} onChange={e=>setForm({...form,warehouseAddresses:form.warehouseAddresses.map((x,j)=>j===i?{...x,address:e.target.value}:x)})} rows={2}/></label><button type="button" className={styles.secondary} onClick={()=>setForm({...form,warehouseAddresses:form.warehouseAddresses.filter((_,j)=>j!==i)})}>Hapus</button></div>)}
     {!form.warehouseAddresses.length&&<small>Belum ada alamat gudang.</small>}</div>
+   <div className={styles.wide}><div className={styles.formTitle}><b>Pajak yang dapat digunakan pada AR</b><small>Pilihan ini hanya konfigurasi pelanggan. Tidak otomatis dikenakan pada transaksi.</small></div>
+    {taxOptions.length?taxOptions.map(t=><label key={t.id} className={styles.check}><input type="checkbox" checked={form.taxComponentIds.includes(t.id)} onChange={e=>setForm({...form,taxComponentIds:e.target.checked?[...form.taxComponentIds,t.id]:form.taxComponentIds.filter(id=>id!==t.id)})}/> {t.code} · {t.name} ({t.calculation_method==="percent"?t.default_value+"%":"Nominal"})</label>):<small>Belum ada pajak AR aktif di Master Pajak.</small>}
+   </div>
    <label className={styles.wide}>Keterangan<textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} rows={2}/></label>{form.id&&<label className={styles.check}><input type="checkbox" checked={form.active} onChange={e=>setForm({...form,active:e.target.checked})}/> Aktif</label>}
    {error&&<p className={styles.error}>{error}</p>}<div className={styles.actions}><button type="button" className={styles.secondary} onClick={reset}>Batal</button><button className={styles.primary} disabled={busy}>{busy?"Menyimpan...":"Simpan Pelanggan"}</button></div>
   </form></section>}
