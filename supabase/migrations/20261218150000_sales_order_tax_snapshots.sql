@@ -218,7 +218,7 @@ begin
       'initial_ar_amount',v_initial_ar,'payment_terms_days',p_payment_terms_days,
       'due_date',v_due_date,'ba_number',btrim(p_ba_number),'ba_date',p_ba_date,
       'purchase_cost',round(v_cost,2),'gross_profit_before_receipts',round(v_initial_ar-v_cost,2),
-      'discrepancy_notes',nullif(btrim(coalesce(p_discrepancy_notes,'')),''));
+      'discrepancy_notes',nullif(btrim(coalesce(p_discrepancy_notes,'')),'')));
   return p_sales_order_id;
 end;
 $function$;
