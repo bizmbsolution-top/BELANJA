@@ -244,7 +244,7 @@ export async function payPurchasePayment(paymentRequestId: string, taxComponentI
     const admin=createAdminClient();
     if(taxIds.length){
       const {data:links,error:linkError}=await admin.from("supplier_tax_components").select("component_id").eq("tenant_id",actor.tenantId).eq("supplier_id",context.request.supplier_id).in("component_id",taxIds);
-      const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AP"]).eq("tax_type","PPH").eq("tax_direction","withholding").is("customer_id",null).in("id",taxIds);
+      const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AP"]).in("tax_type",["PPH","PPN"]).in("tax_direction",["withholding","input"]).is("customer_id",null).in("id",taxIds);
       if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length)return{ok:false,error:"PPh harus aktif, tersedia untuk AP, dan telah dipilih pada Master Supplier."};
     }
     const {error}=await admin.rpc("pay_purchase_payment_with_audit",{p_payment_request_id:paymentRequestId,p_actor_user_id:actor.userId,p_tax_component_ids:taxIds});
