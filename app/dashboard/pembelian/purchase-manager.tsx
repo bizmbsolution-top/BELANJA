@@ -580,24 +580,32 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <label>Estimasi Kadar (%)<input name="estimatedValue" type="number" min="0" max="100" step="0.0001" required placeholder="Contoh: 72.5" /></label>
           <label>Harga Kesepakatan per kg (Rp)<input name="pricePerKg" type="text" inputMode="numeric" value={pricePerKgText} onChange={e => setPricePerKgText(formatRupiahInput(e.target.value))} required placeholder="Contoh: 125.000" autoComplete="off" /></label>
           <div className={styles.notice}><strong>Estimasi Nominal Pembelian: {rupiah(estimatedPurchaseValue)}</strong><span>Estimasi berat × harga kesepakatan per kg. Nilai akhir mengikuti berat dan kesepakatan aktual saat penerimaan.</span></div>
-          <div className={styles.notice} style={{gridColumn:"1 / -1"}}>
-            <strong>Pengenaan Pajak AP</strong>
-            <span>Apakah kesepakatan pembelian ini dikenakan pajak? Pilih sesuai invoice/kesepakatan supplier.</span>
-            <div style={{display:"flex",gap:18,marginTop:8}}>
-              <label style={{display:"flex",alignItems:"center",gap:7}}><input type="radio" name="purchaseTaxEnabled" value="no" checked={purchaseTaxEnabled==="no"} onChange={()=>{setPurchaseTaxEnabled("no");setPurchaseTaxSelections([]);}}/> Tidak</label>
-              <label style={{display:"flex",alignItems:"center",gap:7}}><input type="radio" name="purchaseTaxEnabled" value="yes" checked={purchaseTaxEnabled==="yes"} onChange={()=>setPurchaseTaxEnabled("yes")}/> Ya</label>
+          <section className={styles.taxPanel}>
+            <div className={styles.taxPanelHeader}>
+              <div><strong>Pengenaan Pajak AP</strong><span>Pilih berdasarkan invoice atau kesepakatan dengan supplier.</span></div>
+              <div className={styles.taxChoice} role="group" aria-label="Pengenaan pajak">
+                <button type="button" className={purchaseTaxEnabled==="no"?styles.taxChoiceActive:styles.taxChoiceButton} aria-pressed={purchaseTaxEnabled==="no"} onClick={()=>{setPurchaseTaxEnabled("no");setPurchaseTaxSelections([]);}}>Tidak</button>
+                <button type="button" className={purchaseTaxEnabled==="yes"?styles.taxChoiceActive:styles.taxChoiceButton} aria-pressed={purchaseTaxEnabled==="yes"} onClick={()=>setPurchaseTaxEnabled("yes")}>Ya, dikenakan</button>
+              </div>
             </div>
-            {purchaseTaxEnabled==="yes"&&<div style={{display:"grid",gap:8,marginTop:10}}>
-              <strong>Pilih pajak AP</strong>
-              {data.taxOptions.length===0?<small>Belum ada pajak AP aktif di Master Pajak.</small>:data.taxOptions.map(t=><label key={t.id} style={{display:"flex",alignItems:"center",gap:8,fontWeight:500}}>
-                <input type="checkbox" checked={purchaseTaxSelections.includes(t.id)} onChange={e=>setPurchaseTaxSelections(old=>e.target.checked?[...old,t.id]:old.filter(id=>id!==t.id))}/>
-                <span>{t.code} · {t.name} ({Number(t.default_value).toLocaleString("id-ID",{maximumFractionDigits:2})}{t.calculation_method==="percent"?"%":" Rp"}) · {t.ap_tax_treatment==="add"?"Menambah tagihan":"Mengurangi transfer"}</span>
-              </label>)}
-              <small>Estimasi dampak pajak: {rupiah(estimatedPurchaseTax)}. Nilai final dihitung ulang dari berat dan harga real saat penerimaan/pembayaran.</small>
+            {purchaseTaxEnabled==="yes"&&<div className={styles.taxPicker}>
+              <div className={styles.taxPickerHeading}><strong>Pilih jenis pajak</strong><small>{purchaseTaxSelections.length} pajak dipilih · dapat memilih lebih dari satu</small></div>
+              {data.taxOptions.length===0?<p className={styles.taxEmpty}>Belum ada pajak AP aktif di Master Pajak.</p>:<div className={styles.taxGrid}>{data.taxOptions.map(t=>{
+                const checked=purchaseTaxSelections.includes(t.id);
+                return <label key={t.id} className={checked?styles.taxOptionSelected:styles.taxOption}>
+                  <input type="checkbox" checked={checked} onChange={e=>setPurchaseTaxSelections(old=>e.target.checked?[...old,t.id]:old.filter(id=>id!==t.id))}/>
+                  <span className={styles.taxOptionBody}>
+                    <span className={styles.taxOptionTop}><b>{t.code}</b><strong>{Number(t.default_value).toLocaleString("id-ID",{maximumFractionDigits:2})}{t.calculation_method==="percent"?"%":" Rp"}</strong></span>
+                    <span className={styles.taxOptionName}>{t.name}</span>
+                    <span className={t.ap_tax_treatment==="add"?styles.taxTreatmentAdd:styles.taxTreatmentWithhold}>{t.ap_tax_treatment==="add"?"Menambah tagihan":"Mengurangi transfer"}</span>
+                  </span>
+                </label>;
+              })}</div>}
+              <p className={styles.taxEstimate}>Estimasi dampak pajak bersih: <b>{rupiah(selectedPurchaseTaxes.reduce((sum,t)=>sum+(t.ap_tax_treatment==="add"?1:-1)*(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0))}</b><span>Perhitungan final mengikuti berat dan harga aktual saat penerimaan/pembayaran.</span></p>
             </div>}
-            <strong style={{display:"block",marginTop:8}}>Estimasi total setelah pajak: {rupiah(purchaseTaxEnabled==="yes"?estimatedPurchaseTotal:estimatedPurchaseValue)}</strong>
-            <small style={{display:"block",marginTop:4}}>Periksa apakah harga kesepakatan sudah termasuk PPN. Jangan menambahkan PPN kembali jika harga sudah termasuk PPN.</small>
-          </div>
+            <div className={styles.taxTotal}><span>Estimasi total setelah pajak</span><strong>{rupiah(purchaseTaxEnabled==="yes"?estimatedPurchaseTotal:estimatedPurchaseValue)}</strong></div>
+            <p className={styles.taxReminder}>Periksa apakah harga kesepakatan sudah termasuk PPN. Jangan menambahkan PPN kembali jika harga sudah termasuk PPN.</p>
+          </section>
           <label className={styles.wide}>Keterangan<textarea name="notes" rows={3} maxLength={1000} placeholder="Keterangan pembelian (opsional)" /></label>
           <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setShowRequest(false)}>Batal</button><button type="button" className={styles.secondary} disabled={saving} onClick={() => void handleDraftSave()}>{saving ? "Menyimpan..." : "Simpan Draft"}</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Kirim Permintaan"}</button></div>
         </form>
