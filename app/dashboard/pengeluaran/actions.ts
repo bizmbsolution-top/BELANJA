@@ -129,7 +129,7 @@ export async function submitExpense(expenseId: string): Promise<Result> {
       }
     }
 
-    await notifyTenantRoles({ tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Cashier", "Finance", "Management"], eventKey: "expense.submitted", title: "Pengajuan Expenses", body: "Pengajuan biaya baru menunggu proses Kasir dan Finance.", entityType: "expense", entityId: expenseId, projectId: current.project_id, targetPath: "/dashboard/pengeluaran" });
+    await notifyTenantRoles({ tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Cashier", "Finance", "Management"], eventKey: "expense.submitted", title: "Pengajuan Expenses", body: "Pengajuan biaya baru menunggu proses Kasir dan Finance.", entityType: "expense", entityId: expenseId, projectId: current.project_id, targetPath: `/dashboard/pengeluaran?expenseId=${expenseId}` });
     revalidatePath("/dashboard/pengeluaran");
     revalidatePath("/dashboard/ap");
     return { ok: true };
