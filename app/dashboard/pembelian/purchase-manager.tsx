@@ -11,7 +11,7 @@ import PhotoEvidenceInput from "@/components/photo-evidence-input";
 type Lookup = { id: string; code: string; name: string };
 type RequestRow = { id: string; code: string; request_date: string; expected_delivery_date?: string | null; project_id: string; supplier_id: string; warehouse_id: string; category_id: string; estimated_weight_kg: number; estimated_value: number | null; price_per_kg: number; notes: string | null; status: string; created_at: string; ap_tax_enabled?:boolean; ap_tax_component_ids?:string[] };
 type ReceiptRow = { id: string; code: string; purchase_request_id: string; receipt_date: string; value: number; value_unit: string; weight: number; weight_unit: string; accepted_weight_kg: number | null; rejected_weight_kg: number | null; received_weight_kg: number | null; rejection_reason: string | null; notes: string | null; status: string; decision_reason: string | null; completed_at: string | null; gross_purchase_amount?: number | null; supplier_credit_amount?: number | null; net_purchase_amount?: number | null; real_price_per_kg?: number | null };
-type TaxOption = {id:string;code:string;name:string;tax_type:string;tax_direction:string;calculation_method:string;default_value:number};
+type TaxOption = {id:string;code:string;name:string;tax_type:string;tax_direction:string;ar_tax_treatment:string;ap_tax_treatment:string;calculation_method:string;default_value:number};
 type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; paid_amount?: number | null; tax_component_ids?:string[]; tax_added_amount?:number; tax_withheld_amount?:number; net_paid_amount?:number };
 type LotRow = { id: string; source_receipt_id: string; is_problematic: boolean; problematic_reason: string | null; is_cancelled: boolean; cancellation_reason: string | null; is_returned: boolean; returned_weight_kg: number };
 type DocRow = { id: string; receipt_id?: string; payment_request_id?: string; evidence_type?: string; file_name: string; mime_type?: string; signed_url: string | null };
@@ -256,7 +256,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const estimatedPurchaseValue = (Number(estimatedWeightText) || 0) * (Number(pricePerKgText.replace(/\D/g, "")) || 0);
   const selectedPurchaseTaxes=data.taxOptions.filter(t=>purchaseTaxSelections.includes(t.id));
   const estimatedPurchaseTax=selectedPurchaseTaxes.reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0);
-  const estimatedPurchaseTotal=estimatedPurchaseValue+selectedPurchaseTaxes.filter(t=>t.tax_direction==="input").reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0)-selectedPurchaseTaxes.filter(t=>t.tax_direction==="withholding").reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0);
+  const estimatedPurchaseTotal=estimatedPurchaseValue+selectedPurchaseTaxes.filter(t=>t.ap_tax_treatment==="add").reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0)-selectedPurchaseTaxes.filter(t=>t.ap_tax_treatment==="withhold").reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0);
   const matchesRequest = (request: RequestRow | null) => {
     if (!request) return false;
     const supplier = lookup(data.suppliers, request.supplier_id);
@@ -591,7 +591,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               <strong>Pilih pajak AP</strong>
               {data.taxOptions.length===0?<small>Belum ada pajak AP aktif di Master Pajak.</small>:data.taxOptions.map(t=><label key={t.id} style={{display:"flex",alignItems:"center",gap:8,fontWeight:500}}>
                 <input type="checkbox" checked={purchaseTaxSelections.includes(t.id)} onChange={e=>setPurchaseTaxSelections(old=>e.target.checked?[...old,t.id]:old.filter(id=>id!==t.id))}/>
-                <span>{t.code} · {t.name} ({Number(t.default_value).toLocaleString("id-ID",{maximumFractionDigits:2})}%) · {t.tax_direction==="input"?"Menambah tagihan":"Mengurangi transfer"}</span>
+                <span>{t.code} · {t.name} ({Number(t.default_value).toLocaleString("id-ID",{maximumFractionDigits:2})}%) · {t.ap_tax_treatment==="add"?"Menambah tagihan":"Mengurangi transfer"}</span>
               </label>)}
               <small>Estimasi dampak pajak: {rupiah(estimatedPurchaseTax)}. Nilai final dihitung ulang dari berat dan harga real saat penerimaan/pembayaran.</small>
             </div>}
@@ -695,11 +695,11 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const lot = receipt ? data.lots.find(l => l.source_receipt_id === receipt.id) : null;
           const downPayment = request ? data.downPayments.find(dp => dp.purchase_request_id === request.id) : null;
           const dpPaidAmount = Number(downPayment?.paid_amount ?? 0);
-          const withholdingTaxes=data.taxOptions.filter(t=>(payment.tax_component_ids??[]).includes(t.id)&&(t.tax_direction==="withholding"||t.tax_direction==="input"));
+          const withholdingTaxes=data.taxOptions.filter(t=>(payment.tax_component_ids??[]).includes(t.id)&&(t.ap_tax_treatment==="withhold"||t.ap_tax_treatment==="add"));
           const selectedWithholding=(paymentTaxSelections[payment.id]??payment.tax_component_ids??[]).filter(id=>withholdingTaxes.some(t=>t.id===id));
           const taxBaseAmount=Number(receipt?.gross_purchase_amount??payment.amount);
-          const estimatedTaxAdded=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_direction==="input"?(t.calculation_method==="percent"?taxBaseAmount*Number(t.default_value)/100:Number(t.default_value)):0);},0);
-          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.tax_direction==="withholding"?(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value)):0);},0);
+          const estimatedTaxAdded=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.ap_tax_treatment==="add"?(t.calculation_method==="percent"?taxBaseAmount*Number(t.default_value)/100:Number(t.default_value)):0);},0);
+          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.ap_tax_treatment==="withhold"?(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value)):0);},0);
           const supplierOffsetAmount = receipt ? data.receivableAllocations.filter(a => a.receipt_id === receipt.id).reduce((sum, a) => sum + Number(a.amount), 0) : 0;
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
@@ -769,7 +769,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 <small>Tidak ada pajak yang dipilih otomatis. Pilih pajak penambah atau pemotong jika memang berlaku pada transaksi ini.</small>
                 {withholdingTaxes.map(t=><label key={t.id} style={{display:"flex",alignItems:"center",gap:8,lineHeight:1.5}}>
                   <input type="checkbox" checked={selectedWithholding.includes(t.id)} onChange={e=>setPaymentTaxSelections(old=>({...old,[payment.id]:e.target.checked?[...selectedWithholding,t.id]:selectedWithholding.filter(id=>id!==t.id)}))}/>
-                  <span>{t.code} · {t.name} · {t.tax_direction==="input"?"Penambah pembayaran":"Pemotongan"} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
+                  <span>{t.code} · {t.name} · {t.ap_tax_treatment==="add"?"Penambah pembayaran":"Pemotongan"} · {t.calculation_method==="percent"?t.default_value+"%":rupiah(Number(t.default_value))}</span>
                 </label>)}
                 <small>Pajak penambah: +{rupiah(estimatedTaxAdded)} · Pajak dipotong: −{rupiah(estimatedWithholding)} · Transfer ke supplier: {rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</small>
               </div>}
