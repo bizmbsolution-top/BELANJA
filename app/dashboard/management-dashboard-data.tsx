@@ -131,7 +131,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   for(const lot of visibleLots){if(lot.is_cancelled)continue;const balance=Math.max(0,lotBalances.get(lot.id)??0);if(balance<=0.0001)continue;stockKg+=balance;stockValue+=balance*n(lot.purchase_price_per_kg);}
 
   const financeOpening=(financeRows??[]).find(r=>r.entry_type==="opening_balance");
-  const canSeeTenantFinance=broad||projectScope?.scope_mode==="all";
+  const canSeeTenantFinance=broad||role==="Finance"||role==="Management"||projectScope?.scope_mode==="all";
   const financeBalance=canSeeTenantFinance&&financeOpening?(financeRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-n(r.amount):n(r.amount)),0):null;
   const projectCash=(cashRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-Math.abs(n(r.amount)):Math.abs(n(r.amount))),0);
   const financeTotal=financeBalance===null?null:financeBalance+projectCash;
