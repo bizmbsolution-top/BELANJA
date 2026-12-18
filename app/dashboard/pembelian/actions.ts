@@ -39,8 +39,20 @@ async function assertWarehouseAccess(userId: string, projectId: string, warehous
   if (scope.scope_mode === "all") return;
   if (scope.scope_mode !== "selected" || !scope.resource_ids?.includes(warehouseId)) throw new Error("Warehouse di luar area kerja akun Anda.");
 }
+async function validatePurchaseTaxSelection(tenantId:string|null, enabled:boolean, ids:string[]) {
+  const unique=[...new Set(ids)];
+  if(!enabled && unique.length) throw new Error("Pajak dipilih tetapi Pengenaan Pajak belum diaktifkan.");
+  if(unique.length>10 || unique.some(id=>!uuid(id))) throw new Error("Pilihan pajak AP tidak valid.");
+  if(!unique.length) return unique;
+  const {data,error}=await createAdminClient().from("sales_invoice_deduction_components")
+    .select("id,tax_direction,code").eq("tenant_id",tenantId).eq("is_active",true)
+    .contains("applies_to",["AP"]).is("customer_id",null).in("id",unique);
+  if(error || (data??[]).length!==unique.length) throw new Error("Pilih pajak AP yang aktif dari Master Pajak.");
+  if((data??[]).some(x=>!["input","withholding"].includes(x.tax_direction))) throw new Error("Pajak AP memiliki perlakuan yang tidak didukung.");
+  return unique;
+}
 async function getRequest(id: string, tenantId: string | null) {
-  return createAdminClient().from("purchase_requests").select("id,project_id,warehouse_id,supplier_id,status,price_per_kg,estimated_weight_kg,code").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  return createAdminClient().from("purchase_requests").select("id,project_id,warehouse_id,supplier_id,status,price_per_kg,estimated_weight_kg,code,ap_tax_enabled,ap_tax_component_ids").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
 }
 async function getPaymentContext(id: string, tenantId: string | null) {
   const admin = createAdminClient();
@@ -48,13 +60,13 @@ async function getPaymentContext(id: string, tenantId: string | null) {
   if (!payment) return null;
   const { data: receipt } = await admin.from("purchase_receipts").select("purchase_request_id").eq("tenant_id", tenantId).eq("id", payment.receipt_id).maybeSingle();
   if (!receipt) return null;
-  const { data: request } = await admin.from("purchase_requests").select("id,project_id,warehouse_id,status,code,supplier_id").eq("tenant_id", tenantId).eq("id", receipt.purchase_request_id).maybeSingle();
+  const { data: request } = await admin.from("purchase_requests").select("id,project_id,warehouse_id,status,code,supplier_id,ap_tax_enabled,ap_tax_component_ids").eq("tenant_id", tenantId).eq("id", receipt.purchase_request_id).maybeSingle();
   return request ? { payment, request } : null;
 }
 
 export async function createPurchaseRequest(input: {
   requestDate: string; projectId: string; supplierId: string; warehouseId: string; categoryId: string;
-  estimatedWeightKg: string; estimatedValue: string; pricePerKg: string; notes: string;
+  estimatedWeightKg: string; estimatedValue: string; pricePerKg: string; notes: string; apTaxEnabled?: boolean; apTaxComponentIds?: string[];
 }): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Procurement"]);
@@ -63,6 +75,7 @@ export async function createPurchaseRequest(input: {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input?.requestDate ?? "") || !uuid(input?.projectId ?? "") ||
       !uuid(input?.supplierId ?? "") || !uuid(input?.warehouseId ?? "") || !uuid(input?.categoryId ?? "")) return { ok: false, error: "Lengkapi tanggal, Project, Supplier, Warehouse, dan Kategori." };
     const weight = Number(input.estimatedWeightKg), estimatedValue = Number(input.estimatedValue), price = Number(input.pricePerKg), notes = (input.notes ?? "").trim();
+    const taxIds=await validatePurchaseTaxSelection(actor.tenantId,input.apTaxEnabled===true,input.apTaxComponentIds??[]);
     if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(estimatedValue) || estimatedValue < 0 || estimatedValue > 100 || !Number.isFinite(price) || price <= 0 || notes.length > 1000) return { ok: false, error: "Estimasi berat, estimasi kadar (0–100%), harga per kg, atau keterangan tidak valid." };
     await assertProjectAccess(actor.userId, input.projectId, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
     await assertWarehouseAccess(actor.userId, input.projectId, input.warehouseId, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
@@ -72,6 +85,8 @@ export async function createPurchaseRequest(input: {
       p_estimated_weight_kg: weight, p_estimated_value: estimatedValue, p_price_per_kg: price, p_notes: notes || null,
     });
     if (error || !data) return { ok: false, error: "Permintaan pembelian gagal disimpan." };
+    const {error:taxSaveError}=await createAdminClient().from("purchase_requests").update({ap_tax_enabled:input.apTaxEnabled===true,ap_tax_component_ids:taxIds,updated_at:new Date().toISOString(),updated_by:actor.userId}).eq("tenant_id",actor.tenantId).eq("id",data);
+    if(taxSaveError) return {ok:false,error:"Pembelian tersimpan, tetapi pengaturan pajak gagal disimpan. Hubungi administrator sebelum melanjutkan."};
     revalidatePath("/dashboard/pembelian"); return { ok: true, id: data as string };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Akses atau penyimpanan permintaan gagal." }; }
 }
@@ -87,6 +102,7 @@ export async function savePurchaseDraft(input: {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input?.requestDate ?? "") || !uuid(input?.projectId ?? "") ||
       !uuid(input?.supplierId ?? "") || !uuid(input?.warehouseId ?? "") || !uuid(input?.categoryId ?? "")) return { ok: false, error: "Lengkapi tanggal, Project, Supplier, Warehouse, dan Kategori." };
     const weight = Number(input.estimatedWeightKg), grade = Number(input.estimatedValue), price = Number(input.pricePerKg), notes = (input.notes ?? "").trim();
+    const taxIds=await validatePurchaseTaxSelection(actor.tenantId,input.apTaxEnabled===true,input.apTaxComponentIds??[]);
     if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(grade) || grade < 0 || grade > 100 || !Number.isFinite(price) || price <= 0 || notes.length > 1000) return { ok: false, error: "Estimasi berat, kadar (0–100%), harga per kg, atau keterangan tidak valid." };
     await assertProjectAccess(actor.userId, input.projectId, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
     await assertWarehouseAccess(actor.userId, input.projectId, input.warehouseId, actor.tenantRole === "superadmin", actor.roles, actor.tenantId);
@@ -96,6 +112,8 @@ export async function savePurchaseDraft(input: {
       p_estimated_weight_kg: weight, p_estimated_value: grade, p_price_per_kg: price, p_notes: notes || null,
     });
     if (error || !data) return { ok: false, error: "Draft pembelian gagal disimpan." };
+    const {error:taxSaveError}=await createAdminClient().from("purchase_requests").update({ap_tax_enabled:input.apTaxEnabled===true,ap_tax_component_ids:taxIds,updated_at:new Date().toISOString(),updated_by:actor.userId}).eq("tenant_id",actor.tenantId).eq("id",data);
+    if(taxSaveError) return {ok:false,error:"Draft tersimpan, tetapi pengaturan pajak gagal disimpan. Buka ulang draft dan periksa sebelum dikirim."};
     revalidatePath("/dashboard/pembelian");
     return { ok: true, id: data as string };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Draft pembelian gagal disimpan." }; }
@@ -240,13 +258,10 @@ export async function payPurchasePayment(paymentRequestId: string, taxComponentI
     if(!context||context.payment.status!=="Menunggu Pembayaran") return {ok:false,error:"Pengajuan sudah diproses atau tidak ditemukan."};
     await assertProjectAccess(actor.userId,context.request.project_id,actor.tenantRole === "superadmin",actor.roles,actor.tenantId);
     const taxIds=[...new Set(taxComponentIds)];
-    if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan PPh transaksi tidak valid."};
+    if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan pajak transaksi tidak valid."};
+    const allowedIds=context.request.ap_tax_enabled?(context.request.ap_tax_component_ids??[]):[];
+    if(taxIds.some(id=>!allowedIds.includes(id)))return{ok:false,error:"Kasir hanya dapat memilih pajak yang sudah ditetapkan pada PO."};
     const admin=createAdminClient();
-    if(taxIds.length){
-      const {data:links,error:linkError}=await admin.from("supplier_tax_components").select("component_id").eq("tenant_id",actor.tenantId).eq("supplier_id",context.request.supplier_id).in("component_id",taxIds);
-      const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id,tax_type,tax_direction").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AP"]).is("customer_id",null).in("id",taxIds);
-      if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length||(components??[]).some(x=>!((x.tax_type==="PPH"&&x.tax_direction==="withholding")||(x.tax_type==="PPN"&&x.tax_direction==="input"))))return{ok:false,error:"Pajak harus berupa PPN Masukan atau PPh Pemotongan yang aktif dan dipilih pada Master Supplier."};
-    }
     const {error}=await admin.rpc("pay_purchase_payment_with_audit",{p_payment_request_id:paymentRequestId,p_actor_user_id:actor.userId,p_tax_component_ids:taxIds});
     if(error) return {ok:false,error:error.message.toLowerCase().includes("insufficient")?"Saldo Kasir Project tidak mencukupi. Pembayaran diblokir; tidak ada pembayaran parsial.":"Pembayaran gagal. Pastikan bukti Transfer sudah diunggah."};
     await notifyTenantRoles({
