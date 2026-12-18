@@ -187,14 +187,14 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
   if(!input.baNumber.trim()||input.baNumber.trim().length>100||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(input.baDate)||!input.finalGradeUnit.trim()||input.finalGradeUnit.length>20||input.discrepancyNotes.length>1000)return{ok:false,error:"Lengkapi nomor/tanggal BA dan satuan kadar."};
   if(!(file instanceof File)||file.size<=0||file.size>MAX_BA_FILE||!["application/pdf","image/jpeg","image/png"].includes(file.type))return{ok:false,error:"Lampiran BA wajib PDF, JPG, atau PNG, maksimal 10 MB."};
   const admin=createAdminClient();
-  const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status,customer_id").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
   if(oe||!order||order.status!=="Dikirim")return{ok:false,error:"Hanya transaksi Dikirim yang dapat difinalisasi."};
   const taxIds=[...new Set(input.taxComponentIds??[])];
   if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan pajak transaksi tidak valid."};
   if(taxIds.length){
    const {data:links,error:linkError}=await admin.from("customer_tax_components").select("component_id").eq("tenant_id",actor.tenantId).eq("customer_id",order.customer_id).in("component_id",taxIds);
-   const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id,tax_direction").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).is("customer_id",null).in("id",taxIds);
-   if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length||(components??[]).some(x=>!["output","withholding","collection"].includes(x.tax_direction)))return{ok:false,error:"Pajak harus aktif, tersedia untuk AR, dan telah dipilih pada Master Customer."};
+   const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id,tax_type,tax_direction").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).is("customer_id",null).in("id",taxIds);
+   if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length||(components??[]).some(x=>!((x.tax_type==="PPN"&&x.tax_direction==="output")||(x.tax_type==="PPH"&&(x.tax_direction==="withholding"||x.tax_direction==="collection")))))return{ok:false,error:"Pajak harus aktif, tersedia untuk AR, dan telah dipilih pada Master Customer."};
   }
   const {data:allocs,error:ae}=await admin.from("sales_order_lot_allocations").select("source_warehouse_id").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
   if(ae||!allocs?.length)return{ok:false,error:"Alokasi Lot transaksi tidak ditemukan."};
