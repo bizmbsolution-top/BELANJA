@@ -591,7 +591,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               <strong>Pilih pajak AP</strong>
               {data.taxOptions.length===0?<small>Belum ada pajak AP aktif di Master Pajak.</small>:data.taxOptions.map(t=><label key={t.id} style={{display:"flex",alignItems:"center",gap:8,fontWeight:500}}>
                 <input type="checkbox" checked={purchaseTaxSelections.includes(t.id)} onChange={e=>setPurchaseTaxSelections(old=>e.target.checked?[...old,t.id]:old.filter(id=>id!==t.id))}/>
-                <span>{t.code} · {t.name} ({Number(t.default_value).toLocaleString("id-ID",{maximumFractionDigits:2})}%) · {t.ap_tax_treatment==="add"?"Menambah tagihan":"Mengurangi transfer"}</span>
+                <span>{t.code} · {t.name} ({Number(t.default_value).toLocaleString("id-ID",{maximumFractionDigits:2})}{t.calculation_method==="percent"?"%":" Rp"}) · {t.ap_tax_treatment==="add"?"Menambah tagihan":"Mengurangi transfer"}</span>
               </label>)}
               <small>Estimasi dampak pajak: {rupiah(estimatedPurchaseTax)}. Nilai final dihitung ulang dari berat dan harga real saat penerimaan/pembayaran.</small>
             </div>}
