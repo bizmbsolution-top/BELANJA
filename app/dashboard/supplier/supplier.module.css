@@ -37,12 +37,30 @@
 .empty{padding:30px 12px;text-align:center}.empty h3{margin:0;font-size:15px}.empty p,.emptyText{color:var(--muted,#62718a);font-size:12px}
 .footnote{margin:13px 2px 0;color:var(--muted,#62718a);font-size:11px;line-height:1.5}
 .overlay{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.56)}
-.detailPanel{display:flex;flex-direction:column;width:min(760px,100%);max-height:min(88vh,850px);border:1px solid var(--line,#e5eaf2);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#172b4d);box-shadow:0 24px 80px rgba(0,0,0,.25);overflow:hidden}
+.detailPanel{display:flex;flex-direction:column;width:min(1240px,100%);max-height:min(94vh,1100px);border:1px solid var(--line,#e5eaf2);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#172b4d);box-shadow:0 24px 80px rgba(0,0,0,.25);overflow:hidden}
 .detailHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;padding:18px 20px 14px}.detailHeader h2{margin:4px 0;font-size:21px}.detailHeader p{margin:0;color:var(--muted,#62718a);font-size:12px}
 .tabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--line,#e5eaf2)}
 .tabs button{padding:11px 13px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted,#62718a);font-size:12px;font-weight:700;cursor:pointer}
 .tabs .tabActive{border-bottom-color:#155eef;color:#155eef}
 .detailBody{padding:17px 20px;overflow:auto;min-height:220px}
+.reportToolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line,#e5eaf2);background:var(--surface-secondary,#f8fafc)}
+.dateFilters,.exportActions{display:flex;align-items:flex-end;gap:9px;flex-wrap:wrap}
+.dateFilters label{display:grid;gap:4px;color:var(--muted,#62718a);font-size:10px;font-weight:700}
+.dateFilters input{height:34px;padding:6px 9px;border:1px solid #cbd5e1;border-radius:7px;background:var(--surface,#fff);color:var(--ink,#172b4d);font:inherit;font-size:11px}
+.clearFilter,.exportButton{height:34px;padding:7px 11px;border:1px solid #cbd5e1;border-radius:7px;background:var(--surface,#fff);color:var(--ink,#172b4d);font-size:11px;font-weight:750;cursor:pointer}
+.exportButton{border-color:#155eef;color:#155eef}
+.reportSection{display:grid;gap:18px}
+.reportSection h3{margin:0;font-size:14px}
+.tableWrap{width:100%;overflow-x:auto;border:1px solid var(--line,#e5eaf2);border-radius:10px}
+.reportTable{width:100%;min-width:920px;border-collapse:collapse;font-size:11px}
+.reportTable th,.reportTable td{padding:10px 11px;border-bottom:1px solid var(--line,#e5eaf2);text-align:left;vertical-align:top;white-space:nowrap}
+.reportTable th{position:sticky;top:0;background:var(--surface-secondary,#f6f8fb);color:var(--muted,#62718a);font-size:10px;font-weight:800}
+.reportTable tbody tr:last-child td{border-bottom:0}
+.reportTable td{color:var(--ink,#172b4d)}
+.tableEmpty{text-align:center!important;color:var(--muted,#62718a)!important;padding:28px!important}
+.financeView{gap:14px}
+.financeView h3{margin:9px 0 0;font-size:13px}
+
 .profileGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .profileGrid>div{display:grid;gap:5px;padding:12px;border:1px solid var(--line,#e5eaf2);border-radius:10px}.profileGrid span,.financeCards span{font-size:10px;color:var(--muted,#62718a)}.profileGrid strong{font-size:12px;overflow-wrap:anywhere}.profileGrid .wide{grid-column:1/-1}
 .historyList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -54,3 +72,21 @@
 .detailFooter{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line,#e5eaf2)}
 @media(max-width:760px){.page{padding:22px 14px 40px}.supplierGrid{grid-template-columns:1fr}.historyList{grid-template-columns:1fr}.header{align-items:flex-start}.listHeading{align-items:stretch;flex-direction:column}.search{max-width:none}.overlay{padding:8px}.detailPanel{max-height:94vh}.detailHeader,.detailBody{padding-left:14px;padding-right:14px}.tabs{padding:0 10px}.tabs button{padding:10px 9px;font-size:11px}}
 @media(max-width:460px){.summary{gap:7px}.summary>div{padding:10px}.summary strong{font-size:18px}.summary span{font-size:10px}.header{flex-direction:column}.form{grid-template-columns:1fr}.fieldWide{grid-column:auto}.profileGrid,.financeCards{grid-template-columns:1fr}.detailFooter{padding:10px 14px}}
+
+@media print{
+  @page{size:landscape;margin:12mm}
+  body{background:#fff!important}
+  body *{visibility:hidden!important}
+  .overlay,.overlay *{visibility:visible!important}
+  .overlay{position:absolute!important;inset:0!important;display:block!important;padding:0!important;background:#fff!important;overflow:visible!important}
+  .detailPanel{display:block!important;width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+  .detailHeader{padding:0 0 12px!important}
+  .tabs,.reportToolbar,.detailFooter,.closeButton{display:none!important}
+  .detailBody{display:block!important;overflow:visible!important;padding:0!important}
+  .tableWrap{overflow:visible!important;border:0!important}
+  .reportTable{min-width:0!important;width:100%!important;font-size:8pt!important}
+  .reportTable th,.reportTable td{white-space:normal!important;padding:5px!important}
+  .financeCards>div,.profileGrid>div{break-inside:avoid}
+  .financeView h3{break-after:avoid}
+  .reportTable tr{break-inside:avoid}
+}
