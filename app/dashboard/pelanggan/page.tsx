@@ -12,8 +12,17 @@ export default async function PelangganPage() {
     .select("id,code,name,phone,email,billing_address,notes,is_active,created_at,customer_warehouse_addresses(id,label,address,is_active,tenant_id)")
     .eq("tenant_id", actor.tenantId).order("name").limit(500);
   if (error) throw new Error("Data pelanggan gagal dimuat.");
+  const [{ data: taxOptions, error: taxError }, { data: taxLinks, error: taxLinkError }] = await Promise.all([
+    db.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,calculation_method,default_value")
+      .eq("tenant_id", actor.tenantId).eq("is_active", true).contains("applies_to", ["AR"]).is("customer_id", null).order("sort_order").order("name"),
+    db.from("customer_tax_components").select("customer_id,component_id").eq("tenant_id", actor.tenantId),
+  ]);
+  if (taxError || taxLinkError) throw new Error("Konfigurasi pajak pelanggan gagal dimuat.");
+  const taxIdsByCustomer = new Map<string,string[]>();
+  for (const link of taxLinks ?? []) taxIdsByCustomer.set(link.customer_id, [...(taxIdsByCustomer.get(link.customer_id) ?? []), link.component_id]);
   const customers = (data ?? []).map(c => ({
     ...c,
+    tax_component_ids: taxIdsByCustomer.get(c.id) ?? [],
     warehouse_addresses: (c.customer_warehouse_addresses ?? []).filter(a => a.is_active && a.tenant_id === actor.tenantId),
   })) as Customer[];
   const ids = customers.map(c => c.id);
@@ -39,5 +48,5 @@ export default async function PelangganPage() {
     receipts: (receipts ?? []).filter(r => (orders ?? []).some(o => o.id === r.sales_order_id && o.customer_id === customer.id)),
     projects: projects ?? [],
   }));
-  return <CustomerManager initialCustomers={customers} history={history} canEdit={actor.tenantRole === "superadmin" || actor.roles.includes("Sales")} />;
+  return <CustomerManager initialCustomers={customers} history={history} taxOptions={taxOptions ?? []} canEdit={actor.tenantRole === "superadmin" || actor.roles.includes("Sales")} />;
 }
