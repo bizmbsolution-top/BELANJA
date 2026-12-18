@@ -35,10 +35,11 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   const broad = access.tenantRole === "superadmin";
   const isSuperadmin = broad;
   const role = isSuperadmin ? "Superadmin" : access.activeRole ?? "Operasional";
+  const canReadTenantFinance = broad || role === "Finance" || role === "Management";
   const roleWidgets: Record<string, string[]> = {
     Management: ["Finance", "Stok", "Margin", "Penjualan", "Pengeluaran", "Hutang Piutang"],
     Finance: ["Finance", "Margin", "Penjualan", "Pengeluaran", "Hutang Piutang"],
-    Cashier: ["Finance", "Pengeluaran", "Hutang Piutang"],
+    Cashier: ["Pengeluaran", "Hutang Piutang"],
     Sales: ["Stok", "Margin", "Penjualan", "Pengeluaran", "Hutang Piutang"],
     Procurement: ["Stok", "Pengeluaran", "Hutang Piutang"],
     Warehouse: ["Stok", "Pengeluaran"],
@@ -104,8 +105,8 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
     {data:purchaseRequests,error:purchaseRequestError},{data:purchaseReceipts,error:purchaseReceiptError},
     {data:purchasePayments,error:purchasePaymentError}
   ] = await Promise.all([
-    admin.from("finance_cash_ledger").select("entry_type,amount,transaction_at").eq("tenant_id",access.tenantId).order("transaction_at"),
-    admin.from("project_cash_ledger").select("project_id,entry_type,amount,created_at").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds),
+    canReadTenantFinance ? admin.from("finance_cash_ledger").select("entry_type,amount,transaction_at").eq("tenant_id",access.tenantId).order("transaction_at") : Promise.resolve({data:[],error:null}),
+    canReadTenantFinance ? admin.from("project_cash_ledger").select("project_id,entry_type,amount,created_at").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds) : Promise.resolve({data:[],error:null}),
     admin.from("inventory_lots").select("id,project_id,warehouse_id,initial_weight_kg,grade_value,grade_unit,purchase_price_per_kg,is_cancelled,is_returned,is_problematic").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds).limit(5000),
     admin.from("inventory_movements").select("lot_id,project_id,warehouse_id,movement_type,weight_kg,created_at").eq("tenant_id",access.tenantId).in("project_id",projectFilterIds).limit(10000),
     admin.from("sales_orders").select("id,code,project_id,ba_date,final_grade_value,final_grade_unit,final_amount,pph_amount,initial_ar_amount,status").eq("tenant_id",access.tenantId).eq("status","Selesai").not("ba_date","is",null).gte("ba_date",range.from).lte("ba_date",range.to).in("project_id",projectFilterIds).order("ba_date",{ascending:false}).limit(1500),
@@ -131,7 +132,7 @@ export async function ManagementDashboardData({ access, searchParams, companyNam
   for(const lot of visibleLots){if(lot.is_cancelled)continue;const balance=Math.max(0,lotBalances.get(lot.id)??0);if(balance<=0.0001)continue;stockKg+=balance;stockValue+=balance*n(lot.purchase_price_per_kg);}
 
   const financeOpening=(financeRows??[]).find(r=>r.entry_type==="opening_balance");
-  const canSeeTenantFinance=broad||role==="Finance"||role==="Management"||projectScope?.scope_mode==="all";
+  const canSeeTenantFinance=canReadTenantFinance;
   const financeBalance=canSeeTenantFinance&&financeOpening?(financeRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-n(r.amount):n(r.amount)),0):null;
   const projectCash=(cashRows??[]).reduce((s,r)=>s+(r.entry_type==="debit"?-Math.abs(n(r.amount)):Math.abs(n(r.amount))),0);
   const financeTotal=financeBalance===null?null:financeBalance+projectCash;
