@@ -145,7 +145,7 @@ export default async function PembelianPage() {
       const receipt=(receipts ?? []).find(row=>row.id===payment.receipt_id);
       const request=receipt?(requests ?? []).find(row=>row.id===receipt.purchase_request_id):null;
       return {...payment,tax_component_ids:request?taxIdsBySupplier.get(request.supplier_id)??[]:[]};
-    }), taxOptions: apTaxOptions ?? [], lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
+    }), taxOptions: (apTaxOptions ?? []).filter(t=>(t.tax_type==="PPN"&&t.tax_direction==="input")||(t.tax_type==="PPH"&&t.tax_direction==="withholding")), lots: (lots ?? []).map(lot => ({ ...lot, returned_weight_kg: returnedByLot.get(lot.id) ?? 0 })),
     receiptDocs: signedReceiptDocs, paymentDocs: signedPaymentDocs, warehouseProjects: mappings ?? [],
     downPayments: downPayments ?? [], downPaymentOrders: downPaymentOrders ?? [], downPaymentDocs: signedDownPaymentDocs, supplierReceivables: supplierReceivables ?? [], receivableAllocations: receivableAllocations ?? [],
     supplierCredits: (supplierCredits ?? []).map(credit => ({
