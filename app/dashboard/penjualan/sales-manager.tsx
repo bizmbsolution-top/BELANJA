@@ -1,5 +1,5 @@
 "use client";
-import { useMemo,useState,type FormEvent } from "react";
+import { useEffect,useMemo,useState,type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSalesDraft, confirmSalesDispatch, finalizeSalesOrder } from "./actions";
 import { saveCustomer } from "@/app/dashboard/pelanggan/actions";
@@ -22,6 +22,17 @@ export default function SalesManager({data}:{data:SalesPageData}){
  const [quickCustomerOpen,setQuickCustomerOpen]=useState(false),[quickCustomerName,setQuickCustomerName]=useState(""),[quickCustomerPhone,setQuickCustomerPhone]=useState(""),[quickCustomerEmail,setQuickCustomerEmail]=useState(""),[quickCustomerBilling,setQuickCustomerBilling]=useState(""),[quickCustomerNotes,setQuickCustomerNotes]=useState(""),[quickAddressLabel,setQuickAddressLabel]=useState("Gudang Utama"),[quickCustomerAddress,setQuickCustomerAddress]=useState(""),[quickCustomerBusy,setQuickCustomerBusy]=useState(false);
  const filteredCustomers=data.customers.filter(c=>(c.name+" "+c.code).toLowerCase().includes(customerSearch.trim().toLowerCase()));
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[salePriceInput,setSalePriceInput]=useState(""),[confirmDispatchId,setConfirmDispatchId]=useState(""),[dispatchingId,setDispatchingId]=useState(""),[finalizeId,setFinalizeId]=useState(""),[finalizingId,setFinalizingId]=useState("");
+ useEffect(()=>{
+  const salesOrderId=new URLSearchParams(window.location.search).get("salesOrderId");
+  if(!salesOrderId)return;
+  const order=data.orders.find(item=>item.id===salesOrderId);
+  if(!order)return;
+  setSelectedStatus(order.status==="Draft"?"Draft":order.status==="Dikirim"?"Dikirim":"Selesai");
+  setSelectedDetailId(order.id);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   document.getElementById(`sales-order-${salesOrderId}`)?.scrollIntoView({behavior:"smooth",block:"center"});
+  }));
+ },[data.orders]);
  const selectedCustomer=data.customers.find(c=>c.id===customerId);
  const statusOrders=useMemo(()=>data.orders.filter(o=>!selectedStatus||o.status===selectedStatus),[data.orders,selectedStatus]);
  const visibleOrders=useMemo(()=>statusOrders.filter(o=>!selectedDetailId||o.id===selectedDetailId),[statusOrders,selectedDetailId]);
@@ -93,7 +104,7 @@ export default function SalesManager({data}:{data:SalesPageData}){
    {quickCustomerOpen&&<section className={styles.formCard}><div className={styles.formTitle}><div><h3>Master Pelanggan · Tambah Baru</h3><small>Lengkapi data pelanggan. Data disimpan untuk perusahaan aktif.</small></div><button type="button" className={styles.close} onClick={()=>setQuickCustomerOpen(false)}>×</button></div><form className={styles.form} onSubmit={quickAddCustomer}><label>Nama Pelanggan<input required minLength={2} maxLength={160} value={quickCustomerName} onChange={e=>setQuickCustomerName(e.target.value)} placeholder="Nama sesuai penawaran / quotation"/></label><label>Nomor Telepon<input maxLength={50} value={quickCustomerPhone} onChange={e=>setQuickCustomerPhone(e.target.value)} /></label><label>Email<input type="email" maxLength={160} value={quickCustomerEmail} onChange={e=>setQuickCustomerEmail(e.target.value)} /></label><label>Nama Alamat Tujuan<input required maxLength={160} value={quickAddressLabel} onChange={e=>setQuickAddressLabel(e.target.value)} /></label><label className={styles.wide}>Alamat Billing<textarea rows={2} maxLength={1000} value={quickCustomerBilling} onChange={e=>setQuickCustomerBilling(e.target.value)} /></label><label className={styles.wide}>Alamat Gudang / Pengiriman<textarea required rows={2} maxLength={1000} value={quickCustomerAddress} onChange={e=>setQuickCustomerAddress(e.target.value)} placeholder="Alamat lengkap tujuan pengiriman"/></label><label className={styles.wide}>Catatan<textarea rows={2} maxLength={1000} value={quickCustomerNotes} onChange={e=>setQuickCustomerNotes(e.target.value)} /></label><div className={styles.actions}><button type="button" className={styles.secondary} onClick={()=>setQuickCustomerOpen(false)}>Batal</button><button className={styles.primary} disabled={quickCustomerBusy}>{quickCustomerBusy?"Menyimpan...":"Simpan & Pilih Pelanggan"}</button></div></form></section>}
    </section>}
   {selectedStatus&&<section className={styles.section}><div className={styles.sectionHeading}><div><h2>{selectedDetailId?"Detail Penjualan":selectedStatus?"Daftar Penjualan · "+selectedStatus:"Daftar Penjualan"}</h2><p>{visibleOrders.length} transaksi ditampilkan</p></div><button type="button" className={styles.secondary} onClick={()=>{if(selectedDetailId)setSelectedDetailId(null);else setSelectedStatus(null);}}> {selectedDetailId?"Kembali ke Daftar":"Kembali ke Status"} </button></div>
-   {!visibleOrders.length?<div className={styles.empty}><b>Belum ada transaksi penjualan</b><p>Draft penjualan yang dibuat akan muncul di sini.</p></div>:visibleOrders.map(o=>{const c=data.customers.find(x=>x.id===o.customer_id);const p=data.projects.find(x=>x.id===o.project_id);const a=data.allocations.filter(x=>x.sales_order_id===o.id);return <article className={styles.orderCard} key={o.id}>
+   {!visibleOrders.length?<div className={styles.empty}><b>Belum ada transaksi penjualan</b><p>Draft penjualan yang dibuat akan muncul di sini.</p></div>:visibleOrders.map(o=>{const c=data.customers.find(x=>x.id===o.customer_id);const p=data.projects.find(x=>x.id===o.project_id);const a=data.allocations.filter(x=>x.sales_order_id===o.id);return <article className={styles.orderCard} id={`sales-order-${o.id}`} key={o.id}>
     <div className={styles.cardTop}><div><span className={styles.code}>{o.code}</span><span className={styles.status}>{o.status}</span><h3>{c?.name??"Pelanggan"}</h3><p>{p?.code} · {p?.name} · {o.destination}</p></div><b className={styles.price}>{money(Number(o.sale_price_per_kg))}/kg</b></div>
     {!selectedDetailId&&<button type="button" className={styles.secondary} onClick={()=>setSelectedDetailId(o.id)}>Lihat Detail</button>}
     {selectedDetailId===o.id&&<>
