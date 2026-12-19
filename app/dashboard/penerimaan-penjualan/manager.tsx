@@ -12,7 +12,7 @@ const date=(v:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeZ
 const dateTime=(v:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"}).format(new Date(v));
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const paymentStatus=(o:{received:number;outstanding:number;due_date:string})=>o.outstanding<=0?"Lunas":o.due_date<today()?(o.received>0?"Dibayar Sebagian · Jatuh Tempo":"Jatuh Tempo"):o.received>0?"Dibayar Sebagian":"Belum Dibayar";
-const matchesFilter=(status:string,filter:Filter)=>filter==="Semua"||(filter==="Jatuh Tempo"?status.includes("Jatuh Tempo"):status===filter);
+const matchesFilter=(status:string,filter:Filter)=>filter==="Semua"||(filter==="Jatuh Tempo"?status.includes("Jatuh Tempo"):filter==="Dibayar Sebagian"?status.startsWith("Dibayar Sebagian"):status===filter);
 export default function ReceiptManager({orders,receipts}:{orders:Order[];receipts:Receipt[]}){
  const router=useRouter();
  const [selected,setSelected]=useState("");const [paymentFor,setPaymentFor]=useState("");const [amount,setAmount]=useState("");const [method,setMethod]=useState("Transfer");
