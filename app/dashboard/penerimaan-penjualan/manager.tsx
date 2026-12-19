@@ -1,5 +1,5 @@
 "use client";
-import {useMemo,useState,type FormEvent} from "react";
+import {useEffect,useMemo,useState,type FormEvent} from "react";
 import {useRouter} from "next/navigation";
 import {recordSalesOrderReceipt} from "./actions";
 import styles from "./receipt.module.css";
@@ -16,16 +16,16 @@ export default function ReceiptManager({orders,receipts}:{orders:Order[];receipt
  const router=useRouter();
  const [selected,setSelected]=useState("");const [paymentFor,setPaymentFor]=useState("");const [amount,setAmount]=useState("");const [method,setMethod]=useState("Transfer");
  const [receivedAt,setReceivedAt]=useState(new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16));
- const [reference,setReference]=useState("");const [notes,setNotes]=useState("");const [file,setFile]=useState<File|null>(null);const [requestId,setRequestId]=useState("");
+ const [reference,setReference]=useState("");const [notes,setNotes]=useState("");const [file,setFile]=useState<File|null>(null);const [fileInputKey,setFileInputKey]=useState(0);const [requestId,setRequestId]=useState("");
  const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");const [query,setQuery]=useState("");const [filter,setFilter]=useState<Filter|null>(null);
  const rows=useMemo(()=>orders.map(o=>{const history=receipts.filter(r=>r.sales_order_id===o.id);const received=history.reduce((s,r)=>s+Number(r.amount),0);const outstanding=Math.max(0,Number(o.initial_ar_amount)-received);return {...o,history,received,outstanding,status:paymentStatus({received,outstanding,due_date:o.due_date})};}),[orders,receipts]);
  const openRows=rows.filter(o=>o.outstanding>0);const paidRows=rows.filter(o=>o.outstanding<=0);const overdueRows=openRows.filter(o=>o.due_date<today());const partialRows=openRows.filter(o=>o.received>0);
- const order=rows.find(o=>o.id===paymentFor);
+ const order=rows.find(o=>o.id===paymentFor);\n const filePreviewUrl=useMemo(()=>file?URL.createObjectURL(file):null,[file]);\n useEffect(()=>()=>{if(filePreviewUrl)URL.revokeObjectURL(filePreviewUrl);},[filePreviewUrl]);\n function removeFile(){setFile(null);setFileInputKey(v=>v+1);}
  const filtered=useMemo(()=>rows.filter(o=>{const q=query.trim().toLowerCase();const searchable=[o.ba_number,o.code,o.customer_name,o.project_label].some(v=>String(v??"").toLowerCase().includes(q));return searchable&&filter!==null&&matchesFilter(o.status,filter);}),[rows,query,filter]);
  async function submit(e:FormEvent){e.preventDefault();if(!order)return;setError("");setMessage("");if(Number(amount)>order.outstanding){setError("Nominal melebihi sisa piutang.");return;}if(Number(amount)<=0){setError("Nominal penerimaan harus lebih dari nol.");return;}if(!file){setError("Lampirkan bukti penerimaan.");return;}
   const stableRequestId=requestId||crypto.randomUUID();setRequestId(stableRequestId);setBusy(true);
   const result=await recordSalesOrderReceipt({salesOrderId:order.id,amount,paymentMethod:method,receivedAt,paymentReference:reference,notes,requestId:stableRequestId},file);
-  setBusy(false);if(!result.ok){setError(result.error);return;}setMessage("Penerimaan piutang berhasil dicatat.");setSelected("");setPaymentFor("");setAmount("");setReference("");setNotes("");setFile(null);setRequestId("");router.refresh();
+  setBusy(false);if(!result.ok){setError(result.error);return;}setMessage("Penerimaan piutang berhasil dicatat.");setSelected("");setPaymentFor("");setAmount("");setReference("");setNotes("");removeFile();setRequestId("");router.refresh();
  }
  function openPayment(o:typeof rows[number]){setSelected(o.id);setPaymentFor(o.id);setAmount(String(Math.round(o.outstanding)));setError("");setMessage("");}
  function badgeClass(status:string){return status==="Lunas"?styles.badgePaid:status.includes("Jatuh Tempo")?styles.badgeOverdue:status==="Dibayar Sebagian"?styles.badgePartial:styles.badge;}
@@ -50,9 +50,9 @@ export default function ReceiptManager({orders,receipts}:{orders:Order[];receipt
       <label>Metode<select value={method} onChange={e=>setMethod(e.target.value)}><option>Transfer</option><option>Tunai</option></select></label>
       <label>Referensi Transfer<input maxLength={120} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Nomor referensi (opsional)"/></label>
       <label className={styles.wide}>Catatan<input maxLength={500} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Catatan penerimaan (opsional)"/></label>
-      <label className={styles.wide}>Bukti Penerimaan (PDF/JPG/PNG, maks. 10 MB)<input required type="file" accept="application/pdf,image/jpeg,image/png" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
+      <div className={[styles.wide,styles.uploadField].join(" ")}><span className={styles.uploadLabel}>Bukti Transfer (PDF/JPG/PNG, maks. 10 MB)</span><input key={fileInputKey} required={!file} type="file" accept="application/pdf,image/jpeg,image/png" onChange={e=>setFile(e.target.files?.[0]??null)}/>{file&&filePreviewUrl&&<div className={styles.filePreview}><div className={styles.filePreviewHead}><div><strong>{file.name}</strong><small>{(file.size/1024/1024).toFixed(2)} MB · {file.type==="application/pdf"?"Dokumen PDF":"Gambar"}</small></div><button type="button" className={styles.removeFile} onClick={removeFile}>Hapus</button></div>{file.type.startsWith("image/")?<img className={styles.imagePreview} src={filePreviewUrl} alt="Preview bukti transfer"/>:<iframe className={styles.pdfPreview} src={filePreviewUrl} title="Preview bukti transfer PDF"/>}</div>}</div>
       <p className={styles.formNote}>Nominal tidak boleh melebihi sisa piutang. Satu BA dapat memiliki beberapa penerimaan pembayaran.</p>
-      <div className={[styles.formActions,styles.wide].join(" ")}><button type="button" className={styles.secondary} onClick={()=>{setSelected("");setPaymentFor("");setError("");}}>Batal</button><button className={styles.primary} disabled={busy||!file||Number(amount)<=0||Number(amount)>o.outstanding}>{busy?"Menyimpan...":"Simpan Penerimaan"}</button></div>
+      <div className={[styles.formActions,styles.wide].join(" ")}><button type="button" className={styles.secondary} onClick={()=>{setSelected("");setPaymentFor("");setError("");removeFile();}}>Batal</button><button className={styles.primary} disabled={busy||!file||Number(amount)<=0||Number(amount)>o.outstanding}>{busy?"Menyimpan...":"Simpan Penerimaan"}</button></div>
      </form></div>}
     </div>}
    </article>)}</div>}
