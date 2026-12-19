@@ -9,7 +9,6 @@ type Filter="Semua"|"Belum Dibayar"|"Dibayar Sebagian"|"Jatuh Tempo"|"Lunas";
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
 const formatAmountInput=(raw:string)=>raw?new Intl.NumberFormat("id-ID",{maximumFractionDigits:0}).format(Number(raw)): "";
 const date=(v:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"}).format(new Date(v+(v.length===10?"T00:00:00":"")));
-const dateTime=(v:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"}).format(new Date(v));
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const paymentStatus=(o:{received:number;outstanding:number;due_date:string})=>o.outstanding<=0?"Lunas":o.due_date<today()?(o.received>0?"Dibayar Sebagian · Jatuh Tempo":"Jatuh Tempo"):o.received>0?"Dibayar Sebagian":"Belum Dibayar";
 const matchesFilter=(status:string,filter:Filter)=>filter==="Semua"||(filter==="Jatuh Tempo"?status.includes("Jatuh Tempo"):filter==="Dibayar Sebagian"?status.startsWith("Dibayar Sebagian"):status===filter);
@@ -21,7 +20,7 @@ export default function ReceiptManager({orders,receipts}:{orders:Order[];receipt
  const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");const [query,setQuery]=useState("");const [filter,setFilter]=useState<Filter|null>(null);
  const rows=useMemo(()=>orders.map(o=>{const history=receipts.filter(r=>r.sales_order_id===o.id);const received=history.reduce((s,r)=>s+Number(r.amount),0);const outstanding=Math.max(0,Number(o.initial_ar_amount)-received);return {...o,history,received,outstanding,status:paymentStatus({received,outstanding,due_date:o.due_date})};}),[orders,receipts]);
  const openRows=rows.filter(o=>o.outstanding>0);const paidRows=rows.filter(o=>o.outstanding<=0);const overdueRows=openRows.filter(o=>o.due_date<today());const partialRows=openRows.filter(o=>o.received>0);
- const totalOutstanding=openRows.reduce((s,o)=>s+o.outstanding,0);const totalReceived=receipts.reduce((s,r)=>s+Number(r.amount),0);const order=rows.find(o=>o.id===paymentFor);
+ const order=rows.find(o=>o.id===paymentFor);
  const filtered=useMemo(()=>rows.filter(o=>{const q=query.trim().toLowerCase();const searchable=[o.ba_number,o.code,o.customer_name,o.project_label].some(v=>String(v??"").toLowerCase().includes(q));return searchable&&filter!==null&&matchesFilter(o.status,filter);}),[rows,query,filter]);
  async function submit(e:FormEvent){e.preventDefault();if(!order)return;setError("");setMessage("");if(Number(amount)>order.outstanding){setError("Nominal melebihi sisa piutang.");return;}if(Number(amount)<=0){setError("Nominal penerimaan harus lebih dari nol.");return;}if(!file){setError("Lampirkan bukti penerimaan.");return;}
   const stableRequestId=requestId||crypto.randomUUID();setRequestId(stableRequestId);setBusy(true);
@@ -33,7 +32,7 @@ export default function ReceiptManager({orders,receipts}:{orders:Order[];receipt
  return <main className={styles.page}>
   <header className={styles.header}><div><p className={styles.eyebrow}>FINANCE · ACCOUNTS RECEIVABLE</p><h1>Penerimaan Piutang</h1><p>Kelola penerimaan pembayaran pelanggan berdasarkan Berita Acara (BA), termasuk pembayaran bertahap dan sisa piutang setelah pajak.</p></div></header>
   <section className={styles.statusGrid} aria-label="Filter status piutang">
-   {([["Semua",rows.length,"Seluruh BA selesai"],["Belum Dibayar",openRows.filter(o=>o.received===0&&!overdueRows.includes(o)).length,"Belum ada penerimaan"],["Dibayar Sebagian",partialRows.length,"Sudah ada pembayaran"],["Jatuh Tempo",overdueRows.length,"Belum lunas melewati jatuh tempo"],["Lunas",paidRows.length,"Piutang sudah tertutup"]] as [Filter,number,string][]).map(([key,count,description])=><button type="button" key={key} className={filter===key?styles.statusWidgetActive:styles.statusWidget} onClick={()=>setFilter(key)}><strong>{count.toLocaleString("id-ID")}</strong><span>{key}</span><small>{description}</small></button>)}
+   {([["Semua",rows.length,"Seluruh BA selesai"],["Belum Dibayar",openRows.filter(o=>o.received===0&&!overdueRows.includes(o)).length,"Belum ada penerimaan"],["Dibayar Sebagian",partialRows.length,"Sudah ada pembayaran"],["Jatuh Tempo",overdueRows.length,"Belum lunas melewati jatuh tempo"],["Lunas",paidRows.length,"Piutang sudah tertutup"]] as [Filter,number,string][]).map(([key,count,description])=><button type="button" key={key} className={filter===key?styles.statusWidgetActive:styles.statusWidget} onClick={()=>{setFilter(key);setSelected("");setPaymentFor("");setError("");}}><strong>{count.toLocaleString("id-ID")}</strong><span>{key}</span><small>{description}</small></button>)}
   </section>
   {message&&<p className={styles.success} role="status">{message}</p>}{error&&!order&&<p className={styles.error} role="alert">{error}</p>}
   {filter!==null&&<section className={styles.panel}>
