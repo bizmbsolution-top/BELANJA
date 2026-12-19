@@ -64,3 +64,6 @@
 :global([data-theme="dark"]) .statusWidget,:global([data-theme="dark"]) .statusWidgetActive{background:#142238;border-color:#293b56;color:#e5edf8}
 :global([data-theme="dark"]) .statusWidgetActive{border-color:#6f9cff}
 :global([data-theme="dark"]) .filters input,:global([data-theme="dark"]) .filters select,:global([data-theme="dark"]) .form input,:global([data-theme="dark"]) .form select{background:#1c2b42;border-color:#43536c;color:#e5edf8}
+
+.backLink{display:inline-flex;align-items:center;min-height:38px;padding:8px 13px;border:1px solid var(--line,#d8e0ec);border-radius:9px;color:#155eef;font-size:12px;font-weight:800;text-decoration:none}
+:global([data-theme="dark"]) .backLink{border-color:#43536c;color:#8db4ff}
