@@ -20,7 +20,10 @@ export default function ReceiptManager({orders,receipts}:{orders:Order[];receipt
  const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");const [query,setQuery]=useState("");const [filter,setFilter]=useState<Filter|null>(null);
  const rows=useMemo(()=>orders.map(o=>{const history=receipts.filter(r=>r.sales_order_id===o.id);const received=history.reduce((s,r)=>s+Number(r.amount),0);const outstanding=Math.max(0,Number(o.initial_ar_amount)-received);return {...o,history,received,outstanding,status:paymentStatus({received,outstanding,due_date:o.due_date})};}),[orders,receipts]);
  const openRows=rows.filter(o=>o.outstanding>0);const paidRows=rows.filter(o=>o.outstanding<=0);const overdueRows=openRows.filter(o=>o.due_date<today());const partialRows=openRows.filter(o=>o.received>0);
- const order=rows.find(o=>o.id===paymentFor);\n const filePreviewUrl=useMemo(()=>file?URL.createObjectURL(file):null,[file]);\n useEffect(()=>()=>{if(filePreviewUrl)URL.revokeObjectURL(filePreviewUrl);},[filePreviewUrl]);\n function removeFile(){setFile(null);setFileInputKey(v=>v+1);}
+ const order=rows.find(o=>o.id===paymentFor);
+ const filePreviewUrl=useMemo(()=>file?URL.createObjectURL(file):null,[file]);
+ useEffect(()=>()=>{if(filePreviewUrl)URL.revokeObjectURL(filePreviewUrl);},[filePreviewUrl]);
+ function removeFile(){setFile(null);setFileInputKey(v=>v+1);}
  const filtered=useMemo(()=>rows.filter(o=>{const q=query.trim().toLowerCase();const searchable=[o.ba_number,o.code,o.customer_name,o.project_label].some(v=>String(v??"").toLowerCase().includes(q));return searchable&&filter!==null&&matchesFilter(o.status,filter);}),[rows,query,filter]);
  async function submit(e:FormEvent){e.preventDefault();if(!order)return;setError("");setMessage("");if(Number(amount)>order.outstanding){setError("Nominal melebihi sisa piutang.");return;}if(Number(amount)<=0){setError("Nominal penerimaan harus lebih dari nol.");return;}if(!file){setError("Lampirkan bukti penerimaan.");return;}
   const stableRequestId=requestId||crypto.randomUUID();setRequestId(stableRequestId);setBusy(true);
