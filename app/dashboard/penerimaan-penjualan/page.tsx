@@ -1,6 +1,7 @@
 import {requireAnyRole} from "@/lib/auth/authorization";
 import {createAdminClient} from "@/lib/supabase/admin";
 import ReceiptManager from "./manager";
+import styles from "./receipt.module.css";
 export const dynamic="force-dynamic";
 export const revalidate=0;
 export default async function SalesSettlementPage(){
@@ -25,5 +26,5 @@ export default async function SalesSettlementPage(){
  const customerMap=new Map((customers??[]).map(x=>[x.id,x.name]));const projectMap=new Map((projects??[]).map(x=>[x.id,x.code+" · "+x.name]));
  const history=await Promise.all((receipts??[]).map(async r=>{const signed=r.evidence_storage_path?await db.storage.from("sales-settlement-evidence").createSignedUrl(r.evidence_storage_path,3600):{data:null};return {...r,evidence_url:signed.data?.signedUrl??null};}));
  const rows=(orders??[]).map(o=>({...o,customer_name:customerMap.get(o.customer_id)??"Pembeli",project_label:projectMap.get(o.project_id)??"Project"}));
- return <ReceiptManager orders={rows} receipts={history}/>;
+ return <><div className={styles.page}><a className={styles.backLink} href="/dashboard/laporan">← Kembali ke Pusat Laporan</a></div><ReceiptManager orders={rows} receipts={history}/></>;
 }
