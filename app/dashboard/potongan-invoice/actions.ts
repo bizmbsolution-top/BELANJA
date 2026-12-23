@@ -25,7 +25,7 @@ export async function saveInvoiceDeduction(input:{id?:string;code:string;applies
   if(input.id){const {data}=await db.from("sales_invoice_deduction_components").select("*").eq("tenant_id",actor.tenantId).eq("id",input.id).maybeSingle();before=data;
    const {error}=await db.from("sales_invoice_deduction_components").update(payload).eq("tenant_id",actor.tenantId).eq("id",input.id);if(error)return{ok:false,error:error.code==="23505"?"Kode pajak ini sudah terdaftar.":"Master Pajak gagal diperbarui."};
   }else{const {error}=await db.from("sales_invoice_deduction_components").insert({...payload,customer_id:null,created_by:actor.userId});if(error)return{ok:false,error:error.code==="23505"?"Kode pajak ini sudah terdaftar.":"Master Pajak gagal disimpan."};}
-  await db.from("audit_logs").insert({actor_user_id:actor.userId,action:input.id?"sales.invoice_deduction_updated":"sales.invoice_deduction_created",entity_type:"sales_invoice_deduction_component",entity_id:input.id??null,before_data:before,after_data:payload});
+  await db.from("audit_logs").insert({tenant_id:actor.tenantId,actor_user_id:actor.userId,action:input.id?"sales.invoice_deduction_updated":"sales.invoice_deduction_created",entity_type:"sales_invoice_deduction_component",entity_id:input.id??null,before_data:before,after_data:payload});
   revalidatePath("/dashboard/potongan-invoice");revalidatePath("/dashboard/penerimaan-penjualan");revalidatePath("/dashboard/pembelian");return{ok:true};
  }catch(e){return{ok:false,error:e instanceof Error?e.message:"Akses Owner diperlukan."};}
 }
