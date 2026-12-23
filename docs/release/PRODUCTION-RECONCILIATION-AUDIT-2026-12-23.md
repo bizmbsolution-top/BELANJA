@@ -199,3 +199,51 @@ The RLS/policy inventory is now confirmed for the listed feature tables, but thi
 - Fresh backup and Storage backup verification: pending.
 - Production migration authoring/testing: not started.
 - Production deployment: not performed.
+
+
+## Additional application-route and Storage verification (23 Dec 2026)
+
+### DP and supplier-receivable server actions
+
+Reviewed the Staging source at commit `133ce2d52c2180621448f01d6cc280587606ee78`:
+
+- `lib/auth/authorization.ts` obtains the user through `supabase.auth.getUser()`, resolves active tenant membership and active tenant access profile server-side, and derives the actor user ID from that verified Auth user. Tenant identity is validated against active membership; it is not trusted from an action argument.
+- `requireAnyRole()` rejects Platform Owner for tenant operations, permits a verified tenant Superadmin, and checks assigned operational roles for members.
+- `payPurchaseDownPayment`, `approvePurchaseDownPayment`, `rejectPurchaseDownPayment`, and `setSupplierReceivableDecision` each obtain the actor from `requireAnyRole`; none accepts a browser-supplied actor ID. They check the corresponding explicit permission for members and verify the target record against the active tenant. They also check project scope; approval/rejection/receivable decisions and relevant evidence uploads perform the additional project/warehouse checks where applicable.
+- The DP RPC calls pass `actor.userId` from this server context. This satisfies the current route-level actor provenance requirement. Keep these RPCs reachable only through these server actions; do not expose their EXECUTE grants to browser roles.
+- The five DP/receivable RPCs reviewed (`create_purchase_down_payment_request_with_audit`, `approve_purchase_down_payment_with_audit`, `reject_purchase_down_payment_with_audit`, `pay_purchase_down_payment_with_audit`, `set_supplier_receivable_decision_with_audit`) are SECURITY INVOKER, have fixed `search_path = public, pg_temp`, and have EXECUTE ACLs for `postgres` and `service_role` only. The SQL routines validate transaction state, PO/DP consistency, evidence presence, cash availability, and supplier-receivable status. They trust `p_actor_user_id` as a server-provided identity parameter, so the server-action authentication boundary above is a required dependency, not optional defense in depth.
+- The approved-only allocation migration adds `status = 'Disetujui'` to the allocation query. This is the final business rule; the earlier permissive allocation version must not be replayed as a Production intermediate state.
+- One reviewed behavior needs explicit product sign-off in the release checklist: the current payment action accepts both Cashier and Finance roles, while DP approval/rejection are Cashier-only (Superadmin remains an administrative bypass).
+
+### Focused object-level differences
+
+The latest catalog query confirms concrete schema differences beyond missing tables/columns:
+
+- Staging adds a tenant-composite foreign key from `project_cash_ledger(tenant_id, purchase_down_payment_id)` to `purchase_down_payment_requests(tenant_id, id)`.
+- Staging extends `project_cash_ledger_source_check` so exactly one source may be set among the original four sources plus `purchase_down_payment_id`. Production still permits only the original four sources.
+- Staging adds a partial unique index on `project_cash_ledger(tenant_id, purchase_down_payment_id)` where the DP ID is not null, preventing duplicate cash-ledger postings for one DP.
+- Staging adds tenant-composite unique indexes on several purchase parent tables to support tenant-safe foreign keys, and adds supplier-receivable allocation indexes/constraints. These must be reviewed with their associated FK definitions and existing live rows before porting.
+- Staging's `purchase_requests_status_check` includes `Draft`; Production's does not. The Production constraint cannot be replaced until the Draft workflow and all existing statuses are explicitly accepted.
+- Staging's `sales_orders_ar_amounts_check` has a different definition supporting tax additions/deductions. This is a separate AR feature dependency and must be migrated together with its tax snapshots and RPCs.
+- The Production duplicate `sales_orders_tenant_id_id_key` / `sales_orders_tenant_id_id_uidx` index issue remains separate from feature work; do not remove either as part of the release migration without a standalone tested cleanup.
+
+### Trigger and function comparison
+
+- The tenant-isolation trigger function hash and its trigger definitions on the shared purchase/project-cash/sales tables match between the two projects in this focused query.
+- The cash reversal synchronization trigger definition and function hash match between projects.
+- Staging alone has `trg_close_purchase_request_after_full_rejection` on `purchase_receipts`, executing `close_purchase_request_after_full_rejection()`. Its function is SECURITY INVOKER with fixed search path and service-role-only direct EXECUTE ACL. This is an additional business trigger, not a generic schema object.
+- The reviewed DP functions are absent from Production, as expected from the missing feature. Staging's `pay_purchase_payment_with_audit(uuid, uuid)` is SECURITY DEFINER, while Production's same signature is SECURITY INVOKER. Both have service-role-only EXECUTE ACLs in the current catalog snapshot. Do not change the Production security mode without a separately reviewed function-body diff and isolated test.
+
+### Storage API catalog verification
+
+A fresh read-only SQL inventory was run against `storage.buckets`, `storage.objects`, and `pg_policies`:
+
+- RLS is enabled on both `storage.buckets` and `storage.objects` in both projects.
+- The query returned no explicit policies in the `storage` schema in either project. Both relations nevertheless have table-level grants to `anon` and `authenticated`; with RLS enabled and no policies, direct row-level access is fail-closed. Service-role server operations remain privileged. The public `tenant-branding` bucket is a distinct public-read exception at the Storage bucket layer.
+- Staging alone has the private `purchase-down-payment-evidence` bucket (10 MiB, PDF/JPEG/PNG), with 7 objects. Production has no corresponding bucket.
+- Current SQL object counts: Production 65; Staging 22 (the earlier 29-object count is superseded by this fresh query). Production's 65 objects are live evidence and must not be replaced by Staging content.
+- This catalog query does not prove recoverability, retention, versioning, or a point-in-time Storage restore. Dashboard-level Storage backup/export evidence is still required before release.
+
+### Revised disposition
+
+The focused DP server-action actor provenance check passed source review. This does not change the overall release gate: Production remains **NO-GO**. A fresh Production database restore point and separate Storage Objects backup are still unverified; a complete cross-schema catalog/function diff, Storage operational backup evidence, and isolated Production-clone migration/rollback test remain outstanding. No database mutation, migration, data copy, Storage mutation, or deployment was performed in this follow-up.
