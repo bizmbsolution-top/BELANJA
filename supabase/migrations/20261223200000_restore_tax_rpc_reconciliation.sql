@@ -141,8 +141,8 @@ begin
   from unnest(coalesce(p_tax_component_ids,array[]::uuid[])) selected(id)
   join public.sales_invoice_deduction_components c on c.tenant_id=v_order.tenant_id and c.id=selected.id;
 
-  insert into public.audit_logs(actor_user_id,action,entity_type,entity_id,before_data,after_data)
-  values(p_actor_user_id,'sales.finalized','sales_order',p_sales_order_id::text,
+  insert into public.audit_logs(tenant_id,actor_user_id,action,entity_type,entity_id,before_data,after_data)
+  values(v_order.tenant_id,p_actor_user_id,'sales.finalized','sales_order',p_sales_order_id::text,
     jsonb_build_object('status','Dikirim','dispatched_weight_kg',v_order.dispatched_weight_kg),
     jsonb_build_object('status','Selesai','received_weight_kg',p_received_weight_kg,
       'final_grade_value',p_final_grade_value,'final_grade_unit',btrim(p_final_grade_unit),
@@ -219,7 +219,7 @@ begin
 
   select
     coalesce(sum(case when c.ap_tax_treatment='add' then
-      case when c.calculation_method='percent' then round(v_payment.amount*c.default_value/100,2) else c.default_value end else 0 end),0),
+      case when c.calculation_method='percent' then round(coalesce(v_receipt.gross_purchase_amount,v_payment.amount)*c.default_value/100,2) else c.default_value end else 0 end),0),
     coalesce(sum(case when c.ap_tax_treatment='withhold' then
       case when c.calculation_method='percent' then round(v_payment.amount*c.default_value/100,2) else c.default_value end else 0 end),0)
   into v_additions,v_withheld
@@ -252,8 +252,9 @@ begin
     ar_tax_treatment,ap_tax_treatment,calculation_method,calculation_value,base_amount,tax_amount,created_by
   )
   select v_payment.tenant_id,p_payment_request_id,c.id,c.code,c.name,c.tax_type,c.tax_direction,
-    c.ar_tax_treatment,c.ap_tax_treatment,c.calculation_method,c.default_value,v_payment.amount,
-    case when c.calculation_method='percent' then round(v_payment.amount*c.default_value/100,2) else c.default_value end,
+    c.ar_tax_treatment,c.ap_tax_treatment,c.calculation_method,c.default_value,
+    case when c.ap_tax_treatment='add' then coalesce(v_receipt.gross_purchase_amount,v_payment.amount) else v_payment.amount end,
+    case when c.calculation_method='percent' then round((case when c.ap_tax_treatment='add' then coalesce(v_receipt.gross_purchase_amount,v_payment.amount) else v_payment.amount end)*c.default_value/100,2) else c.default_value end,
     p_actor_user_id
   from unnest(coalesce(p_tax_component_ids,array[]::uuid[])) selected(id)
   join public.sales_invoice_deduction_components c on c.tenant_id=v_payment.tenant_id and c.id=selected.id;
