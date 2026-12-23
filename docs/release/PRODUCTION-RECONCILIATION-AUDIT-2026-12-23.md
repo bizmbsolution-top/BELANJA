@@ -143,6 +143,17 @@ These findings are especially sensitive because `SECURITY DEFINER` changes the p
 
 No advisor finding was auto-fixed. Duplicate index removal and policy consolidation are separate maintenance tasks and must be tested before applying.
 
+
+### Storage inventory (read-only)
+
+Bucket metadata is almost aligned, but Staging has one additional private bucket: `purchase-down-payment-evidence` (10 MiB limit; PDF/JPEG/PNG). Production does not have this bucket. All listed business-evidence buckets are private; `tenant-branding` is public.
+
+Object inventory at audit time:
+- Production: 65 objects across its buckets.
+- Staging: 29 objects, including 7 objects in `purchase-down-payment-evidence`.
+
+These object counts and byte totals are inventory only, not a backup. Production Storage contains live evidence files not present in Staging. Do not copy Staging objects over Production, and do not delete or replace Production objects during schema release. The catalog query returned no explicit `storage` schema policies; confirm the actual Storage API access path and object policies in the Dashboard before any bucket/policy change. A database restore point does not prove these object bytes are recoverable.
+
 ### Updated release gate
 
 The RLS/policy inventory is now confirmed for the listed feature tables, but this is not a complete all-schema policy audit. Exact full-catalog function source comparison, all table/column/constraint/index differences, Storage bucket/object policy verification, and a fresh backup restore-point check remain outstanding. Production remains **NO-GO** for migration/deployment.
