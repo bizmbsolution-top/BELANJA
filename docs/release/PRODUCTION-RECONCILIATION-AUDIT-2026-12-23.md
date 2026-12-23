@@ -241,7 +241,7 @@ A fresh read-only SQL inventory was run against `storage.buckets`, `storage.obje
 - RLS is enabled on both `storage.buckets` and `storage.objects` in both projects.
 - The query returned no explicit policies in the `storage` schema in either project. Both relations nevertheless have table-level grants to `anon` and `authenticated`; with RLS enabled and no policies, direct row-level access is fail-closed. Service-role server operations remain privileged. The public `tenant-branding` bucket is a distinct public-read exception at the Storage bucket layer.
 - Staging alone has the private `purchase-down-payment-evidence` bucket (10 MiB, PDF/JPEG/PNG), with 7 objects. Production has no corresponding bucket.
-- Current SQL object counts: Production 65; Staging 22 (the earlier 29-object count is superseded by this fresh query). Production's 65 objects are live evidence and must not be replaced by Staging content.
+- Current SQL object counts: Production 65; Staging 29. This confirms the earlier inventory count. Production's 65 objects are live evidence and must not be replaced by Staging content.
 - This catalog query does not prove recoverability, retention, versioning, or a point-in-time Storage restore. Dashboard-level Storage backup/export evidence is still required before release.
 
 ### Revised disposition
