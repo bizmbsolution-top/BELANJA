@@ -144,6 +144,39 @@ These findings are especially sensitive because `SECURITY DEFINER` changes the p
 No advisor finding was auto-fixed. Duplicate index removal and policy consolidation are separate maintenance tasks and must be tested before applying.
 
 
+
+## Source-level review of critical RPCs and triggers (23 Dec 2026)
+
+### Payment and sales finalization RPCs
+
+The source-level review confirms the following:
+
+- The no-tax `pay_purchase_payment_with_audit(uuid, uuid)` in Production is SECURITY INVOKER. Staging keeps that signature as a SECURITY DEFINER wrapper that delegates to the three-argument tax-aware overload.
+- The Staging tax-aware payment overload checks active tenant membership, locks the payment request and project, verifies evidence, verifies that selected tax IDs were enabled on the PO, computes additions/withholding/net payout, updates the payment, writes tax snapshots, posts the net cash-ledger debit, and writes an audit record.
+- The Staging sales-finalization overload with tax component IDs checks active Sales membership (or Superadmin) and `transaction.post_recognition`, validates selected AR tax assignments, calculates additions/withholding and stores tax-line snapshots.
+- The Staging two-argument/legacy sales-finalization overload delegates to the newer overload with an empty tax list. The wrapper is SECURITY DEFINER, so its EXECUTE grants and delegated authorization path must be retained exactly if ported.
+- Reviewed SECURITY DEFINER RPCs have ACL entries for `postgres` and `service_role`, not `PUBLIC`/anon/authenticated. This is an important boundary: do not broaden EXECUTE grants in a Production migration.
+- The DP pay/reject functions currently have service-role-only execution ACLs. Their SQL bodies validate workflow state, project cash, transfer evidence, supplier receivable blocks, and PO consistency. Because they accept `p_actor_user_id` as a parameter, the server route that invokes them must authenticate the session and derive the actor ID from the verified session—not accept an arbitrary client-supplied actor ID. Confirm this in the application route before release.
+
+### Trigger review
+
+- Tenant isolation triggers use SECURITY INVOKER and enforce immutable tenant IDs, parent-row tenant consistency, and active tenant membership for actor IDs.
+- Cash synchronization triggers and purchase-return credit creation use SECURITY DEFINER with fixed `search_path = public, pg_temp`; their function ACLs are limited to postgres/service_role. These are intentional privileged trigger paths and should be reviewed as trigger-only dependencies, not exposed as RPC endpoints.
+- Staging has an additional `close_purchase_request_after_full_rejection` trigger on `purchase_receipts`; Production does not. It closes a PO after a receipt is fully rejected. This is a business behavior difference and must be explicitly included or excluded in release acceptance criteria.
+- The quarantine guard and cash synchronization trigger definitions need exact body comparison before porting. Do not replace a trigger function solely because its name matches.
+
+### Constraint/index/trigger inventory status
+
+A full inventory query has now been run for constraints, indexes, and user triggers on the purchase, supplier, sales, customer, and project cash feature tables. The result is large and contains both missing objects and differing definitions; it must be reduced to a per-object diff and reviewed before authoring DDL. The earlier duplicate `sales_orders` index finding remains a separate cleanup item, not part of the feature release.
+
+### Security implications
+
+The absence of RLS policies on the feature tables listed above is fail-closed for direct row access, but broad `anon`/`authenticated` table grants on several such tables are unnecessary. For each table, release design must decide whether it is:
+1. service-role/RPC-only (revoke public-role table grants, keep RLS enabled, no authenticated policy), or
+2. directly accessed by authenticated users (write explicit tenant- and permission-scoped policies and only the required grants).
+
+Do not apply blanket policies. Validate every frontend query and server-side route against the intended access model.
+
 ### Storage inventory (read-only)
 
 Bucket metadata is almost aligned, but Staging has one additional private bucket: `purchase-down-payment-evidence` (10 MiB limit; PDF/JPEG/PNG). Production does not have this bucket. All listed business-evidence buckets are private; `tenant-branding` is public.
