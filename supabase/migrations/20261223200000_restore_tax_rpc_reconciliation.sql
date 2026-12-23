@@ -1,6 +1,9 @@
 begin;
 
 -- Keep the existing AR balance invariant while making tax selection optional.
+update public.sales_orders set tax_deductions_amount=coalesce(pph_amount,0)
+where initial_ar_amount is not null and tax_deductions_amount=0 and coalesce(pph_amount,0)>0;
+
 alter table public.sales_orders
   drop constraint if exists sales_orders_ar_amounts_check;
 alter table public.sales_orders
@@ -207,11 +210,10 @@ begin
   if exists (
     select 1 from unnest(coalesce(p_tax_component_ids,array[]::uuid[])) selected(id)
     where not exists (
-      select 1 from public.supplier_tax_components a
-      join public.sales_invoice_deduction_components c on c.tenant_id=a.tenant_id and c.id=a.component_id
-      where a.tenant_id=v_payment.tenant_id and a.supplier_id=v_request.supplier_id
-        and a.component_id=selected.id and c.is_active and c.applies_to @> array['AP']::text[]
-        and c.ap_tax_treatment in ('add','withhold')
+      select 1 from public.sales_invoice_deduction_components c
+      where c.tenant_id=v_payment.tenant_id and c.id=selected.id and c.is_active
+        and c.applies_to @> array['AP']::text[] and c.ap_tax_treatment in ('add','withhold')
+        and selected.id = any(coalesce(v_request.ap_tax_component_ids,array[]::uuid[]))
     )
   ) then raise exception 'Selected tax is not active or is not assigned to this supplier for AP'; end if;
 
