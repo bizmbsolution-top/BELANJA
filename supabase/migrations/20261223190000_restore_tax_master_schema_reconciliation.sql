@@ -77,6 +77,7 @@ on conflict(tenant_id,customer_id,component_id) do nothing;
 
 alter table public.sales_orders add column if not exists tax_additions_amount numeric not null default 0, add column if not exists tax_deductions_amount numeric not null default 0;
 alter table public.purchase_payment_requests add column if not exists tax_withheld_amount numeric not null default 0, add column if not exists tax_added_amount numeric not null default 0, add column if not exists net_paid_amount numeric not null default 0;
+alter table public.purchase_requests add column if not exists ap_tax_enabled boolean not null default false, add column if not exists ap_tax_component_ids uuid[] not null default array[]::uuid[];
 create unique index if not exists purchase_payment_requests_tenant_id_id_uidx on public.purchase_payment_requests(tenant_id,id);
 
 create table if not exists public.sales_order_tax_lines(
