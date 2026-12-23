@@ -109,11 +109,49 @@ Supabase security advisor reports RLS-enabled tables without direct policies (13
 6. Deploy application code only after the required schema is present and smoke tests pass.
 7. Release incrementally with a tested rollback deployment and post-release verification.
 
+
+## Follow-up read-only catalog and advisor checks (23 Dec 2026)
+
+A focused catalog query was run against both projects after the initial audit. No SQL mutations were made.
+
+### RLS tables with no policies
+
+RLS is enabled, but the following feature-area tables have zero policies:
+
+- Production: `purchase_receipt_credit_allocations`, `purchase_return_items`, `purchase_return_supplier_credits`, `purchase_returns`, `sales_order_receipts`, `supplier_bank_accounts`.
+- Staging: `purchase_down_payment_documents`, `purchase_down_payment_requests`, `purchase_receipt_credit_allocations`, `purchase_return_items`, `purchase_return_supplier_credits`, `purchase_returns`, `sales_order_receipt_drafts`, `sales_order_receipts`, `supplier_bank_accounts`, `supplier_receivable_allocations`, `supplier_receivables`.
+
+For several of these tables, `anon` and `authenticated` have table-level DML grants despite zero RLS policies. With RLS enabled and no matching policies, direct row access is denied (fail-closed); however, the grants are unnecessarily broad and should be reduced to the minimum required roles after confirming all application access paths. Tables that are deliberately RPC/service-role-only should not receive broad authenticated policies just to clear an advisor warning.
+
+### Function metadata differences requiring source-level review
+
+The focused metadata inventory confirms that the Production and Staging function sets are not interchangeable. Examples include:
+
+- Staging has `pay_purchase_down_payment_with_audit` and `reject_purchase_down_payment_with_audit`; Production does not.
+- Staging has a tax-parameter overload of `pay_purchase_payment_with_audit`; Production has only the non-tax overload.
+- The same no-tax `pay_purchase_payment_with_audit(uuid, uuid)` signature is `SECURITY INVOKER` in Production and `SECURITY DEFINER` in Staging.
+- Staging has a `finalize_sales_order_with_audit` overload with `p_tax_component_ids uuid[]`; Production does not.
+- Some shared signatures have different function-body hashes or security mode and need a full source diff before any replacement.
+
+These findings are especially sensitive because `SECURITY DEFINER` changes the privilege boundary. Do not copy function definitions or change security mode without reviewing the function body, explicit authorization checks, owner, search_path, and EXECUTE grants.
+
+### Current advisor results
+
+- Both projects: leaked-password protection disabled.
+- Both projects: multiple permissive policies on tenant access/profile/scope and tenant selection tables.
+- Production only in this advisor run: duplicate identical index on `public.sales_orders` (`sales_orders_tenant_id_id_key` and `sales_orders_tenant_id_id_uidx`).
+
+No advisor finding was auto-fixed. Duplicate index removal and policy consolidation are separate maintenance tasks and must be tested before applying.
+
+### Updated release gate
+
+The RLS/policy inventory is now confirmed for the listed feature tables, but this is not a complete all-schema policy audit. Exact full-catalog function source comparison, all table/column/constraint/index differences, Storage bucket/object policy verification, and a fresh backup restore-point check remain outstanding. Production remains **NO-GO** for migration/deployment.
+
 ## Audit status
 
 - Schema and migration inventory: completed at high-level.
 - Critical feature-table and column checks: completed.
-- Exact full-catalog function/trigger/policy diff: pending.
+- Focused feature-area RLS/policy inventory and function metadata: completed; full source-level function diff and all-schema trigger/policy diff: pending.
 - Fresh backup and Storage backup verification: pending.
 - Production migration authoring/testing: not started.
 - Production deployment: not performed.
