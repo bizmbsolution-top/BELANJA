@@ -18,7 +18,7 @@ export async function saveInvoiceDeduction(input:{id?:string;code:string;applies
   if(input.id&&!uuid(input.id))return{ok:false,error:"Komponen tidak valid."};
   if(!tax)return{ok:false,error:"Pilih salah satu dari enam kode pajak yang tersedia."};
   if(!Array.isArray(input.appliesTo)||input.appliesTo.length<1||input.appliesTo.length>2||input.appliesTo.some(x=>!["AR","AP"].includes(x))||new Set(input.appliesTo).size!==input.appliesTo.length)return{ok:false,error:"Pilih minimal satu modul: AR atau AP."};
-  if(!Number.isFinite(value)||value<0||(tax.type!=="OTHER"&&value>100))return{ok:false,error:code==="METERAI"?"Nilai Bea Meterai harus berupa nominal rupiah yang valid.":"Nilai pajak persentase harus antara 0 sampai 100."};
+  if(!Number.isFinite(value)||value<0||(code!=="METERAI"&&value>100))return{ok:false,error:code==="METERAI"?"Nilai Bea Meterai harus berupa nominal rupiah yang valid.":"Nilai pajak persentase harus antara 0 sampai 100."};
   if(typeof input.notes!=="string"||input.notes.trim().length>500)return{ok:false,error:"Keterangan maksimal 500 karakter."};
   const payload={tax_type:tax.type,tax_direction:tax.direction,ar_tax_treatment:tax.treatment,ap_tax_treatment:tax.treatment,applies_to:input.appliesTo,code,name:tax.name,calculation_method:code==="METERAI"?"fixed":"percent",default_value:value,is_active:input.active,sort_order:({PPN:10,PPNBM:20,PPH22:30,PPH23:40,"PPH4(2)":50,METERAI:60} as Record<string,number>)[code],notes:input.notes.trim()||null,updated_at:new Date().toISOString(),updated_by:actor.userId};
   let before:Record<string,unknown>|null=null;
