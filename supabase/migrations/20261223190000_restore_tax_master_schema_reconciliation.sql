@@ -42,8 +42,6 @@ end $$;
 drop index if exists public.sales_invoice_deduction_components_tenant_customer_code_uq;
 create unique index if not exists sales_invoice_deduction_components_tenant_code_uq on public.sales_invoice_deduction_components(tenant_id,upper(code));
 create unique index if not exists sales_invoice_deduction_components_tenant_id_id_uidx on public.sales_invoice_deduction_components(tenant_id,id);
-create unique index if not exists customers_tenant_id_id_uidx on public.customers(tenant_id,id);
-create unique index if not exists suppliers_tenant_id_id_uidx on public.suppliers(tenant_id,id);
 
 create table if not exists public.customer_tax_components(
  id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants(id) on delete cascade,
