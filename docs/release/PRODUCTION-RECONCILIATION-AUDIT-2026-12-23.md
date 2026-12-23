@@ -1,0 +1,119 @@
+# BELANJA Production Reconciliation Audit — 23 Dec 2026
+
+## Scope and safety boundary
+
+Read-only audit of:
+- Vercel Production deployment at `a6ce23b91934190a3b482879254aad3b47af4612`
+- Supabase Production project `zguzjoqmghmmviyixecz`
+- Staging commit `133ce2d52c2180621448f01d6cc280587606ee78`
+- Supabase Staging project `fupysobjbzggxidrgfcu`
+
+No Production deployment, SQL mutation, migration, data copy, or Storage change was performed.
+
+## Executive decision
+
+**NO-GO for deploying the current Staging branch or applying its migration history wholesale to Production.**
+
+Production and Staging are materially different. Production has live business records and a different schema/migration history. A selective, freshly authored and reviewed Production migration set is required.
+
+## Deployment and Git comparison
+
+- Production Vercel deployment: READY, alias `belanja.sentralogis.com`, commit `a6ce23b`.
+- Staging Vercel deployment: READY, commit `133ce2d`.
+- GitHub comparison: Staging is 306 commits ahead of Production; Production is 0 commits ahead of Staging.
+- The existing branch `release-candidate/production-hardening` is diverged (41 ahead / 153 behind the Production commit) and is not a safe release base.
+- `backup/production-pre-golive-20261218` is identical to the Production commit (verified).
+
+## Supabase project health
+
+- Production: ACTIVE_HEALTHY, region ap-southeast-1, PostgreSQL 17.11.
+- Staging: ACTIVE_HEALTHY, region eu-west-1, PostgreSQL 17.12.
+- Recorded migration entries: Production 112; Staging 90. The histories are not equivalent and do not form a safe linear migration sequence.
+
+## Important table/schema gaps
+
+| Area | Production | Staging | Assessment |
+|---|---|---|---|
+| DP requests/documents | Missing | Present | Required before deploying DP UI/RPC |
+| Supplier receivables/allocations | Missing | Present | Required before supplier credit/offset flows |
+| Purchase receipt real price | Missing `real_price_per_kg` | Present | Required for final receipt costing |
+| Purchase request tax selection | Missing `expected_delivery_date`, `ap_tax_enabled`, `ap_tax_component_ids` | Present | Required for AP tax choice at PO |
+| Purchase payment tax | Missing tax columns and tax-lines table | Present | Required for AP tax settlement |
+| AR tax snapshots | Missing tax lines and AR tax totals | Present | Required for AR tax reporting/settlement |
+| Customer tax assignment | Missing | Present | Required for customer-specific tax selection |
+| Supplier tax assignment | Missing | Present | Required for supplier-specific tax selection |
+| Sales receipt draft | Missing | Present | Required for save-before-finalize flow |
+| Sales document description | Missing | Present | Needed for evidence captions |
+| Project cash ledger | No DP reference column | Has `purchase_down_payment_id` | Must be reconciled with ledger invariants |
+
+Production and Staging also have differing definitions/defaults/nullability on shared tables. These must be diffed and resolved table-by-table; do not overwrite Production definitions with Staging definitions.
+
+## Existing live data (read-only row counts)
+
+| Table | Production | Staging |
+|---|---:|---:|
+| purchase_requests | 12 | 5 |
+| purchase_receipts | 11 | 5 |
+| purchase_payment_requests | 11 | 4 |
+| sales_orders | 4 | 1 |
+| sales_order_receipts | 1 | 1 |
+| sales_invoice_deduction_components | 3 | 3 |
+| sales_order_settlements | 0 | 0 |
+
+These counts demonstrate that Production contains live records not present in Staging. Do not copy Staging business rows into Production or truncate/replace Production tables.
+
+## Migration disposition
+
+### Do not apply to Production as-is
+
+1. `20261216130000_reconcile_staging_existing_columns_and_expense_cancel.sql`
+   - Written to reconcile Staging's existing tables against a Production catalog.
+   - Includes function replacement and removal of an older function signature.
+   - Not a validated Production migration.
+
+2. `20261216140000_add_missing_production_tables_staging.sql`
+   - Explicitly adds Production catalog tables that were absent in Staging.
+   - Direction is Production → Staging, not Staging → Production.
+
+3. `20261216150000_sync_production_functions_staging.sql`
+   - Explicitly syncs Production functions into Staging.
+   - Must never be replayed as a Production upgrade.
+
+4. `20261216141000_add_missing_existing_table_indexes.sql`, `20261216142000_add_missing_staging_storage_buckets.sql`, `20261216143000_restore_missing_staging_triggers.sql`, `20261216144000_complete_staging_policies_triggers_metadata.sql`, `20261216153000_align_staging_constraints.sql`, `20261216154000_fix_staging_policies_and_indexes.sql`, `20261216155000_align_staging_table_grants.sql`
+   - Staging reconciliation/repair set; review source and target assumptions individually. Do not replay as a batch.
+
+### Requires a consolidated, newly authored Production migration
+
+- DP foundation and transactional RPCs.
+- DP-aware receipt settlement.
+- Supplier receivable creation, approval decision, and allocation.
+- Real purchase price per kg.
+- AP/AR tax master assignments and immutable tax snapshots.
+- Sales receipt drafts and photo/evidence descriptions.
+- Purchase payment tax lines and gross/net payment calculation.
+- Latest supplier receivable approval guard.
+
+Important sequence warning: the Staging history includes `20261216210000_auto_supplier_receivable_offset.sql`, which removes the approval-only allocation guard, followed later by `20261218190000_only_allocate_approved_supplier_receivables.sql`, which restores the approved-only guard. A Production release must implement the final approved-only behavior directly and must not leave the intermediate permissive behavior active.
+
+## Security review notes
+
+Supabase security advisor reports RLS-enabled tables without direct policies (13 findings on Production; 18 on Staging) and leaked-password protection disabled on both projects. Some tables may intentionally be service-role/RPC-only; validate grants, function ownership/security-definer behavior, and RLS policies before adding or changing policies. Do not blanket-enable policies or grant broad access.
+
+## Required next steps before Production release
+
+1. Verify a fresh Production database restore point in Supabase Dashboard, and separately back up Storage Objects. The previously observed automatic daily physical backup did not include Storage Objects and was dated 18 Dec 2026 WIB; it is not proof of a fresh 23 Dec restore point.
+2. Take a fresh Production schema-only and data backup/export using a supported backup method.
+3. Build a complete, exact column/constraint/index/trigger/function/RLS diff for every table touched by the candidate features.
+4. Author a new minimal additive Production migration sequence. Preserve existing Production records and existing working workflows.
+5. Test that migration set on an isolated clone/branch of Production, including rollback/recovery validation.
+6. Deploy application code only after the required schema is present and smoke tests pass.
+7. Release incrementally with a tested rollback deployment and post-release verification.
+
+## Audit status
+
+- Schema and migration inventory: completed at high-level.
+- Critical feature-table and column checks: completed.
+- Exact full-catalog function/trigger/policy diff: pending.
+- Fresh backup and Storage backup verification: pending.
+- Production migration authoring/testing: not started.
+- Production deployment: not performed.
