@@ -247,3 +247,14 @@ A fresh read-only SQL inventory was run against `storage.buckets`, `storage.obje
 ### Revised disposition
 
 The focused DP server-action actor provenance check passed source review. This does not change the overall release gate: Production remains **NO-GO**. A fresh Production database restore point and separate Storage Objects backup are still unverified; a complete cross-schema catalog/function diff, Storage operational backup evidence, and isolated Production-clone migration/rollback test remain outstanding. No database mutation, migration, data copy, Storage mutation, or deployment was performed in this follow-up.
+
+
+## Fresh Production database backup evidence supplied by user (23 Dec 2026)
+
+The user supplied a Supabase Dashboard screenshot for project `BELANJA`, environment `main (PRODUCTION)`, Database → Backups → Scheduled backups. The latest visible physical backup is `22 Dec 2026 22:32:50 (+0000)`, equivalent to `23 Dec 2026 05:32:50 WIB`. The screenshot also shows daily scheduled physical backups and earlier daily points (21 Dec through 16 Dec).
+
+This satisfies the evidence requirement that a recent scheduled Production database backup exists as of the screenshot. It does **not** demonstrate that a restore has been executed or validated. It also explicitly confirms Supabase scheduled database backups do not include Storage objects. Therefore:
+- Database backup presence: **verified from user-supplied Dashboard screenshot**.
+- Restore procedure / restored-clone integrity: **not yet tested**.
+- Storage object backup/export and recoverability: **still unverified**.
+- No restore action was initiated from the screenshot; no live Production state was changed.
