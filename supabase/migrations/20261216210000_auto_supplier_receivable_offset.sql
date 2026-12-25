@@ -32,11 +32,13 @@ begin
   execute v_def;
 
   v_payment_def := pg_get_functiondef('public.pay_purchase_payment_with_audit(uuid,uuid)'::regprocedure);
-  if position(v_payment_guard in v_payment_def) = 0 then
-    raise exception 'Supplier receivable payment guard not found; migration stopped';
+  -- Older deployments kept the payment guard in the two-argument RPC.
+  -- Newer tax-aware deployments delegate this overload to the three-argument
+  -- RPC, where the guard may already have been removed. Only replace it when present.
+  if position(v_payment_guard in v_payment_def) > 0 then
+    v_payment_def := replace(v_payment_def, v_payment_guard, '');
+    execute v_payment_def;
   end if;
-  v_payment_def := replace(v_payment_def, v_payment_guard, '');
-  execute v_payment_def;
 end;
 $migration$;
 
