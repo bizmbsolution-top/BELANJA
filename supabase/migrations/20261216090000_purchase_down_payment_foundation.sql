@@ -195,7 +195,7 @@ alter table public.project_cash_ledger
     ) = 1
   );
 
-do $
+do $block$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -208,7 +208,7 @@ begin
       references public.purchase_down_payment_requests (tenant_id, id)
       on delete restrict;
   end if;
-end $;
+end $block$;
 
 create unique index if not exists project_cash_ledger_down_payment_uidx
   on public.project_cash_ledger (tenant_id, purchase_down_payment_id)
