@@ -56,6 +56,13 @@ export default async function SupplierPage() {
   ]);
 
   if (receiptResult.error || receivableResult.error || dpResult.error || creditResult.error || projectResult.error) {
+    console.error("[Master Supplier] Query ringkasan gagal", {
+      receipts: receiptResult.error ? { code: receiptResult.error.code, message: receiptResult.error.message, details: receiptResult.error.details, hint: receiptResult.error.hint } : null,
+      receivables: receivableResult.error ? { code: receivableResult.error.code, message: receivableResult.error.message, details: receivableResult.error.details, hint: receivableResult.error.hint } : null,
+      downPayments: dpResult.error ? { code: dpResult.error.code, message: dpResult.error.message, details: dpResult.error.details, hint: dpResult.error.hint } : null,
+      returnCredits: creditResult.error ? { code: creditResult.error.code, message: creditResult.error.message, details: creditResult.error.details, hint: creditResult.error.hint } : null,
+      projects: projectResult.error ? { code: projectResult.error.code, message: projectResult.error.message, details: projectResult.error.details, hint: projectResult.error.hint } : null,
+    });
     throw new Error("Ringkasan transaksi dan keuangan supplier gagal dimuat.");
   }
 
