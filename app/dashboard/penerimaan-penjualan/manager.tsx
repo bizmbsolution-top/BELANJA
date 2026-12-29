@@ -3,14 +3,14 @@ import {useEffect,useMemo,useState,type FormEvent} from "react";
 import {useRouter} from "next/navigation";
 import {recordSalesOrderReceipt} from "./actions";
 import styles from "./receipt.module.css";
-type Order={id:string;code:string;customer_id:string;project_id:string;final_amount:number;pph_amount:number;tax_additions_amount:number;tax_deductions_amount:number;initial_ar_amount:number;due_date:string;payment_terms_days:number;received_weight_kg:number;final_grade_value:number;final_grade_unit:string;ba_number:string;ba_date:string;customer_name:string;project_label:string};
+type Order={id:string;code:string;customer_id:string;project_id:string;final_amount:number;pph_amount:number;tax_additions_amount:number;tax_deductions_amount:number;initial_ar_amount:number;due_date:string|null;payment_terms_days:number;received_weight_kg:number;final_grade_value:number;final_grade_unit:string;ba_number:string;ba_date:string;customer_name:string;project_label:string};
 type Receipt={id:string;sales_order_id:string;amount:number;received_at:string;payment_method:string;payment_reference:string|null;notes:string|null;evidence_file_name:string|null;evidence_url:string|null};
 type Filter="Semua"|"Belum Dibayar"|"Dibayar Sebagian"|"Jatuh Tempo"|"Lunas";
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
 const formatAmountInput=(raw:string)=>raw?new Intl.NumberFormat("id-ID",{maximumFractionDigits:0}).format(Number(raw)): "";
-const date=(v:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"}).format(new Date(v+(v.length===10?"T00:00:00":"")));
+const date=(v:string|null|undefined)=>{if(!v)return "—";const parsed=new Date(v+(v.length===10?"T00:00:00":""));return Number.isNaN(parsed.getTime())?"—":new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"}).format(parsed);};
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
-const paymentStatus=(o:{received:number;outstanding:number;due_date:string})=>o.outstanding<=0?"Lunas":o.due_date<today()?(o.received>0?"Dibayar Sebagian · Jatuh Tempo":"Jatuh Tempo"):o.received>0?"Dibayar Sebagian":"Belum Dibayar";
+const paymentStatus=(o:{received:number;outstanding:number;due_date:string|null})=>o.outstanding<=0?"Lunas":o.due_date!==null&&o.due_date<today()?(o.received>0?"Dibayar Sebagian · Jatuh Tempo":"Jatuh Tempo"):o.received>0?"Dibayar Sebagian":"Belum Dibayar";
 const matchesFilter=(status:string,filter:Filter)=>filter==="Semua"||(filter==="Jatuh Tempo"?status.includes("Jatuh Tempo"):filter==="Dibayar Sebagian"?status.startsWith("Dibayar Sebagian"):status===filter);
 export default function ReceiptManager({orders,receipts}:{orders:Order[];receipts:Receipt[]}){
  const router=useRouter();
@@ -48,7 +48,7 @@ export default function ReceiptManager({orders,receipts}:{orders:Order[];receipt
      <div className={styles.detailToolbar}><strong>Rincian BA {o.ba_number}</strong><span className={badgeClass(o.status)}>{o.status}</span></div>
      <div className={styles.summaryBox}><span>Nilai bruto BA</span><b>{money(Number(o.final_amount))}</b><span>Pajak ditambahkan</span><b>{money(Number(o.tax_additions_amount??0))}</b><span>Pajak dipotong (termasuk PPh23)</span><b>− {money(Number(o.tax_deductions_amount??o.pph_amount??0))}</b><span>Piutang awal setelah pajak</span><b>{money(Number(o.initial_ar_amount))}</b><span>Sudah diterima</span><b>{money(o.received)}</b><span>Sisa piutang</span><b>{money(o.outstanding)}</b></div>
      {paymentFor===o.id&&o.outstanding>0&&<div><h3 style={{fontSize:13,margin:"0 0 10px"}}>Catat Penerimaan Pembayaran</h3>{error&&<p className={styles.error} role="alert">{error}</p>}<form className={styles.form} onSubmit={submit}>
-      <label>Nominal Penerimaan (Rp)<input required type="text" inputMode="numeric" autoComplete="off" placeholder="Contoh: 1.000.000" value={formatAmountInput(amount)} onChange={e=>setAmount(e.target.value.replace(/\\D/g,""))}/></label>
+      <label>Nominal Penerimaan (Rp)<input required type="text" inputMode="numeric" autoComplete="off" placeholder="Contoh: 1.000.000" value={formatAmountInput(amount)} onChange={e=>setAmount(e.target.value.replace(/\D/g,""))}/></label>
       <label>Tanggal & Waktu<input required type="datetime-local" value={receivedAt} onChange={e=>setReceivedAt(e.target.value)}/></label>
       <label>Metode<select value={method} onChange={e=>setMethod(e.target.value)}><option>Transfer</option><option>Tunai</option></select></label>
       <label>Referensi Transfer<input maxLength={120} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Nomor referensi (opsional)"/></label>
