@@ -19,7 +19,7 @@ export default function ReceiptManager({orders,receipts}:{orders:Order[];receipt
  const [reference,setReference]=useState("");const [notes,setNotes]=useState("");const [file,setFile]=useState<File|null>(null);const [fileInputKey,setFileInputKey]=useState(0);const [requestId,setRequestId]=useState("");
  const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");const [query,setQuery]=useState("");const [filter,setFilter]=useState<Filter|null>(null);
  const rows=useMemo(()=>orders.map(o=>{const history=receipts.filter(r=>r.sales_order_id===o.id);const received=history.reduce((s,r)=>s+Number(r.amount),0);const outstanding=Math.max(0,Number(o.initial_ar_amount)-received);return {...o,history,received,outstanding,status:paymentStatus({received,outstanding,due_date:o.due_date})};}),[orders,receipts]);
- const openRows=rows.filter(o=>o.outstanding>0);const paidRows=rows.filter(o=>o.outstanding<=0);const overdueRows=openRows.filter(o=>o.due_date<today());const partialRows=openRows.filter(o=>o.received>0);
+ const openRows=rows.filter(o=>o.outstanding>0);const paidRows=rows.filter(o=>o.outstanding<=0);const overdueRows=openRows.filter(o=>o.due_date!==null&&o.due_date<today());const partialRows=openRows.filter(o=>o.received>0);
  const order=rows.find(o=>o.id===paymentFor);
  const filePreviewUrl=useMemo(()=>file?URL.createObjectURL(file):null,[file]);
  useEffect(()=>()=>{if(filePreviewUrl)URL.revokeObjectURL(filePreviewUrl);},[filePreviewUrl]);
