@@ -25,7 +25,9 @@ export type PurchasePageData = { taxOptions:TaxOption[]; actorRoles: string[]; p
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
-const formatRupiahInput = (value: string) => { const digits = value.replace(/\D/g, ""); return digits ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(digits)) : ""; };\nconst parseGroupedNumber = (value: string) => Number(value.replace(/\./g, "").replace(",", ".")) || 0;\nconst formatGroupedNumberInput = (value: string) => { const cleaned = value.replace(/[^0-9,]/g, ""); const [whole = "", ...fractionParts] = cleaned.split(","); const grouped = whole ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(whole)) : ""; return fractionParts.length ? `${grouped},${fractionParts.join("").slice(0, 3)}` : grouped; };
+const formatRupiahInput = (value: string) => { const digits = value.replace(/\D/g, ""); return digits ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(digits)) : ""; };
+const parseGroupedNumber = (value: string) => Number(value.replace(/\./g, "").replace(",", ".")) || 0;
+const formatGroupedNumberInput = (value: string) => { const cleaned = value.replace(/[^0-9,]/g, ""); const [whole = "", ...fractionParts] = cleaned.split(","); const grouped = whole ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(whole)) : ""; return fractionParts.length ? `${grouped},${fractionParts.join("").slice(0, 3)}` : grouped; };
 
 
 function PaymentEvidenceUploadForm({
