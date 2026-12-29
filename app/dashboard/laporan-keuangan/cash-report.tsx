@@ -144,7 +144,9 @@ export default function CashFlowReport({
 }) {
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(initialTo);
-  const [activeStatement, setActiveStatement] = useState<string | null>(openingSaved || openingError ? "finance" : null);
+  const [activeStatement, setActiveStatement] = useState<string | null>(
+    openingSaved || openingError || (initialFrom && initialTo) ? "finance" : null
+  );
   const [openingAmount, setOpeningAmount] = useState("");
 
   const opening = financeRows.find((row) => row.entry_type === "opening_balance") ?? null;
