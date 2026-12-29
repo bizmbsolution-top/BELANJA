@@ -111,7 +111,7 @@ export async function savePurchaseDraft(input: {
       p_supplier_id: input.supplierId, p_warehouse_id: input.warehouseId, p_category_id: input.categoryId,
       p_estimated_weight_kg: weight, p_estimated_value: grade, p_price_per_kg: price, p_notes: notes || null,
     });
-    if (error || !data) return { ok: false, error: "Draft pembelian gagal disimpan." };
+    if (error || !data) return { ok: false, error: error?.message || "Draft pembelian gagal disimpan. Periksa kembali data dan akses Anda." };
     const {error:taxSaveError}=await createAdminClient().from("purchase_requests").update({ap_tax_enabled:input.apTaxEnabled===true,ap_tax_component_ids:taxIds,updated_at:new Date().toISOString(),updated_by:actor.userId}).eq("tenant_id",actor.tenantId).eq("id",data);
     if(taxSaveError) return {ok:false,error:"Draft tersimpan, tetapi pengaturan pajak gagal disimpan. Buka ulang draft dan periksa sebelum dikirim."};
     revalidatePath("/dashboard/pembelian");
