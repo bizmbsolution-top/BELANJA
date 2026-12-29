@@ -25,7 +25,7 @@ export type PurchasePageData = { taxOptions:TaxOption[]; actorRoles: string[]; p
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
-const formatRupiahInput = (value: string) => { const digits = value.replace(/\D/g, ""); return digits ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(digits)) : ""; };
+const formatRupiahInput = (value: string) => { const digits = value.replace(/\D/g, ""); return digits ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(digits)) : ""; };\nconst parseGroupedNumber = (value: string) => Number(value.replace(/\./g, "").replace(",", ".")) || 0;\nconst formatGroupedNumberInput = (value: string) => { const cleaned = value.replace(/[^0-9,]/g, ""); const [whole = "", ...fractionParts] = cleaned.split(","); const grouped = whole ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(whole)) : ""; return fractionParts.length ? `${grouped},${fractionParts.join("").slice(0, 3)}` : grouped; };
 
 
 function PaymentEvidenceUploadForm({
@@ -253,7 +253,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const openReceivables = data.supplierReceivables.filter(item => Number(item.remaining_amount) > 0).length;
   const selectedSupplierReceivables = supplierId ? data.supplierReceivables.filter(item => item.supplier_id === supplierId && Number(item.remaining_amount) > 0 && item.status !== "Habis Digunakan") : [];
   const selectedSupplierReceivableTotal = selectedSupplierReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
-  const estimatedPurchaseValue = (Number(estimatedWeightText) || 0) * (Number(pricePerKgText.replace(/\D/g, "")) || 0);
+  const estimatedPurchaseValue = parseGroupedNumber(estimatedWeightText) * (Number(pricePerKgText.replace(/\D/g, "")) || 0);
   const selectedPurchaseTaxes=data.taxOptions.filter(t=>purchaseTaxSelections.includes(t.id));
   const estimatedPurchaseTax=selectedPurchaseTaxes.reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0);
   const estimatedPurchaseTotal=estimatedPurchaseValue+selectedPurchaseTaxes.filter(t=>t.ap_tax_treatment==="add").reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0)-selectedPurchaseTaxes.filter(t=>t.ap_tax_treatment==="withhold").reduce((sum,t)=>sum+(t.calculation_method==="percent"?estimatedPurchaseValue*Number(t.default_value)/100:Number(t.default_value)),0);
@@ -290,7 +290,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     const result = await createPurchaseRequest({
       requestDate: String(form.get("requestDate") ?? ""), projectId: String(form.get("projectId") ?? ""),
       supplierId: String(form.get("supplierId") ?? ""), warehouseId: String(form.get("warehouseId") ?? ""),
-      categoryId: String(form.get("categoryId") ?? ""), estimatedWeightKg: String(form.get("estimatedWeightKg") ?? ""),
+      categoryId: String(form.get("categoryId") ?? ""), estimatedWeightKg: String(parseGroupedNumber(String(form.get("estimatedWeightKg") ?? ""))),
       estimatedValue: String(form.get("estimatedValue") ?? ""), pricePerKg: String(form.get("pricePerKg") ?? "").replace(/\./g, ""), notes: String(form.get("notes") ?? ""),
       apTaxEnabled: purchaseTaxEnabled === "yes", apTaxComponentIds: purchaseTaxEnabled === "yes" ? purchaseTaxSelections : [],
     });
@@ -308,7 +308,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     const result = await savePurchaseDraft({
       requestDate: String(values.get("requestDate") ?? ""), projectId: String(values.get("projectId") ?? ""),
       supplierId: String(values.get("supplierId") ?? ""), warehouseId: String(values.get("warehouseId") ?? ""),
-      categoryId: String(values.get("categoryId") ?? ""), estimatedWeightKg: String(values.get("estimatedWeightKg") ?? ""),
+      categoryId: String(values.get("categoryId") ?? ""), estimatedWeightKg: String(parseGroupedNumber(String(values.get("estimatedWeightKg") ?? ""))),
       estimatedValue: String(values.get("estimatedValue") ?? ""), pricePerKg: String(values.get("pricePerKg") ?? "").replace(/\./g, ""),
       notes: String(values.get("notes") ?? ""),
       apTaxEnabled: purchaseTaxEnabled === "yes", apTaxComponentIds: purchaseTaxEnabled === "yes" ? purchaseTaxSelections : [],
@@ -578,7 +578,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           </div>
           <label>Warehouse Tujuan<select name="warehouseId" required defaultValue="" disabled={!selectedProject || warehousesForProject.length===0}><option value="">Pilih Warehouse</option>{warehousesForProject.map(w => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select>{selectedProject && warehousesForProject.length===0 && <small className={styles.warehouseHint}>Belum ada gudang dari Master Gudang yang dihubungkan ke Project ini. Superadmin perlu mengatur hubungan Project–Gudang di menu Master Gudang.</small>}</label>
           <label>Kategori<select name="categoryId" required defaultValue=""><option value="">Pilih Kategori</option>{data.categories.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
-          <label>Estimasi Berat (kg)<input name="estimatedWeightKg" type="number" min="0.001" step="0.001" required value={estimatedWeightText} onChange={e => setEstimatedWeightText(e.target.value)} placeholder="Contoh: 10000" /></label>
+          <label>Estimasi Berat (kg)<input name="estimatedWeightKg" type="text" inputMode="decimal" required value={estimatedWeightText} onChange={e => setEstimatedWeightText(formatGroupedNumberInput(e.target.value))} placeholder="Contoh: 10.000" autoComplete="off" /><small>Gunakan titik sebagai pemisah ribuan dan koma untuk desimal, misalnya 10.000 atau 10.000,5 kg.</small></label>
           <label>Estimasi Kadar (%)<input name="estimatedValue" type="number" min="0" max="100" step="0.0001" required placeholder="Contoh: 72.5" /></label>
           <label>Harga Kesepakatan per kg (Rp)<input name="pricePerKg" type="text" inputMode="numeric" value={pricePerKgText} onChange={e => setPricePerKgText(formatRupiahInput(e.target.value))} required placeholder="Contoh: 125.000" autoComplete="off" /></label>
           <div className={styles.notice}><strong>Estimasi Nominal Pembelian: {rupiah(estimatedPurchaseValue)}</strong><span>Estimasi berat × harga kesepakatan per kg. Nilai akhir mengikuti berat dan kesepakatan aktual saat penerimaan.</span></div>
