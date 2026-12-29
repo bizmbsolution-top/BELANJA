@@ -50,8 +50,23 @@ export default function ReturnClient({cases,returns}:{cases:CaseRow[];returns:Re
   if(!result.ok){setError(result.error);return;}
   setMessage("Keputusan "+label+" berhasil disimpan.");router.refresh();
  }
+ const totalQuarantined=cases.reduce((sum,c)=>sum+c.quarantinedWeightKg,0);
+ const totalReturned=cases.reduce((sum,c)=>sum+c.returnedWeightKg,0);
+ const totalAvailable=cases.reduce((sum,c)=>sum+c.availableWeightKg,0);
+ const totalReserved=cases.reduce((sum,c)=>sum+c.reservedWeightKg,0);
+ const activeLots=cases.filter(c=>c.availableWeightKg>0.0001).length;
  return <main style={{maxWidth:1100,margin:"0 auto",padding:"24px 16px",color:"var(--foreground,#172033)"}}>
   <header style={{marginBottom:24}}><p style={{fontSize:12,letterSpacing:1.4,fontWeight:700,opacity:.65}}>OPERASIONAL · PEMBELIAN</p><h1 style={{fontSize:26,margin:"6px 0"}}>Return Pembelian</h1><p style={{opacity:.72}}>Return hanya berasal dari barang Karantina. Draft tidak mengurangi stok; Posted mencatat barang keluar.</p></header>
+  <section aria-label="Status Karantina" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12,marginBottom:20}}>
+   {[
+    {label:"Lot Karantina Aktif",value:String(cases.length),detail:activeLots+" lot masih tersedia"},
+    {label:"Total Dikarantina",value:kg(totalQuarantined)+" kg",detail:"Berat yang ditandai karantina"},
+    {label:"Siap di-Return",value:kg(totalAvailable)+" kg",detail:"Saldo karantina yang tersedia"},
+    {label:"Dialokasikan Draft",value:kg(totalReserved)+" kg",detail:"Belum mengurangi stok"}
+   ].map(item=><div key={item.label} style={{border:"1px solid var(--border,#ddd)",borderRadius:12,padding:"15px 16px",background:"var(--surface,transparent)"}}>
+    <div style={{fontSize:12,opacity:.68,fontWeight:600}}>{item.label}</div><div style={{fontSize:23,fontWeight:750,margin:"7px 0 3px",fontVariantNumeric:"tabular-nums"}}>{item.value}</div><div style={{fontSize:11,opacity:.62}}>{item.detail}</div>
+   </div>)}
+  </section>
   {message&&<p role="status" style={{padding:12,background:"#e8f5ee",borderRadius:8}}>{message}</p>}
   {error&&<p role="alert" style={{padding:12,background:"#fff0ef",borderRadius:8,color:"#a22"}}>{error}</p>}
   <section style={{border:"1px solid var(--border,#ddd)",borderRadius:12,padding:16,marginBottom:24}}>
@@ -77,25 +92,24 @@ export default function ReturnClient({cases,returns}:{cases:CaseRow[];returns:Re
    <button type="button" disabled={busy||!cases.length} onClick={createDraft} style={{marginTop:16,padding:"10px 18px",border:0,borderRadius:7,background:"#173d62",color:"white",fontWeight:700,cursor:"pointer"}}>{busy?"Memproses…":"Simpan Draft Return"}</button>
   </section>
   <section style={{border:"1px solid var(--border,#ddd)",borderRadius:12,padding:16}}>
-   <h2 style={{fontSize:18,marginTop:0}}>Daftar Return & Riwayat</h2>
-   <div style={{display:"grid",gap:10}}>
-    {returns.map(r=><article key={r.id} style={{border:"1px solid var(--border,#ddd)",borderRadius:9,padding:13,display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
-     <div><strong>{r.code}</strong> · {r.status}<div style={{fontSize:13,opacity:.7}}>{r.return_date} · {r.reason}</div><div style={{fontSize:12,marginTop:5,display:"grid",gap:8}}>{(r.purchase_return_items??[]).map(item=>{const lot=Array.isArray(item.inventory_lots)?item.inventory_lots[0]:item.inventory_lots;return <div key={item.id}>
-       <div style={{marginRight:10}}><strong>{lot?.code??"Lot"}</strong>: {kg(Number(item.weight_kg))} kg</div>
-       {item.credit&&<div style={{marginTop:5,padding:9,borderRadius:7,background:"var(--surface-secondary,rgba(120,130,140,.08))"}}>
-        <div><strong>Kredit Supplier · {item.credit.supplier?.name??"Supplier"}</strong></div>
-        <div>{kg(Number(item.credit.returned_weight_kg))} kg × {rupiah(Number(item.credit.unit_price_per_kg))}/kg</div>
-        <div>Nilai awal: {rupiah(Number(item.credit.credit_amount))} · Sisa: {rupiah(Number(item.credit.remaining_amount))}</div>
-        <div>Status: {item.credit.status==="pending_decision"?"Menunggu keputusan":item.credit.status==="available"?"Kredit penggantian tersedia":item.credit.status==="partially_used"?"Sebagian digunakan":item.credit.status==="used"?"Sudah digunakan":item.credit.status==="refund_pending"?"Menunggu pengembalian uang":"Selesai"}</div>
-        {(item.credit.status==="pending_decision"||item.credit.status==="available"||item.credit.status==="refund_pending")&&<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
-         <button type="button" disabled={busy} onClick={()=>decideCredit(item.credit!.id,"replacement")} style={{padding:"7px 10px",border:0,borderRadius:6,background:"#176342",color:"white"}}>{item.credit.status==="pending_decision"?"Penggantian Barang":"Ubah ke Penggantian Barang"}</button>
-         <button type="button" disabled={busy} onClick={()=>decideCredit(item.credit!.id,"refund")} style={{padding:"7px 10px",border:"1px solid var(--border,#bbb)",borderRadius:6,background:"transparent"}}>{item.credit.status==="pending_decision"?"Pengembalian Uang":"Ubah ke Pengembalian Uang"}</button>
-        </div>}
-       </div>}
-      </div>;})}</div><div style={{fontSize:12,opacity:.6}}>Dibuat {new Date(r.created_at).toLocaleString("id-ID")}{r.posted_at?" · Posted "+new Date(r.posted_at).toLocaleString("id-ID"):""}</div></div>
-     {r.status==="Draft"&&<div style={{display:"flex",gap:8,alignItems:"center"}}><button type="button" disabled={busy} onClick={()=>post(r.id)} style={{padding:"8px 12px",border:0,borderRadius:6,background:"#176342",color:"white"}}>Posted</button><button type="button" disabled={busy} onClick={()=>cancel(r.id)} style={{padding:"8px 12px",border:"1px solid var(--border,#bbb)",borderRadius:6,background:"transparent"}}>Batalkan</button></div>}
-    </article>)}
-    {!returns.length&&<p style={{opacity:.65}}>Belum ada dokumen Return.</p>}
+   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:12}}>
+    <div><h2 style={{fontSize:18,margin:"0 0 4px"}}>Status & Riwayat Return</h2><p style={{fontSize:12,opacity:.68,margin:0}}>Pantau dokumen Return dalam tabel ringkas, bukan daftar kartu.</p></div>
+    <div style={{fontSize:12,opacity:.7}}>{returns.length} dokumen</div>
+   </div>
+   <div style={{overflowX:"auto"}}>
+    <table style={{width:"100%",borderCollapse:"collapse",fontSize:13,minWidth:650}}>
+     <thead><tr>{["Dokumen","Tanggal","Lot & Berat","Kredit Supplier","Status","Tindakan"].map(x=><th key={x} style={{textAlign:"left",padding:"10px 8px",borderBottom:"1px solid var(--border,#ddd)",whiteSpace:"nowrap"}}>{x}</th>)}</tr></thead>
+     <tbody>{returns.map(r=><tr key={r.id}>
+      <td style={{padding:10,borderBottom:"1px solid var(--border,#ddd)",verticalAlign:"top"}}><strong>{r.code}</strong><div style={{fontSize:11,opacity:.65}}>{r.reason}</div></td>
+      <td style={{padding:10,borderBottom:"1px solid var(--border,#ddd)",whiteSpace:"nowrap",verticalAlign:"top"}}>{r.return_date}</td>
+      <td style={{padding:10,borderBottom:"1px solid var(--border,#ddd)",verticalAlign:"top"}}>{(r.purchase_return_items??[]).map(item=>{const lot=Array.isArray(item.inventory_lots)?item.inventory_lots[0]:item.inventory_lots;return <div key={item.id}><strong>{lot?.code??"Lot"}</strong> · {kg(Number(item.weight_kg))} kg</div>;})}</td>
+      <td style={{padding:10,borderBottom:"1px solid var(--border,#ddd)",verticalAlign:"top"}}>{(r.purchase_return_items??[]).filter(item=>item.credit).map(item=><div key={item.id}>{item.credit?.supplier?.name??"Supplier"}<div style={{fontSize:11,opacity:.7}}>{rupiah(Number(item.credit?.remaining_amount??0))} · {item.credit?.status==="pending_decision"?"Menunggu keputusan":item.credit?.status==="available"?"Kredit tersedia":item.credit?.status==="partially_used"?"Sebagian digunakan":item.credit?.status==="used"?"Sudah digunakan":item.credit?.status==="refund_pending"?"Menunggu refund":"Selesai"}</div>{item.credit&&(item.credit.status==="pending_decision"||item.credit.status==="available"||item.credit.status==="refund_pending")&&<div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:5}}><button type="button" disabled={busy} onClick={()=>decideCredit(item.credit!.id,"replacement")} style={{fontSize:11,padding:"5px 7px"}}>Penggantian</button><button type="button" disabled={busy} onClick={()=>decideCredit(item.credit!.id,"refund")} style={{fontSize:11,padding:"5px 7px"}}>Refund</button></div>}</div>)}</td>
+      <td style={{padding:10,borderBottom:"1px solid var(--border,#ddd)",verticalAlign:"top"}}><strong>{r.status}</strong><div style={{fontSize:10,opacity:.6}}>{r.posted_at?"Posted "+new Date(r.posted_at).toLocaleDateString("id-ID"):"Belum mengurangi stok"}</div></td>
+      <td style={{padding:10,borderBottom:"1px solid var(--border,#ddd)",verticalAlign:"top",whiteSpace:"nowrap"}}>{r.status==="Draft"?<div style={{display:"flex",gap:6,flexDirection:"column"}}><button type="button" disabled={busy} onClick={()=>post(r.id)} style={{padding:"7px 10px",border:0,borderRadius:6,background:"#176342",color:"white"}}>Posted</button><button type="button" disabled={busy} onClick={()=>cancel(r.id)} style={{padding:"7px 10px",border:"1px solid var(--border,#bbb)",borderRadius:6,background:"transparent"}}>Batalkan</button></div>:"—"}</td>
+     </tr>)}
+     {!returns.length&&<tr><td colSpan={6} style={{padding:20,textAlign:"center",opacity:.65}}>Belum ada dokumen Return.</td></tr>}
+     </tbody>
+    </table>
    </div>
   </section>
  </main>;
