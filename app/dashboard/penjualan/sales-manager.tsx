@@ -2,10 +2,10 @@
 import { useEffect,useMemo,useState,type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSalesDraft, confirmSalesDispatch, finalizeSalesOrder, saveSalesReceiptDraft, deleteSalesReceiptPhoto } from "./actions";
-import { saveCustomer } from "@/app/dashboard/pelanggan/actions";
 import styles from "./sales.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
 import ReceiptPhotoEvidenceInput from "./receipt-photo-evidence-input";
+import CustomerCreateOverlay from "./customer-create-overlay";
 type Lookup={id:string;code:string;name:string};
 type TaxOption={id:string;code:string;name:string;tax_type:string;tax_direction:string;calculation_method:string;default_value:number};
 type CustomerLookup=Lookup&{tax_component_ids:string[];billing_address:string|null;warehouse_addresses:{id:string;label:string;address:string}[]};
@@ -23,7 +23,7 @@ export default function SalesManager({data}:{data:SalesPageData}){
  const router=useRouter();const [selectedStatus,setSelectedStatus]=useState<"Draft"|"Dikirim"|"Selesai"|null>(null),[selectedDetailId,setSelectedDetailId]=useState<string|null>(null);const canCreate=data.actorRoles.includes("Sales")||data.actorRoles.includes("Superadmin");const canDispatch=data.actorRoles.includes("Sales")||data.actorRoles.includes("Warehouse")||data.actorRoles.includes("Superadmin");
  const [open,setOpen]=useState(false),[customerId,setCustomerId]=useState(""),[deliveryAddressId,setDeliveryAddressId]=useState(""),[projectId,setProjectId]=useState(""),[warehouseIds,setWarehouseIds]=useState<string[]>([]),[weights,setWeights]=useState<Record<string,string>>({});
  const [customerSearch,setCustomerSearch]=useState(""),[customerDropdownOpen,setCustomerDropdownOpen]=useState(false);
- const [quickCustomerOpen,setQuickCustomerOpen]=useState(false),[quickCustomerName,setQuickCustomerName]=useState(""),[quickCustomerPhone,setQuickCustomerPhone]=useState(""),[quickCustomerEmail,setQuickCustomerEmail]=useState(""),[quickCustomerBilling,setQuickCustomerBilling]=useState(""),[quickCustomerNotes,setQuickCustomerNotes]=useState(""),[quickAddressLabel,setQuickAddressLabel]=useState("Gudang Utama"),[quickCustomerAddress,setQuickCustomerAddress]=useState(""),[quickCustomerBusy,setQuickCustomerBusy]=useState(false);
+ const [quickCustomerOpen,setQuickCustomerOpen]=useState(false),[quickCustomerName,setQuickCustomerName]=useState("");
  const filteredCustomers=data.customers.filter(c=>(c.name+" "+c.code).toLowerCase().includes(customerSearch.trim().toLowerCase()));
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[salePriceInput,setSalePriceInput]=useState(""),[confirmDispatchId,setConfirmDispatchId]=useState(""),[dispatchingId,setDispatchingId]=useState(""),[finalizeId,setFinalizeId]=useState(""),[finalizingId,setFinalizingId]=useState(""),[savingReceiptId,setSavingReceiptId]=useState(""),[deletingReceiptPhotoId,setDeletingReceiptPhotoId]=useState(""),[hiddenReceiptPhotoIds,setHiddenReceiptPhotoIds]=useState<string[]>([]),[finalPriceInputs,setFinalPriceInputs]=useState<Record<string,string>>({});
  useEffect(()=>{
@@ -51,16 +51,6 @@ export default function SalesManager({data}:{data:SalesPageData}){
  const estimatedGrade=selectedWeight>0&&gradeUnits.length===1?selectedLots.reduce((s,x)=>s+Number(x.lot.grade_value)*x.weight,0)/selectedWeight:null;
  const estimatedGradeUnit=gradeUnits.length===1?gradeUnits[0]:"";
  function reset(){setOpen(false);setCustomerId("");setDeliveryAddressId("");setProjectId("");setWarehouseIds([]);setWeights({});setSalePriceInput("");setError("");setQuickCustomerOpen(false);setCustomerDropdownOpen(false);setCustomerSearch("");}
- async function quickAddCustomer(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();setQuickCustomerBusy(true);setError("");
-  const result=await saveCustomer({name:quickCustomerName,phone:quickCustomerPhone,email:quickCustomerEmail,billingAddress:quickCustomerBilling,notes:quickCustomerNotes,active:true,warehouseAddresses:[{label:quickAddressLabel,address:quickCustomerAddress}]});
-  setQuickCustomerBusy(false);
-  if(!result.ok){setError(result.error);return;}
-  if(!result.id||!result.addressId){setError("Pelanggan tersimpan, tetapi alamat tujuan belum berhasil dimuat. Muat ulang halaman.");router.refresh();return;}
-  setCustomerId(result.id);setDeliveryAddressId(result.addressId);setQuickCustomerOpen(false);setCustomerDropdownOpen(false);setCustomerSearch(quickCustomerName);
-  setQuickCustomerName("");setQuickCustomerPhone("");setQuickCustomerEmail("");setQuickCustomerBilling("");setQuickCustomerNotes("");setQuickAddressLabel("Gudang Utama");setQuickCustomerAddress("");
-  setMessage("Pelanggan baru berhasil dibuat dan langsung dipilih.");router.refresh();
- }
  async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError("");setMessage("");const f=new FormData(e.currentTarget);
   const r=await createSalesDraft({customerId,projectId,deliveryAddressId,salePricePerKg:salePriceInput.replace(/[^0-9]/g,""),notes:String(f.get("notes")??""),allocations:selected.map(([lotId,weightKg])=>({lotId,weightKg}))});
   setBusy(false);if(!r.ok){setError(r.error);return;}setMessage("Draft Penjualan berhasil dibuat.");reset();router.refresh();
@@ -131,7 +121,7 @@ export default function SalesManager({data}:{data:SalesPageData}){
     <p className={styles.notice}>Draft belum mengurangi stok. Stok baru berkurang setelah barang benar-benar keluar dan dikonfirmasi pada tahap berikutnya.</p>
     <div className={styles.actions}><button type="button" className={styles.secondary} onClick={reset}>Batal</button><button className={styles.primary} disabled={busy||!selected.length||!customerId||!deliveryAddressId}>{busy?"Menyimpan...":"Simpan Draft"}</button></div>
    </form>
-   {quickCustomerOpen&&<section className={styles.formCard}><div className={styles.formTitle}><div><h3>Master Pelanggan · Tambah Baru</h3><small>Lengkapi data pelanggan. Data disimpan untuk perusahaan aktif.</small></div><button type="button" className={styles.close} onClick={()=>setQuickCustomerOpen(false)}>×</button></div><form className={styles.form} onSubmit={quickAddCustomer}><label>Nama Pelanggan<input required minLength={2} maxLength={160} value={quickCustomerName} onChange={e=>setQuickCustomerName(e.target.value)} placeholder="Nama sesuai penawaran / quotation"/></label><label>Nomor Telepon<input maxLength={50} value={quickCustomerPhone} onChange={e=>setQuickCustomerPhone(e.target.value)} /></label><label>Email<input type="email" maxLength={160} value={quickCustomerEmail} onChange={e=>setQuickCustomerEmail(e.target.value)} /></label><label>Nama Alamat Tujuan<input required maxLength={160} value={quickAddressLabel} onChange={e=>setQuickAddressLabel(e.target.value)} /></label><label className={styles.wide}>Alamat Billing<textarea rows={2} maxLength={1000} value={quickCustomerBilling} onChange={e=>setQuickCustomerBilling(e.target.value)} /></label><label className={styles.wide}>Alamat Gudang / Pengiriman<textarea required rows={2} maxLength={1000} value={quickCustomerAddress} onChange={e=>setQuickCustomerAddress(e.target.value)} placeholder="Alamat lengkap tujuan pengiriman"/></label><label className={styles.wide}>Catatan<textarea rows={2} maxLength={1000} value={quickCustomerNotes} onChange={e=>setQuickCustomerNotes(e.target.value)} /></label><div className={styles.actions}><button type="button" className={styles.secondary} onClick={()=>setQuickCustomerOpen(false)}>Batal</button><button className={styles.primary} disabled={quickCustomerBusy}>{quickCustomerBusy?"Menyimpan...":"Simpan & Pilih Pelanggan"}</button></div></form></section>}
+   {quickCustomerOpen&&<CustomerCreateOverlay initialName={quickCustomerName} taxOptions={data.taxOptions.filter(t=>["PPN","PPNBM","METERAI","PPH22","PPH23","PPH4(2)"].includes(t.code))} onCancel={()=>setQuickCustomerOpen(false)} onSaved={customer=>{setCustomerId(customer.id);setDeliveryAddressId(customer.addressId);setCustomerSearch(customer.name);setCustomerDropdownOpen(false);setQuickCustomerOpen(false);setMessage("Pelanggan baru berhasil disimpan dan otomatis dipilih pada Penjualan.");router.refresh();}}/>}
    </section>}
   {selectedStatus&&<section className={styles.section}><div className={styles.sectionHeading}><div><h2>{selectedDetailId?"Detail Penjualan":selectedStatus?"Daftar Penjualan · "+selectedStatus:"Daftar Penjualan"}</h2><p>{visibleOrders.length} transaksi ditampilkan</p></div><button type="button" className={styles.secondary} onClick={()=>{if(selectedDetailId)setSelectedDetailId(null);else setSelectedStatus(null);}}> {selectedDetailId?"Kembali ke Daftar":"Kembali ke Status"} </button></div>
    {!visibleOrders.length?<div className={styles.empty}><b>Belum ada transaksi penjualan</b><p>Draft penjualan yang dibuat akan muncul di sini.</p></div>:visibleOrders.map(o=>{const c=data.customers.find(x=>x.id===o.customer_id);const p=data.projects.find(x=>x.id===o.project_id);const a=data.allocations.filter(x=>x.sales_order_id===o.id);const receiptDraft=data.receiptDrafts.find(d=>d.sales_order_id===o.id);return <article className={styles.orderCard} id={`sales-order-${o.id}`} key={o.id}>
