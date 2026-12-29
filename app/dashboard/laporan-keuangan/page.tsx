@@ -5,7 +5,23 @@ import CashFlowReport, { type FinanceLedgerRow, type ProjectCashRow, type CashPr
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type PageProps = { searchParams: Promise<{ openingError?: string; openingSaved?: string }> };
+type PageProps = { searchParams: Promise<{ period?: string; openingError?: string; openingSaved?: string }> };
+
+function getJakartaMonthRange() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  if (!year || !month) throw new Error("Periode bulan berjalan tidak dapat ditentukan.");
+  const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
+  return {
+    from: `${year}-${month}-01`,
+    to: `${year}-${month}-${String(lastDay).padStart(2, "0")}`,
+  };
+}
 
 export default async function FinancialReportPage({ searchParams }: PageProps) {
   const context = await requireAnyRole(["Finance", "Management"]);
@@ -39,14 +55,18 @@ export default async function FinancialReportPage({ searchParams }: PageProps) {
   }
 
   const params = await searchParams;
+  const monthlyRange = params.period === "monthly" ? getJakartaMonthRange() : null;
   const canSetOpening = context.tenantRole === "superadmin" || context.roles.includes("Finance");
 
   return (
     <CashFlowReport
+      key={params.period === "monthly" ? "monthly" : "all"}
       financeRows={(financeRows ?? []) as FinanceLedgerRow[]}
       projectRows={(projectRows ?? []) as ProjectCashRow[]}
       projects={(projects ?? []) as CashProject[]}
       canSetOpening={canSetOpening}
+      initialFrom={monthlyRange?.from ?? ""}
+      initialTo={monthlyRange?.to ?? ""}
       openingError={params.openingError ?? null}
       openingSaved={params.openingSaved === "1"}
     />
