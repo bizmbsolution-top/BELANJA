@@ -541,7 +541,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       </section>}
       {(message || error) && <p className={error ? styles.error : styles.success} role={error ? "alert" : "status"}>{error || message}</p>}
 
-      {showRequest && <section className={styles.formCard}>
+      {showRequest && <section className={styles.formPage} aria-label="Form pembelian baru">
         <div className={styles.formTitle}><div><h2>Permintaan Pembelian Baru</h2><p>Pembayaran diajukan setelah barang diterima dan lolos pemeriksaan.</p></div><button type="button" className={styles.close} onClick={() => setShowRequest(false)}>×</button></div>
         <form ref={requestFormRef} className={styles.form} onSubmit={handleRequestSubmit}>
           <label>Tanggal Permintaan<input name="requestDate" type="date" defaultValue={new Date().toISOString().slice(0,10)} required /></label>
