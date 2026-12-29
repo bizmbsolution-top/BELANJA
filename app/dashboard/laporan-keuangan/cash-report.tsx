@@ -130,6 +130,8 @@ export default function CashFlowReport({
   canSetOpening,
   openingError,
   openingSaved,
+  initialFrom,
+  initialTo,
 }: {
   financeRows: FinanceLedgerRow[];
   projectRows: ProjectCashRow[];
@@ -137,9 +139,11 @@ export default function CashFlowReport({
   canSetOpening: boolean;
   openingError: string | null;
   openingSaved: boolean;
+  initialFrom: string;
+  initialTo: string;
 }) {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
   const [activeStatement, setActiveStatement] = useState<string | null>(openingSaved || openingError ? "finance" : null);
   const [openingAmount, setOpeningAmount] = useState("");
 
