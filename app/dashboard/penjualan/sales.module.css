@@ -45,3 +45,32 @@
 :global([data-theme="dark"]) .taxOption:has(input:checked){background:#1d3557;border-color:#5b91f5}
 :global([data-theme="dark"]) .taxEmpty{background:#25354b;color:#cbd5e1}
 @media(max-width:720px){.taxPanel{padding:12px}.taxOptions{grid-template-columns:1fr}.taxOption{min-height:54px}}
+
+
+/* Draft/list cards: separate card content clearly, especially on phones. */
+.section{gap:14px}
+.orderCard{display:grid;gap:14px;padding:18px}
+.cardTop{align-items:center;gap:18px}
+.cardTop>div{display:grid;align-content:start;justify-items:start;gap:7px;min-width:0;flex:1}
+.cardTop h3{margin:0;font-size:16px;line-height:1.45;overflow-wrap:anywhere}
+.cardTop p{margin:0;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.cardTop .code{display:inline-block;margin:0 5px 0 0;line-height:1.5}
+.cardTop .status{display:inline-block;line-height:1.5}
+.price{display:block;max-width:100%;font-size:17px;line-height:1.5;white-space:normal;text-align:right;overflow-wrap:anywhere}
+.orderCard>.secondary{justify-self:start;margin:0}
+.orderCard>.allocations{margin-top:0;padding-top:12px}
+.orderCard>.note,.orderCard>.footnote{margin:0;line-height:1.7}
+.orderCard>.dispatchActions{margin-top:0;padding-top:14px}
+@media(max-width:720px){
+ .section{gap:12px}
+ .orderCard{gap:13px;padding:16px}
+ .cardTop{align-items:flex-start;gap:10px}
+ .cardTop>div{gap:7px}
+ .cardTop h3{font-size:15px}
+ .cardTop p{font-size:11px;line-height:1.65}
+ .price{font-size:15px;max-width:42%;text-align:right}
+ .orderCard>.secondary{width:100%;min-height:42px}
+ .orderCard>.allocations{padding-top:12px}
+ .orderCard>.dispatchActions{align-items:stretch;gap:9px}
+ .orderCard>.dispatchActions>button{flex:1}
+}
