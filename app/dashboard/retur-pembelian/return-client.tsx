@@ -51,7 +51,6 @@ export default function ReturnClient({cases,returns}:{cases:CaseRow[];returns:Re
   setMessage("Keputusan "+label+" berhasil disimpan.");router.refresh();
  }
  const totalQuarantined=cases.reduce((sum,c)=>sum+c.quarantinedWeightKg,0);
- const totalReturned=cases.reduce((sum,c)=>sum+c.returnedWeightKg,0);
  const totalAvailable=cases.reduce((sum,c)=>sum+c.availableWeightKg,0);
  const totalReserved=cases.reduce((sum,c)=>sum+c.reservedWeightKg,0);
  const activeLots=cases.filter(c=>c.availableWeightKg>0.0001).length;
