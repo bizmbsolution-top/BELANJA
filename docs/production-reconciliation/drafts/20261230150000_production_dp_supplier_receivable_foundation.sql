@@ -1,5 +1,7 @@
 -- BELANJA Production-specific reconciliation draft: DP + supplier receivable foundation.
 -- REVIEW ONLY. Do not apply to Production until a faithful disposable rehearsal passes.
+-- Reconciled 2026-12-30: match Restore's decision_fields_check exactly; every
+-- non-pending status (including Habis Digunakan) requires both decision fields.
 -- This draft is intentionally stored under docs/, not supabase/migrations/, so it
 -- cannot be picked up as an executable migration by the normal migration runner.
 --
@@ -138,10 +140,7 @@ create table if not exists public.supplier_receivables (
       or
       (status in ('Disetujui','Ditolak') and decided_at is not null and decided_by is not null)
       or
-      (status = 'Habis Digunakan' and (
-        (decided_at is null and decided_by is null)
-        or (decided_at is not null and decided_by is not null)
-      ))
+      (status = 'Habis Digunakan' and decided_at is not null and decided_by is not null)
     )
 );
 
