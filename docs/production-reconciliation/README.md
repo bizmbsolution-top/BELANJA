@@ -1,0 +1,101 @@
+# BELANJA Production Database Reconciliation — 30 Dec 2026
+
+## Status and safety boundary
+
+This is a **preparation and review package**, not an authorization to modify Production.
+- Production Supabase project: `zguzjoqmghmmviyixecz`.
+- Restore reference project: `lcuvdxrcjpzkveiinsal`.
+- Application branch used as source: `migration/restore-tax-master-reconcile-20261223`, candidate commit `3d43d5f7c879a077616cf67ca622f2076e3f3e34`.
+- Production deployment currently remains on its existing commit. No Production migration, SQL write, environment change, or deployment is part of this package.
+
+## Confirmed schema gaps
+
+Read-only checks against Production and Restore showed:
+
+| Capability | Production | Restore |
+|---|---:|---:|
+| `purchase_down_payment_requests` | missing | present |
+| `supplier_receivables` | missing | present |
+| `supplier_receivable_allocations` | missing | present |
+| `supplier_refund_receipts` | missing | present |
+| `sales_order_tax_lines` | missing | present |
+| `purchase_payment_tax_lines` | missing | present |
+| `sales_order_receipt_drafts` | missing | present |
+| `purchase_return_supplier_credits` | present | present |
+
+Production also lacks the related DP, supplier refund, and purchase-draft RPCs found in Restore.
+
+The existing Production tax master table `sales_invoice_deduction_components` is an older shape. Its observed columns did not include the newer `tax_type`, `tax_direction`, `applies_to`, `ar_tax_treatment`, or `ap_tax_treatment` fields. The Production `sales_orders` table also lacked the newer tax snapshot amount fields. These differences mean that transaction-tax RPC migrations cannot be applied as-is.
+
+## Required migration order
+
+This is a dependency order, not yet an executable migration list. Every stage needs a Production-specific migration after its preconditions are verified.
+
+1. **Baseline and backup gate**
+   - Confirm a fresh, restorable Production backup and record its timestamp.
+   - Capture current schema definitions, function signatures, constraints, RLS policies, triggers, and migration history.
+   - Check for in-flight or partially applied objects before any DDL.
+2. **Purchase DP foundation**
+   - Verify existing tenant-composite keys and source constraints.
+   - Add DP tables, documents, indexes, and tenant isolation only after confirming referenced keys and helper functions.
+   - Extend audit action/entity constraints before installing RPCs that emit new audit values.
+3. **DP and supplier receivable transaction functions**
+   - Reconcile the existing purchase receipt/payment functions first; do not replace them with a function body copied from another schema version.
+   - Preserve current cash ledger semantics and ensure a DP cash movement is posted exactly once.
+   - Add supplier receivable allocation and same-supplier offset controls.
+4. **Tax master and transaction snapshots**
+   - Reconcile the old tax master columns and customer/supplier assignment relations with the Restore schema.
+   - Add AR/AP tax treatment columns and validated constraints.
+   - Add sales and purchase-payment snapshot tables/columns.
+   - Replace finalization/payment RPCs only after their exact live signatures and all referenced columns have been reconciled.
+5. **Sales receipt draft support**
+   - Add the draft table with tenant-composite FK and service-role-only access, then verify the upload/document flow and the draft save/finalize boundary.
+6. **Purchase request draft workflow**
+   - Reconcile existing status values, cancellation fields, and audit constraints before installing draft RPCs.
+   - Verify the existing purchase rows remain unchanged.
+7. **Supplier Return refund flow**
+   - Only after supplier receivable foundation exists, add Return-linked receivables and refund receipts.
+   - Preserve the separation between supplier debt (AP) and refund receivable (AR).
+   - Cashier receipt must atomically create one refund receipt and one project-cash credit; no duplicate ledger entry.
+   - Validate with actual Return records and never fabricate DP/payment/offset data.
+
+## Non-negotiable invariants
+
+- No existing purchase, receipt, payment, Return, tax master, cash ledger, or sales record is deleted or rewritten merely to make a migration pass.
+- No synthetic DP, receipt, refund receipt, or offset rows.
+- AP means the company's payable to a supplier. Refund AR means money the supplier owes the company.
+- Supplier offsets are restricted to the same supplier and must be traceable.
+- Cash receipt and offset are distinct events. A refund is complete only when actual receipts plus valid offsets settle its amount.
+- All new tenant-owned tables must retain tenant isolation, correct RLS, server-side role/scope checks, and audit trails.
+- Preserve backward-compatible RPC overloads only when their behavior is safe and unambiguous; otherwise coordinate application deployment with the database migration.
+- A database rollback plan must be documented per stage. Prefer forward-fix for data-bearing migrations; do not assume dropping new tables is a safe rollback after transactions begin.
+
+## Verification gates before Production
+
+### Gate A — Restore rehearsal
+- Apply the exact proposed Production migration files to a disposable clone of the Production schema, not to the live Production project.
+- Run the app build and smoke tests against that clone.
+- Verify tenant isolation, RLS, function grants, and audit constraints.
+- Exercise DP request/approval/payment, receipt settlement, tax selection for AR/AP, purchase draft, buyer receipt draft, Return refund receipt, and cash ledger totals.
+- Compare key balances before and after; assert no duplicate cash movement.
+
+### Gate B — Production preflight
+- Run `production_reconciliation_preflight.sql` against Production (read-only).
+- Confirm the backup is restorable.
+- Confirm there are no unexpected schema/function differences from the rehearsed baseline.
+- Confirm no active transaction or deployment is using the RPCs being replaced.
+
+### Gate C — Controlled rollout
+- Apply one reviewed migration stage at a time during a controlled window.
+- Verify each stage before moving to the next.
+- Deploy the matching application only after all required database objects are ready.
+- Immediately smoke-test login, purchase, cashier, finance, supplier, sales receipt, and tax workflows.
+- Stop and roll back/forward-fix on the first unexpected result; do not continue to later stages.
+
+## Known advisor findings to review separately
+
+The Production database advisor reported 13 RLS-enabled tables with no policies, 98 unindexed foreign keys, four multiple-permissive-policy warnings, one duplicate index on `sales_orders`, and leaked-password protection disabled. These findings are not all caused by this feature. Do not bulk-change policies or drop indexes as part of the feature migration. Triage each finding against actual access paths and app usage.
+
+## Current decision
+
+**Not production-ready for this candidate yet.** The current branch contains 34 commits beyond the Production app commit, and the Production database is missing foundational objects used by those app changes. Do not deploy this candidate to Production until Gate A and the full DB/app compatibility review pass.
