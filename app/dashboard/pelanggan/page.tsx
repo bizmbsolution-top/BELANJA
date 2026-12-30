@@ -48,5 +48,5 @@ export default async function PelangganPage() {
     receipts: (receipts ?? []).filter(r => (orders ?? []).some(o => o.id === r.sales_order_id && o.customer_id === customer.id)),
     projects: projects ?? [],
   }));
-  return <CustomerManager initialCustomers={customers} history={history} taxOptions={(taxOptions ?? []).filter(t => (["PPN","PPNBM","METERAI"].includes(t.code) && t.ar_tax_treatment==="add") || (["PPH22","PPH23","PPH4(2)"].includes(t.code) && t.ar_tax_treatment==="withhold"))} canEdit={actor.tenantRole === "superadmin" || actor.roles.includes("Sales")} />;
+  return <CustomerManager initialCustomers={customers} history={history} taxOptions={(taxOptions ?? []).filter(t => (["PPN","PPNBM","BM"].includes(t.code) && t.ar_tax_treatment==="add") || (["PPH21","PPH23","PPH4(2)"].includes(t.code) && t.ar_tax_treatment==="withhold"))} canEdit={actor.tenantRole === "superadmin" || actor.roles.includes("Sales")} />;
 }
