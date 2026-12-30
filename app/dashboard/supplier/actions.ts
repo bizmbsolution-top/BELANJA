@@ -74,6 +74,9 @@ async function syncSupplierTaxAssignments(admin: ReturnType<typeof createAdminCl
 export async function createSupplier(input: SupplierInput): Promise<ActionResult> {
   try {
     const actor = await requireSupplierPermission("supplier.create");
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement") {
+      return { ok: false, error: "Hanya Procurement yang dapat membuat data supplier." };
+    }
     const values = cleanInput(input);
     if (typeof values === "string") return { ok: false, error: values };
 
@@ -115,6 +118,9 @@ export async function updateSupplier(
 ): Promise<ActionResult> {
   try {
     const actor = await requireSupplierPermission("supplier.update");
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement") {
+      return { ok: false, error: "Hanya Procurement yang dapat mengubah data supplier." };
+    }
     if (typeof supplierId !== "string" || !/^[0-9a-f-]{36}$/i.test(supplierId)) {
       return { ok: false, error: "Data supplier tidak valid." };
     }
