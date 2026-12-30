@@ -192,13 +192,13 @@ export default function CashierPaymentManager({
     <main className={styles.page}>
       <header className={styles.header}>
         <div><p className={styles.eyebrow}>KEUANGAN · KASIR</p><h1>Kas & Pembayaran</h1>
-          <p>Catat pembayaran tunai untuk kewajiban Pengeluaran (AP) dan pantau riwayatnya.</p>
+          <p>Kelola pembayaran kewajiban Pengeluaran (AP) dan penerimaan pengembalian dana dari supplier (AR) melalui Kasir.</p>
         </div>
       </header>
 
       <section className={styles.notice}>
-        <strong>Pembayaran tunai melalui Kasir</strong>
-        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Pembayaran bertahap diperbolehkan selama tidak melebihi sisa kewajiban. Halaman ini mencatat pembayaran tunai dari saldo Kasir Project. Pembayaran melalui rekening Bank harus dicatat pada alur Bank terpisah.</p>
+        <strong>AP dan AR dicatat terpisah</strong>
+        <p>AP adalah kewajiban perusahaan yang dibayar kepada penerima dari saldo Kasir Project. AR Supplier adalah refund yang wajib diterima perusahaan dari supplier. Penerimaan refund menambah saldo Kasir Project dan mengurangi AR; offset mengurangi AP dan AR tanpa menambah kas. Pembayaran melalui rekening Bank tetap dicatat pada alur Bank terpisah.</p>
       </section>
 
       <section className={styles.summary} aria-label="Filter ringkasan Kasir">
@@ -209,10 +209,10 @@ export default function CashierPaymentManager({
           <span>Total Sisa Kewajiban AP</span><strong>{money(documents.reduce((sum, doc) => sum + Math.max(0, Number(doc.amount) - (paymentTotals[doc.id] ?? 0)), 0))}</strong><small>Lihat rincian kewajiban yang tersisa</small>
         </button>
         <button type="button" className={styles.summaryCard} aria-pressed={activeList === "refund"} onClick={() => setActiveList("refund")}>
-          <span>Refund Belum Diterima</span><strong>{supplierRefunds.filter((row) => row.remaining_amount > 0).length}</strong><small>{money(supplierRefunds.reduce((sum, row) => sum + Math.max(0, row.remaining_amount), 0))} · Lihat daftar refund</small>
+          <span>AR Supplier · Refund Belum Diterima</span><strong>{supplierRefunds.filter((row) => row.remaining_amount > 0).length}</strong><small>{money(supplierRefunds.reduce((sum, row) => sum + Math.max(0, row.remaining_amount), 0))} · Lihat daftar refund</small>
         </button>
         <button type="button" className={styles.summaryCard} aria-pressed={activeList === "today"} onClick={() => setActiveList("today")}>
-          <span>Pembayaran Hari Ini</span><strong>{money(payments.filter((payment) => payment.payment_date.slice(0, 10) === today).reduce((sum, payment) => sum + Number(payment.amount), 0))}</strong><small>{payments.filter((payment) => payment.payment_date.slice(0, 10) === today).length} transaksi · Lihat daftar</small>
+          <span>Pembayaran AP Hari Ini</span><strong>{money(payments.filter((payment) => payment.payment_date.slice(0, 10) === today).reduce((sum, payment) => sum + Number(payment.amount), 0))}</strong><small>{payments.filter((payment) => payment.payment_date.slice(0, 10) === today).length} transaksi · Lihat daftar</small>
         </button>
         <button type="button" className={styles.summaryCard} aria-pressed={activeList === "projects"} onClick={() => setActiveList("projects")}>
           <span>Saldo Kasir per Project</span><strong>{money(projectBalances.reduce((sum, project) => sum + project.balance, 0))}</strong><small>Lihat saldo per Project sesuai Area Kerja</small>
@@ -265,7 +265,7 @@ export default function CashierPaymentManager({
 
       {activeList === "refund" && <section className={styles.panel}>
         <div className={styles.panelHead}>
-          <div><h2>Refund dari Supplier</h2><p>Uang pengembalian yang diterima Kasir, termasuk penerimaan bertahap dan bukti.</p></div>
+          <div><h2>AR Supplier · Refund Return</h2><p>Piutang perusahaan dari supplier. Catat hanya uang refund yang benar-benar diterima; offset hutang dicatat terpisah.</p></div>
           <span className={styles.pending}>{supplierRefunds.filter(row => row.remaining_amount > 0).length} belum selesai</span>
         </div>
         {!supplierRefunds.length ? <div className={styles.empty}><h3>Belum ada refund supplier</h3><p>Refund dari Return yang dipilih Procurement akan muncul di sini.</p></div> :
@@ -295,7 +295,7 @@ export default function CashierPaymentManager({
                   </div>)}
                 </div>}
                 <div className={styles.cardActions}>
-                  {canPost && refund.remaining_amount > 0 && <button type="button" className={styles.primary} onClick={() => openRefund(refund)}>Catat Uang Refund</button>}
+                  {canPost && refund.remaining_amount > 0 && <button type="button" className={styles.primary} onClick={() => openRefund(refund)}>Catat Penerimaan AR</button>}
                 </div>
               </article>;
             })}
@@ -325,7 +325,7 @@ export default function CashierPaymentManager({
             <div><small>Sisa yang belum diselesaikan</small><strong>{money(selectedRefund.remaining_amount)}</strong></div>
           </div>
           <div className={styles.paymentForm}>
-            <h3>Catat uang yang benar-benar diterima</h3>
+            <h3>Catat penerimaan AR Supplier</h3>
             <label>Tanggal Penerimaan<input type="date" value={refundDate} max={today} onChange={(e) => setRefundDate(e.target.value)} /></label>
             <label>Nominal Diterima (Rp)<input inputMode="numeric" value={refundAmount ? new Intl.NumberFormat("id-ID").format(Number(refundAmount.replace(/\D/g,""))) : ""} onChange={(e) => setRefundAmount(e.target.value.replace(/\D/g,""))} placeholder="Masukkan nominal" /></label>
             <p className={styles.helper}>Maksimal: <strong>{money(selectedRefund.remaining_amount)}</strong>. Penerimaan bertahap diperbolehkan.</p>
