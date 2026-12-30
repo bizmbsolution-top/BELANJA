@@ -136,7 +136,12 @@ create table if not exists public.supplier_receivables (
     check (
       (status = 'Menunggu Konfirmasi Supplier' and decided_at is null and decided_by is null)
       or
-      (status <> 'Menunggu Konfirmasi Supplier' and decided_at is not null and decided_by is not null)
+      (status in ('Disetujui','Ditolak') and decided_at is not null and decided_by is not null)
+      or
+      (status = 'Habis Digunakan' and (
+        (decided_at is null and decided_by is null)
+        or (decided_at is not null and decided_by is not null)
+      ))
     )
 );
 
