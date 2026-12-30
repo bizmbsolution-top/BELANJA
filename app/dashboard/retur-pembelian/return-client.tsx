@@ -18,6 +18,7 @@ export default function ReturnClient({cases,returns}:{cases:CaseRow[];returns:Re
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState("");
  const [error,setError]=useState("");
+ const [activePanel,setActivePanel]=useState<"quarantine"|"history"|null>(null);
  async function createDraft(){
   const items=cases.filter(c=>Number(weights[c.id]??0)>0).map(c=>({quarantineId:c.id,weightKg:weights[c.id]}));
   if(!items.length){setError("Masukkan kuantitas Return minimal pada satu Lot Karantina.");return;}
@@ -58,16 +59,17 @@ export default function ReturnClient({cases,returns}:{cases:CaseRow[];returns:Re
   <header style={{marginBottom:24}}><p style={{fontSize:12,letterSpacing:1.4,fontWeight:700,opacity:.65}}>OPERASIONAL · PEMBELIAN</p><h1 style={{fontSize:26,margin:"6px 0"}}>Return Pembelian</h1><p style={{opacity:.72}}>Return hanya berasal dari barang Karantina. Draft tidak mengurangi stok; Posted mencatat barang keluar.</p></header>
   <section aria-label="Status Karantina" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12,marginBottom:20}}>
    {[
-    {label:"Lot Karantina Aktif",value:String(cases.length),detail:activeLots+" lot masih tersedia"},
-    {label:"Total Dikarantina",value:kg(totalQuarantined)+" kg",detail:"Berat yang ditandai karantina"},
-    {label:"Siap di-Return",value:kg(totalAvailable)+" kg",detail:"Saldo karantina yang tersedia"},
-    {label:"Dialokasikan Draft",value:kg(totalReserved)+" kg",detail:"Belum mengurangi stok"}
-   ].map(item=><div key={item.label} style={{border:"1px solid var(--border,#ddd)",borderRadius:12,padding:"15px 16px",background:"var(--surface,transparent)"}}>
-    <div style={{fontSize:12,opacity:.68,fontWeight:600}}>{item.label}</div><div style={{fontSize:23,fontWeight:750,margin:"7px 0 3px",fontVariantNumeric:"tabular-nums"}}>{item.value}</div><div style={{fontSize:11,opacity:.62}}>{item.detail}</div>
-   </div>)}
+    {label:"Lot Karantina Aktif",value:String(cases.length),detail:activeLots+" lot masih tersedia",panel:"quarantine" as const},
+    {label:"Total Dikarantina",value:kg(totalQuarantined)+" kg",detail:"Berat yang ditandai karantina",panel:"quarantine" as const},
+    {label:"Siap di-Return",value:kg(totalAvailable)+" kg",detail:"Saldo karantina yang tersedia",panel:"quarantine" as const},
+    {label:"Dialokasikan Draft",value:kg(totalReserved)+" kg",detail:"Belum mengurangi stok",panel:"history" as const}
+   ].map(item=><button key={item.label} type="button" aria-expanded={activePanel===item.panel} onClick={()=>setActivePanel(current=>current===item.panel?null:item.panel)} style={{textAlign:"left",border:activePanel===item.panel?"2px solid var(--accent,#1c4a70)":"1px solid var(--border,#ddd)",borderRadius:12,padding:"15px 16px",background:activePanel===item.panel?"var(--surface-hover,#eef4f8)":"var(--surface,transparent)",color:"inherit",cursor:"pointer",minHeight:104}}>
+    <span style={{display:"block",fontSize:12,opacity:.68,fontWeight:600}}>{item.label}</span><span style={{display:"block",fontSize:23,fontWeight:750,margin:"7px 0 3px",fontVariantNumeric:"tabular-nums"}}>{item.value}</span><span style={{display:"block",fontSize:11,opacity:.62}}>{item.detail}</span><span style={{display:"block",fontSize:11,fontWeight:700,marginTop:8,color:"var(--accent,#1c4a70)"}}>{activePanel===item.panel?"Tutup detail":"Lihat detail →"}</span>
+   </button>)}
   </section>
   {message&&<p role="status" style={{padding:12,background:"#e8f5ee",borderRadius:8}}>{message}</p>}
   {error&&<p role="alert" style={{padding:12,background:"#fff0ef",borderRadius:8,color:"#a22"}}>{error}</p>}
+  {activePanel==="quarantine"&&(
   <section style={{border:"1px solid var(--border,#ddd)",borderRadius:12,padding:16,marginBottom:24}}>
    <h2 style={{fontSize:18,marginTop:0}}>Buat Draft Return</h2>
    <p style={{fontSize:13,opacity:.7}}>Semua Karantina aktif tetap ditampilkan, termasuk yang seluruh kuantitasnya sudah dialokasikan pada Draft. Hanya saldo yang masih tersedia yang dapat dimasukkan ke Draft baru.</p>
@@ -90,6 +92,8 @@ export default function ReturnClient({cases,returns}:{cases:CaseRow[];returns:Re
    </div>
    <button type="button" disabled={busy||!cases.length} onClick={createDraft} style={{marginTop:16,padding:"10px 18px",border:0,borderRadius:7,background:"#173d62",color:"white",fontWeight:700,cursor:"pointer"}}>{busy?"Memproses…":"Simpan Draft Return"}</button>
   </section>
+  )}
+  {activePanel==="history"&&(
   <section style={{border:"1px solid var(--border,#ddd)",borderRadius:12,padding:16}}>
    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:12}}>
     <div><h2 style={{fontSize:18,margin:"0 0 4px"}}>Status & Riwayat Return</h2><p style={{fontSize:12,opacity:.68,margin:0}}>Pantau dokumen Return dalam tabel ringkas, bukan daftar kartu.</p></div>
@@ -111,5 +115,6 @@ export default function ReturnClient({cases,returns}:{cases:CaseRow[];returns:Re
     </table>
    </div>
   </section>
+  )}
  </main>;
 }
