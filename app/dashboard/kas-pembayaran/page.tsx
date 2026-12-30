@@ -57,6 +57,7 @@ export default async function KasPembayaranPage() {
       initialTo=""
       openingError={null}
       openingSaved={false}
+      pageTitle="Kas & Bank"
     />;
   }
   const projects = (allProjects ?? []).filter((project) => {
