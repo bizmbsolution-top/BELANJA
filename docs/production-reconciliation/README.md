@@ -27,6 +27,20 @@ Production also lacks the related DP, supplier refund, and purchase-draft RPCs f
 
 The existing Production tax master table `sales_invoice_deduction_components` is an older shape. Its observed columns did not include the newer `tax_type`, `tax_direction`, `applies_to`, `ar_tax_treatment`, or `ap_tax_treatment` fields. The Production `sales_orders` table also lacked the newer tax snapshot amount fields. These differences mean that transaction-tax RPC migrations cannot be applied as-is.
 
+## Additional exact differences confirmed by the single-result preflight
+
+A focused Production-versus-Restore query confirmed several dependencies that were not obvious from the migration count:
+
+- Production has neither `customer_tax_components` nor `supplier_tax_components`; Restore has both. These assignment tables are required by the current AR/AP tax-selection RPCs.
+- Production `sales_invoice_deduction_components` has the older master shape; Restore has `tax_type`, `tax_direction`, `applies_to`, `ar_tax_treatment`, and `ap_tax_treatment`.
+- Production `sales_orders` lacks `tax_additions_amount` and `tax_deductions_amount`; Restore has them. Production also lacks `sales_order_tax_lines`.
+- Production `purchase_payment_requests` lacks `tax_withheld_amount` and `net_paid_amount`; Restore has them and has `purchase_payment_tax_lines`.
+- Production `project_cash_ledger` source check permits exactly four source columns. Restore permits six, adding `purchase_down_payment_id` and `supplier_refund_receipt_id`. The source constraint must be widened only after both referenced tables/columns exist and must continue enforcing exactly one source per row.
+- Production `purchase_requests` status constraint permits `Menunggu Barang`, `Selesai`, and `Dibatalkan`; Restore also permits `Draft`. The draft workflow migration must update this check before draft rows or RPCs are enabled.
+- Production has no customer/supplier tax assignment tables, so simply adding columns to the master table is insufficient.
+
+These findings strengthen the conclusion that the existing migration files cannot be applied blindly. In particular, tax RPCs and draft RPCs reference objects absent from Production.
+
 ## Required migration order
 
 This is a dependency order, not yet an executable migration list. Every stage needs a Production-specific migration after its preconditions are verified.
