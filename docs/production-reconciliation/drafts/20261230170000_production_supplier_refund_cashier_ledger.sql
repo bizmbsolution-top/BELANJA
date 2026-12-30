@@ -8,6 +8,20 @@
 
 begin;
 
+do $evidence_bucket$
+begin
+  if not exists (
+    select 1 from storage.buckets
+    where id = 'expense-payment-evidence'
+      and public = false
+      and file_size_limit = 10485760
+      and allowed_mime_types @> array['application/pdf','image/jpeg','image/png']::text[]
+  ) then
+    raise exception 'Existing private expense-payment-evidence bucket is missing or incompatible';
+  end if;
+end;
+$evidence_bucket$;
+
 create table if not exists public.supplier_refund_receipts (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete restrict,
