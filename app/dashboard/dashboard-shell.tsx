@@ -88,7 +88,7 @@ const groups: MenuGroup[] = [
   {
     title: "MASTER DATA",
     items: [
-      { label: "Supplier", href: "/dashboard/supplier", roles: ["Procurement", "Finance", "Management"] },
+      { label: "Supplier", href: "/dashboard/supplier", roles: ["Procurement", "Cashier", "Finance", "Management"] },
       { label: "Pelanggan", href: "/dashboard/pelanggan", roles: ["Sales", "Management"] },
       { label: "Kategori Pembelian", href: "/dashboard/kategori", roles: ["Procurement", "Finance", "Management"] },
       { label: "Gudang / Warehouse", href: "/dashboard/gudang", roles: ["Procurement", "Warehouse", "Finance", "Management"] },
