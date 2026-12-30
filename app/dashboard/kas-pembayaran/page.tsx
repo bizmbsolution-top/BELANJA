@@ -1,6 +1,7 @@
 import { guardPage, requireMenuViewPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import CashierPaymentManager, { type CashierAp, type CashierPayment, type CashierEvidence } from "./manager";
+import CashFlowReport, { type FinanceLedgerRow, type ProjectCashRow, type CashProject } from "../laporan-keuangan/cash-report";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -13,7 +14,7 @@ export default async function KasPembayaranPage() {
   const isCashier = actor.roles.includes("Cashier");
 
   const [{ data: allProjects, error: projectError }, scopeResult, permissionResult] = await Promise.all([
-    admin.from("projects").select("id,name").eq("tenant_id", actor.tenantId).eq("is_active", true).order("name"),
+    admin.from("projects").select("id,code,name,is_active").eq("tenant_id", actor.tenantId).eq("is_active", true).order("name"),
     !isSuperadmin && isCashier
       ? admin.from("tenant_user_work_scopes").select("scope_mode,resource_ids")
           .eq("tenant_id", actor.tenantId).eq("user_id", actor.userId).eq("dimension", "project").maybeSingle()
@@ -27,6 +28,37 @@ export default async function KasPembayaranPage() {
   if (projectError || scopeResult.error || permissionResult.error) throw new Error("Data akses Kas & Pembayaran gagal dimuat.");
 
   const scope = scopeResult.data as { scope_mode?: string; resource_ids?: string[] } | null;
+
+  // Finance and Management use the Finance cash position view, never Cashier AP payment controls.
+  if (!isCashier) {
+    const [
+      { data: financeRows, error: financeError },
+      { data: projectRows, error: projectLedgerError },
+    ] = await Promise.all([
+      admin.from("finance_cash_ledger")
+        .select("id,entry_type,amount,transaction_at,description,reference_code,source_type,created_by")
+        .eq("tenant_id", actor.tenantId)
+        .order("transaction_at", { ascending: true })
+        .order("created_at", { ascending: true })
+        .limit(20000),
+      admin.from("project_cash_ledger")
+        .select("id,project_id,entry_type,amount,description,created_at,created_by,fund_request_id,expense_id,purchase_payment_request_id,expense_payment_id")
+        .eq("tenant_id", actor.tenantId)
+        .order("created_at", { ascending: true })
+        .limit(20000),
+    ]);
+    if (financeError || projectLedgerError) throw new Error("Saldo Finance atau Kas Project gagal dimuat.");
+    return <CashFlowReport
+      financeRows={(financeRows ?? []) as FinanceLedgerRow[]}
+      projectRows={(projectRows ?? []) as ProjectCashRow[]}
+      projects={(allProjects ?? []) as CashProject[]}
+      canSetOpening={isSuperadmin || actor.roles.includes("Finance")}
+      initialFrom=""
+      initialTo=""
+      openingError={null}
+      openingSaved={false}
+    />;
+  }
   const projects = (allProjects ?? []).filter((project) => {
     if (isSuperadmin || !isCashier || scope?.scope_mode === "all") return true;
     return scope?.scope_mode === "selected" && scope.resource_ids?.includes(project.id);
@@ -148,6 +180,7 @@ export default async function KasPembayaranPage() {
     payments={payments}
     evidence={evidence}
     balances={balances}
+    projectBalances={projects.map((project) => ({ id: project.id, name: project.name, balance: balances[project.id] ?? 0 }))}
     supplierRefunds={supplierRefunds}
     canPost={canPost}
     today={new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" })}
