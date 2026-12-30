@@ -6,10 +6,10 @@ import {saveInvoiceDeduction} from "./actions";
 type Component={id:string;code:string;name:string;tax_type:string;tax_direction:string;applies_to:string[];calculation_method:string;default_value:number;is_active:boolean;sort_order:number;notes:string|null;ar_tax_treatment:string;ap_tax_treatment:string};
 const TAXES=[
  {code:"PPN",name:"Pajak Pertambahan Nilai",type:"PPN",treatment:"add"},
- {code:"PPNBM",name:"Pajak Penjualan atas Barang Mewah",type:"OTHER",treatment:"add"},
  {code:"PPH21",name:"PPh Pasal 21",type:"PPH",treatment:"withhold"},
  {code:"PPH23",name:"PPh Pasal 23",type:"PPH",treatment:"withhold"},
  {code:"PPH4(2)",name:"PPh Final Pasal 4 ayat (2)",type:"PPH",treatment:"withhold"},
+ {code:"PPNBM",name:"Pajak Penjualan atas Barang Mewah",type:"OTHER",treatment:"add"},
  {code:"BM",name:"Bea Masuk",type:"OTHER",treatment:"add"},
 ] as const;
 const empty={code:"PPN",appliesTo:["AR","AP"],value:"",notes:"",active:true};
