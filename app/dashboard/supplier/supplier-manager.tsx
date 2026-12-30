@@ -95,7 +95,7 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions,
       });
     } else {
       add("Jenis", "Kode / Referensi", "Tanggal", "Status", "Nilai Awal / Tagihan", "Sudah Dibayar / Dialokasikan", "Saldo");
-      filteredReceivables.forEach((r) => add("Piutang perusahaan dari supplier", r.id, date(r.created_at), r.status, r.original_amount, Number(r.original_amount) - Number(r.remaining_amount), r.remaining_amount));
+      filteredReceivables.forEach((r) => add("AR · Piutang perusahaan dari supplier", r.id, date(r.created_at), r.status, r.original_amount, Number(r.original_amount) - Number(r.remaining_amount), r.remaining_amount));
       filteredPayments.forEach((p) => add("Hutang perusahaan kepada supplier", p.code, date(p.paid_at || p.requested_at), p.status, p.amount, p.paid_amount, outstanding(p)));
       filteredDownPayments.forEach((d) => add("DP", d.code, date(d.paid_at || d.requested_at), d.status, d.amount, d.paid_amount, Math.max(0, Number(d.amount) - Number(d.paid_amount ?? 0))));
       filteredCredits.forEach((cr) => add("Kredit return", cr.id, date(cr.created_at), cr.status, cr.credit_amount, Number(cr.credit_amount) - Number(cr.remaining_amount), cr.remaining_amount));
@@ -128,7 +128,7 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions,
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <div><p className={styles.eyebrow}>DATA MASTER</p><h1>Supplier</h1><p>Profil, histori transaksi, piutang, dan hutang per supplier.</p></div>
+        <div><p className={styles.eyebrow}>DATA MASTER</p><h1>Supplier</h1><p>Profil, histori transaksi, AP perusahaan, dan AR perusahaan dari supplier.</p></div>
         {canManage && <button className={styles.primaryButton} type="button" onClick={startNew}>+ Tambah Supplier</button>}
       </header>
       {message && <p className={styles.success} role="status">{message}</p>}
@@ -183,7 +183,7 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions,
                 <div><span>Email</span><strong>{selected.email || "—"}</strong></div><div><span>Alamat</span><strong>{selected.address || "—"}</strong></div><div className={styles.wide}><span>Catatan</span><strong>{selected.notes || "—"}</strong></div>
               </div>
               <h3>Aktivitas pada periode terpilih</h3>
-              <div className={styles.financeCards}><div><span>Purchase Order</span><strong>{filteredPurchases.length}</strong></div><div><span>Penerimaan</span><strong>{filteredReceipts.length}</strong></div><div><span>Tagihan hutang perusahaan</span><strong>{filteredPayments.length}</strong></div><div><span>Piutang perusahaan dari supplier</span><strong>{money(sum(filteredReceivables.filter((r) => Number(r.remaining_amount) > 0).map((r) => r.remaining_amount)))}</strong><button type="button" className={styles.detailButton} onClick={() => setTab("keuangan")}>Lihat rincian keuangan →</button></div></div>
+              <div className={styles.financeCards}><div><span>Purchase Order</span><strong>{filteredPurchases.length}</strong></div><div><span>Penerimaan</span><strong>{filteredReceipts.length}</strong></div><div><span>AP · Hutang perusahaan kepada supplier</span><strong>{filteredPayments.length}</strong></div><div><span>Piutang perusahaan dari supplier</span><strong>{money(sum(filteredReceivables.filter((r) => Number(r.remaining_amount) > 0).map((r) => r.remaining_amount)))}</strong><button type="button" className={styles.detailButton} onClick={() => setTab("keuangan")}>Lihat rincian keuangan →</button></div></div>
             </div>}
             {tab === "transaksi" && <div className={styles.tableWrap}>
               <table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Kode PO</th><th>Proyek</th><th>Status PO</th><th>Penerimaan</th><th>Berat diterima</th><th>Nilai barang</th><th>Pembayaran</th><th>Status bayar</th><th>Tagihan</th></tr></thead><tbody>
@@ -201,8 +201,8 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions,
               const payable = sum(filteredPayments.map(outstanding));
               const paid = sum(filteredPayments.map((p) => p.paid_amount));
               return <div className={styles.financeView}>
-                <div className={styles.financeCards}><div><span>Piutang perusahaan dari supplier</span><strong className={styles.positive}>{money(receivable)}</strong></div><div><span>Hutang perusahaan kepada supplier</span><strong className={styles.negative}>{money(payable)}</strong></div><div><span>Sudah dibayar ke supplier</span><strong>{money(paid)}</strong></div><div><span>Refund diterima Kasir</span><strong>{money(sum(filteredRefundReceipts.map((r) => r.amount)))}</strong></div></div>
-                <h3>Rincian piutang perusahaan dari supplier</h3>
+                <div className={styles.financeCards}><div><span>Piutang perusahaan dari supplier</span><strong className={styles.positive}>{money(receivable)}</strong></div><div><span>Hutang perusahaan kepada supplier</span><strong className={styles.negative}>{money(payable)}</strong></div><div><span>Pembayaran AP ke supplier</span><strong>{money(paid)}</strong></div><div><span>Penerimaan AR oleh Kasir</span><strong>{money(sum(filteredRefundReceipts.map((r) => r.amount)))}</strong></div></div>
+                <h3>Rincian AR · Piutang perusahaan dari supplier</h3>
                 <div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Sumber</th><th>Status</th><th>Nilai awal</th><th>Uang refund diterima</th><th>Offset hutang</th><th>Sisa</th></tr></thead><tbody>
                   {filteredReceivables.map((r) => {
                     const cashReceived = sum(filteredRefundReceipts.filter((receipt) => receipt.supplier_receivable_id === r.id).map((receipt) => receipt.amount));
@@ -210,9 +210,9 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions,
                     const source = r.source_return_credit_id ? "Refund Return · " + r.source_return_credit_id.slice(0, 8) : "DP / Penerimaan";
                     return <tr key={r.id}><td>{date(r.created_at)}</td><td>{source}</td><td>{r.status}</td><td>{money(r.original_amount)}</td><td>{money(cashReceived)}</td><td>{money(offsetAmount)}</td><td>{money(r.remaining_amount)}</td></tr>;
                   })}
-                  {!filteredReceivables.length && <tr><td colSpan={7} className={styles.tableEmpty}>Tidak ada piutang pada periode ini.</td></tr>}
+                  {!filteredReceivables.length && <tr><td colSpan={7} className={styles.tableEmpty}>Tidak ada saldo AR pada periode ini.</td></tr>}
                 </tbody></table></div>
-                <h3>Hutang perusahaan kepada supplier · AP</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Kode</th><th>Status</th><th>Nilai tagihan</th><th>PPN Masukan</th><th>PPh dipotong</th><th>Ditransfer ke supplier</th><th>Sisa</th></tr></thead><tbody>{filteredPayments.map((p) => <tr key={p.id}><td>{date(p.paid_at || p.requested_at)}</td><td>{p.code}</td><td>{p.status}</td><td>{money(p.amount)}</td><td>{money(p.tax_added_amount)}</td><td>{money(p.tax_withheld_amount)}</td><td>{money(p.net_paid_amount??p.paid_amount)}</td><td>{money(outstanding(p))}</td></tr>)}{!filteredPayments.length && <tr><td colSpan={8} className={styles.tableEmpty}>Tidak ada tagihan pada periode ini.</td></tr>}</tbody></table></div>
+                <h3>Rincian AP · Hutang perusahaan kepada supplier</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Kode</th><th>Status</th><th>Nilai tagihan</th><th>PPN Masukan</th><th>PPh dipotong</th><th>Ditransfer ke supplier</th><th>Sisa</th></tr></thead><tbody>{filteredPayments.map((p) => <tr key={p.id}><td>{date(p.paid_at || p.requested_at)}</td><td>{p.code}</td><td>{p.status}</td><td>{money(p.amount)}</td><td>{money(p.tax_added_amount)}</td><td>{money(p.tax_withheld_amount)}</td><td>{money(p.net_paid_amount??p.paid_amount)}</td><td>{money(outstanding(p))}</td></tr>)}{!filteredPayments.length && <tr><td colSpan={8} className={styles.tableEmpty}>Tidak ada saldo AP pada periode ini.</td></tr>}</tbody></table></div>
                 <h3>Riwayat DP dan kredit Return</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Jenis</th><th>Tanggal</th><th>Kode</th><th>Status</th><th>Nilai</th><th>Sudah digunakan / dibayar</th><th>Sisa</th></tr></thead><tbody>
                   {filteredDownPayments.map((d) => <tr key={d.id}><td>DP</td><td>{date(d.paid_at || d.requested_at)}</td><td>{d.code}</td><td>{d.status}</td><td>{money(d.amount)}</td><td>{money(d.paid_amount)}</td><td>{money(Math.max(0, Number(d.amount) - Number(d.paid_amount ?? 0)))}</td></tr>)}
                   {filteredCredits.map((cr) => <tr key={cr.id}><td>Kredit Return</td><td>{date(cr.created_at)}</td><td>—</td><td>{cr.status}</td><td>{money(cr.credit_amount)}</td><td>{money(Number(cr.credit_amount) - Number(cr.remaining_amount))}</td><td>{money(cr.remaining_amount)}</td></tr>)}
@@ -223,7 +223,7 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions,
                   {filteredRefundReceipts.map((receipt) => <tr key={receipt.id}><td>{date(receipt.received_at)}</td><td>{receipt.supplier_receivable_id.slice(0, 8)}</td><td>{receipt.payment_method}</td><td>{money(receipt.amount)}</td><td>{receipt.reference_note || "—"}</td></tr>)}
                   {!filteredRefundReceipts.length && <tr><td colSpan={5} className={styles.tableEmpty}>Belum ada uang refund yang dicatat diterima.</td></tr>}
                 </tbody></table></div>
-                <h3>Riwayat offset piutang perusahaan</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Referensi</th><th>Status</th><th>Nilai alokasi</th><th>Catatan pembatalan</th></tr></thead><tbody>{filteredAllocations.map((a) => <tr key={a.id}><td>{date(a.created_at)}</td><td>{a.purchase_request_id || a.receipt_id || a.id}</td><td>{a.reversed_at ? "Dibatalkan" : "Aktif"}</td><td>{money(a.amount)}</td><td>{a.reversal_reason || "—"}</td></tr>)}{!filteredAllocations.length && <tr><td colSpan={5} className={styles.tableEmpty}>Tidak ada alokasi piutang pada periode ini.</td></tr>}</tbody></table></div>
+                <h3>Riwayat offset AP dan AR</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Referensi</th><th>Status</th><th>Nilai alokasi</th><th>Catatan pembatalan</th></tr></thead><tbody>{filteredAllocations.map((a) => <tr key={a.id}><td>{date(a.created_at)}</td><td>{a.purchase_request_id || a.receipt_id || a.id}</td><td>{a.reversed_at ? "Dibatalkan" : "Aktif"}</td><td>{money(a.amount)}</td><td>{a.reversal_reason || "—"}</td></tr>)}{!filteredAllocations.length && <tr><td colSpan={5} className={styles.tableEmpty}>Tidak ada alokasi piutang pada periode ini.</td></tr>}</tbody></table></div>
                 <p className={styles.disclaimer}>Refund tunai dan offset hutang adalah dua penyelesaian terpisah; keduanya mengurangi satu saldo refund yang sama dan tidak dihitung ganda. Filter tanggal mengikuti tanggal transaksi masing-masing.</p>
               </div>;
             })()}
