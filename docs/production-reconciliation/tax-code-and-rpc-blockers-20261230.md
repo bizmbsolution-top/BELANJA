@@ -4,15 +4,24 @@ Date: 2026-12-30
 Reference branch inspected: `migration/restore-tax-master-reconcile-20261223`  
 Database inspection: Restore `lcuvdxrcjpzkveiinsal` (read-only), Production `zguzjoqmghmmviyixecz` (read-only).
 
-## Confirmed mismatch
+## Confirmed canonical tax codes
 
-The candidate app code currently exposes these six codes in:
+The user confirmed the final BELANJA tax-code list on 2026-12-30:
+
+1. PPN
+2. PPH21
+3. PPH23
+4. PPH4(2)
+5. PPNBM
+6. BM — Bea Masuk
+
+The candidate app code currently exposes a different six-code list in:
 - `app/dashboard/potongan-invoice/manager.tsx`
 - `app/dashboard/potongan-invoice/actions.ts`
 - `app/dashboard/potongan-invoice/page.tsx`
 - `app/dashboard/pembelian/page.tsx`
 
-Current candidate list:
+Candidate list:
 1. PPN
 2. PPNBM
 3. PPH22
@@ -20,15 +29,7 @@ Current candidate list:
 5. PPH4(2)
 6. METERAI
 
-The previously approved BELANJA business vocabulary in the project decision history is:
-1. PPN
-2. PPH21
-3. PPH23
-4. PPH4(2)
-5. PPNBM
-6. BM
-
-Therefore two codes differ: candidate uses PPH22 instead of PPH21, and METERAI instead of BM. BM is ambiguous unless its full meaning is confirmed (for example, Bea Masuk vs Bea Meterai). These are not safe to silently substitute because they have different business meanings and can change AR/AP treatment.
+Therefore, candidate code must be reconciled: replace PPH22 with PPH21 and METERAI with BM (Bea Masuk). Do not treat BM as Bea Meterai. Keep this canonical list consistent across master UI, AR/AP selectors, validation, snapshots, and migration/RPC logic.
 
 ## Restore data observed
 
@@ -51,12 +52,11 @@ The Restore tax RPC migration:
 
 The RPC counts selected withholding components with `tax_type='PPH'` for the legacy PPh snapshot fields. If the final business model requires a mandatory PPh component, the current RPC logic does not enforce that requirement (it allows zero selected tax components). This must be resolved against the latest approved business rule before migration.
 
-## Required decisions before code/schema changes
+## Remaining decisions before code/schema changes
 
-1. Confirm the exact six canonical codes and the intended full meaning of `BM`.
-2. Confirm whether PPh is optional per transaction (as the current tax selection flow says) or mandatory for AR finalization (as a separate legacy business-rule document says).
-3. Confirm whether PPNBM and BM should both be applicable to AR and AP, or have distinct applicability/treatments. The current generic UI applies one selected treatment to both AR and AP; that may be too coarse if the intended tax treatment differs by side.
+1. Confirm whether PPh is optional per transaction (as the current tax selection flow says) or mandatory for AR finalization (as a separate legacy business-rule document says).
+2. Confirm whether PPNBM and BM (Bea Masuk) should both be applicable to AR and AP, or have distinct applicability/treatments. The current generic UI applies one selected treatment to both AR and AP; that may be too coarse if the intended tax treatment differs by side.
 
 ## Safety
 
-No application code or database was changed in this inspection. No Restore or Production writes were made. No migration or deployment was run. Do not deploy the candidate tax implementation to Production until these decisions are reconciled and the RPC behavior is verified.
+The canonical six tax codes are now confirmed, but the two behavioral decisions above remain open. No application code or database was changed in this update. No Restore or Production writes were made. No migration or deployment was run. Do not deploy the candidate tax implementation to Production until the remaining behavior is reconciled and RPC logic is verified.
