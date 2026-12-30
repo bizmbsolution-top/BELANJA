@@ -296,3 +296,14 @@ The application server action confirms the intended behavior: only Cashier (or t
 - A transaction failure must leave no receipt, no cash ledger entry, and no reduced AR balance.
 
 **Status:** Phase 3 is a draft only and has not been executed. It depends on Phase 1 and Phase 2. No Production DDL or data writes have occurred.
+
+
+### Production Return-refund backfill preflight
+
+A read-only aggregate query against Production found:
+- Return credits already decided as `refund` and still `refund_pending`: **0**
+- Such rows without a recorded actor: **0**
+- Such rows with an inactive/unverifiable actor: **0**
+- Outstanding amount across those rows: **Rp0**
+
+Therefore the Phase 3 backfill currently has no historical Production refund rows to migrate. This does not remove the need for the guarded backfill because new rows may exist by the time rollout is approved; the preflight must be repeated immediately before migration.
