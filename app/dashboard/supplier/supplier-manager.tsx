@@ -14,14 +14,15 @@ export type Supplier = {
 type PurchaseRow = { id: string; code: string; request_date: string; supplier_id: string; project_id: string | null; status: string; estimated_weight_kg: number | null; price_per_kg: number | null; created_at: string };
 type ReceiptRow = { id: string; code: string; purchase_request_id: string; receipt_date: string; status: string; gross_purchase_amount: number | null; supplier_credit_amount: number | null; net_purchase_amount: number | null; real_price_per_kg: number | null; accepted_weight_kg: number | null; rejected_weight_kg: number | null; created_at: string };
 type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; paid_amount: number | null; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; tax_added_amount?:number|null; tax_withheld_amount?:number|null; net_paid_amount?:number|null };
-type ReceivableRow = { id: string; supplier_id: string; original_amount: number; remaining_amount: number; status: string; supplier_decision_note: string | null; created_at: string; source_receipt_id: string | null; source_down_payment_id: string | null };
+type ReceivableRow = { id: string; supplier_id: string; original_amount: number; remaining_amount: number; status: string; supplier_decision_note: string | null; created_at: string; source_receipt_id: string | null; source_down_payment_id: string | null; source_return_credit_id: string | null };
 type AllocationRow = { id: string; supplier_receivable_id: string; receipt_id: string | null; purchase_request_id: string | null; amount: number; created_at: string; reversed_at: string | null; reversal_reason: string | null };
+type RefundReceiptRow = { id: string; supplier_receivable_id: string; amount: number; received_at: string; payment_method: string; reference_note: string | null; evidence_path: string };
 type DownPaymentRow = { id: string; supplier_id: string; purchase_request_id: string; code: string; amount: number; paid_amount: number | null; status: string; requested_at: string; paid_at: string | null };
 type CreditRow = { id: string; supplier_id: string; credit_amount: number; remaining_amount: number; status: string; decision: string | null; created_at: string };
 type ProjectRow = { id: string; code: string; name: string };
 export type SupplierHistoryData = {
   supplierId: string; purchases: PurchaseRow[]; receipts: ReceiptRow[]; payments: PaymentRow[];
-  receivables: ReceivableRow[]; allocations: AllocationRow[]; downPayments: DownPaymentRow[];
+  receivables: ReceivableRow[]; allocations: AllocationRow[]; refundReceipts: RefundReceiptRow[]; downPayments: DownPaymentRow[];
   returnCredits: CreditRow[]; projects: ProjectRow[];
 };
 type FormState = { name: string; contactPerson: string; phone: string; email: string; address: string; notes: string; isActive: boolean; taxComponentIds:string[] };
@@ -62,6 +63,7 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions 
   const filteredPayments = (selectedHistory?.payments ?? []).filter((row) => inDateRange(row.paid_at || row.requested_at));
   const filteredReceivables = (selectedHistory?.receivables ?? []).filter((row) => inDateRange(row.created_at));
   const filteredAllocations = (selectedHistory?.allocations ?? []).filter((row) => inDateRange(row.created_at));
+  const filteredRefundReceipts = (selectedHistory?.refundReceipts ?? []).filter((row) => inDateRange(row.received_at));
   const filteredDownPayments = (selectedHistory?.downPayments ?? []).filter((row) => inDateRange(row.paid_at || row.requested_at));
   const filteredCredits = (selectedHistory?.returnCredits ?? []).filter((row) => inDateRange(row.created_at));
 
@@ -201,15 +203,29 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions 
               const credit = sum(filteredCredits.filter((cr) => ["available", "partially_used"].includes(cr.status)).map((cr) => cr.remaining_amount));
               return <div className={styles.financeView}>
                 <div className={styles.financeCards}><div><span>Piutang supplier tersisa</span><strong className={styles.positive}>{money(receivable)}</strong></div><div><span>Hutang tenant</span><strong className={styles.negative}>{money(payable)}</strong></div><div><span>Sudah dibayar</span><strong>{money(paid)}</strong></div><div><span>Kredit Return tersisa</span><strong>{money(credit)}</strong></div></div>
-                <h3>Piutang supplier</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Referensi</th><th>Status</th><th>Nilai awal</th><th>Sisa piutang</th><th>Catatan</th></tr></thead><tbody>{filteredReceivables.map((r) => <tr key={r.id}><td>{date(r.created_at)}</td><td>{r.source_receipt_id || r.source_down_payment_id || r.id}</td><td>{r.status}</td><td>{money(r.original_amount)}</td><td>{money(r.remaining_amount)}</td><td>{r.supplier_decision_note || "—"}</td></tr>)}{!filteredReceivables.length && <tr><td colSpan={6} className={styles.tableEmpty}>Tidak ada piutang pada periode ini.</td></tr>}</tbody></table></div>
+                <h3>Saldo piutang supplier & refund Return</h3>
+                <div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Sumber</th><th>Status</th><th>Nilai awal</th><th>Uang refund diterima</th><th>Offset hutang</th><th>Sisa</th></tr></thead><tbody>
+                  {filteredReceivables.map((r) => {
+                    const cashReceived = sum(filteredRefundReceipts.filter((receipt) => receipt.supplier_receivable_id === r.id).map((receipt) => receipt.amount));
+                    const offsetAmount = sum(filteredAllocations.filter((allocation) => allocation.supplier_receivable_id === r.id && !allocation.reversed_at).map((allocation) => allocation.amount));
+                    const source = r.source_return_credit_id ? "Refund Return · " + r.source_return_credit_id.slice(0, 8) : "DP / Penerimaan";
+                    return <tr key={r.id}><td>{date(r.created_at)}</td><td>{source}</td><td>{r.status}</td><td>{money(r.original_amount)}</td><td>{money(cashReceived)}</td><td>{money(offsetAmount)}</td><td>{money(r.remaining_amount)}</td></tr>;
+                  })}
+                  {!filteredReceivables.length && <tr><td colSpan={7} className={styles.tableEmpty}>Tidak ada piutang pada periode ini.</td></tr>}
+                </tbody></table></div>
                 <h3>Tagihan & pembayaran tenant</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Kode</th><th>Status</th><th>Nilai tagihan</th><th>PPN Masukan</th><th>PPh dipotong</th><th>Ditransfer ke supplier</th><th>Sisa</th></tr></thead><tbody>{filteredPayments.map((p) => <tr key={p.id}><td>{date(p.paid_at || p.requested_at)}</td><td>{p.code}</td><td>{p.status}</td><td>{money(p.amount)}</td><td>{money(p.tax_added_amount)}</td><td>{money(p.tax_withheld_amount)}</td><td>{money(p.net_paid_amount??p.paid_amount)}</td><td>{money(outstanding(p))}</td></tr>)}{!filteredPayments.length && <tr><td colSpan={8} className={styles.tableEmpty}>Tidak ada tagihan pada periode ini.</td></tr>}</tbody></table></div>
                 <h3>DP & kredit retur</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Jenis</th><th>Tanggal</th><th>Kode</th><th>Status</th><th>Nilai</th><th>Sudah digunakan / dibayar</th><th>Sisa</th></tr></thead><tbody>
                   {filteredDownPayments.map((d) => <tr key={d.id}><td>DP</td><td>{date(d.paid_at || d.requested_at)}</td><td>{d.code}</td><td>{d.status}</td><td>{money(d.amount)}</td><td>{money(d.paid_amount)}</td><td>{money(Math.max(0, Number(d.amount) - Number(d.paid_amount ?? 0)))}</td></tr>)}
                   {filteredCredits.map((cr) => <tr key={cr.id}><td>Kredit Return</td><td>{date(cr.created_at)}</td><td>—</td><td>{cr.status}</td><td>{money(cr.credit_amount)}</td><td>{money(Number(cr.credit_amount) - Number(cr.remaining_amount))}</td><td>{money(cr.remaining_amount)}</td></tr>)}
                   {!filteredDownPayments.length && !filteredCredits.length && <tr><td colSpan={7} className={styles.tableEmpty}>Tidak ada DP atau kredit retur pada periode ini.</td></tr>}
                 </tbody></table></div>
+                <h3>Riwayat uang refund yang diterima Kasir</h3>
+                <div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal diterima</th><th>Referensi piutang</th><th>Metode</th><th>Nominal</th><th>Catatan</th></tr></thead><tbody>
+                  {filteredRefundReceipts.map((receipt) => <tr key={receipt.id}><td>{date(receipt.received_at)}</td><td>{receipt.supplier_receivable_id.slice(0, 8)}</td><td>{receipt.payment_method}</td><td>{money(receipt.amount)}</td><td>{receipt.reference_note || "—"}</td></tr>)}
+                  {!filteredRefundReceipts.length && <tr><td colSpan={5} className={styles.tableEmpty}>Belum ada uang refund yang dicatat diterima.</td></tr>}
+                </tbody></table></div>
                 <h3>Riwayat alokasi piutang</h3><div className={styles.tableWrap}><table className={styles.reportTable}><thead><tr><th>Tanggal</th><th>Referensi</th><th>Status</th><th>Nilai alokasi</th><th>Catatan pembatalan</th></tr></thead><tbody>{filteredAllocations.map((a) => <tr key={a.id}><td>{date(a.created_at)}</td><td>{a.purchase_request_id || a.receipt_id || a.id}</td><td>{a.reversed_at ? "Dibatalkan" : "Aktif"}</td><td>{money(a.amount)}</td><td>{a.reversal_reason || "—"}</td></tr>)}{!filteredAllocations.length && <tr><td colSpan={5} className={styles.tableEmpty}>Tidak ada alokasi piutang pada periode ini.</td></tr>}</tbody></table></div>
-                <p className={styles.disclaimer}>Piutang supplier, tagihan pembelian, DP, alokasi piutang, dan kredit retur dicatat terpisah. Filter tanggal mengikuti tanggal transaksi masing-masing.</p>
+                <p className={styles.disclaimer}>Refund tunai dan offset hutang adalah dua penyelesaian terpisah; keduanya mengurangi satu saldo refund yang sama dan tidak dihitung ganda. Filter tanggal mengikuti tanggal transaksi masing-masing.</p>
               </div>;
             })()}
           </div>
