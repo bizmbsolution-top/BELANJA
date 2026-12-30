@@ -35,6 +35,17 @@ begin
 
   select pg_get_constraintdef(oid) into v_def
   from pg_constraint
+  where conrelid='public.supplier_receivables'::regclass
+    and conname='supplier_receivables_decision_fields_check';
+  if v_def is null
+     or position('Habis Digunakan' in v_def)=0
+     or position('Disetujui' in v_def)=0
+     or position('Ditolak' in v_def)=0 then
+    raise exception 'Supplier receivable decision/status constraint is missing or incomplete';
+  end if;
+
+  select pg_get_constraintdef(oid) into v_def
+  from pg_constraint
   where conrelid='public.project_cash_ledger'::regclass
     and conname='project_cash_ledger_source_check';
   if v_def is null or position('purchase_down_payment_id' in v_def)=0 then
