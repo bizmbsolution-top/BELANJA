@@ -188,6 +188,7 @@ declare
 begin
   if p_actor_user_id is null or p_amount is null or p_amount <= 0
      or p_received_at is null
+     or p_payment_method is null
      or p_payment_method not in ('Transfer','Tunai','Lainnya')
      or nullif(btrim(coalesce(p_evidence_path, '')), '') is null then
     raise exception 'Data penerimaan refund tidak valid atau bukti penerimaan belum tersedia';
