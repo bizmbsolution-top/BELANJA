@@ -113,3 +113,17 @@ The Production database advisor reported 13 RLS-enabled tables with no policies,
 ## Current decision
 
 **Not production-ready for this candidate yet.** The current branch contains 34 commits beyond the Production app commit, and the Production database is missing foundational objects used by those app changes. Do not deploy this candidate to Production until Gate A and the full DB/app compatibility review pass.
+
+
+## Newly confirmed blocker — live purchase receipt RPC divergence
+
+A read-only comparison of the live function definitions found a critical mismatch:
+
+- Production's `complete_purchase_receipt_with_supplier_credit_and_split_with_a(uuid,uuid,numeric,numeric,text,uuid)` is an older implementation. It calculates accepted goods using the PO's estimated `price_per_kg`, applies Return replacement credit, and creates a payment request. It has no DP settlement or supplier receivable offset logic.
+- Restore's function with the same signature is materially newer. It requires `real_price_per_kg`, settles paid DP, applies Return replacement credit, applies approved supplier receivable offsets, calculates any DP excess receivable, and writes corresponding audit events.
+- The supplier Return refund migration `20261230120000_supplier_return_refund_receivable_flow.sql` attempts to patch the receipt RPC by replacing the exact source filter text `and source_receipt_id <> p_receipt_id`. The live Restore function already contains the null-safe expression `and (source_receipt_id is null or source_receipt_id <> p_receipt_id)`; Production's old function does not contain the expected supplier-receivable loop at all. Therefore, that textual patch is not a safe migration strategy for either current live definition.
+- The audit allow-lists also differ: Restore already contains DP and supplier-receivable actions/entities; Production does not. The refund migration's audit constraint patch alone does not install the full set of DP/receivable audit values.
+
+**Required remediation:** author a new, explicit Production reconciliation migration for the purchase receipt RPC based on the verified business rules and the exact Production baseline. Do not use a text-replacement patch or assume the Restore function can be installed without reviewing every referenced table, column, constraint, and audit value. The migration must be tested against a disposable clone of Production before any live rollout.
+
+This is a hard blocker for Production rollout. No database changes were made while identifying it.
