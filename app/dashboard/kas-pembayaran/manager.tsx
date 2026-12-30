@@ -33,12 +33,11 @@ const date = (value: string) => new Intl.DateTimeFormat("id-ID", {
 }).format(new Date(value.length === 10 ? value + "T00:00:00" : value));
 
 export default function CashierPaymentManager({
-  documents, payments, evidence, balances, projectBalances, supplierRefunds, canPost, today,
+  documents, payments, evidence, projectBalances, supplierRefunds, canPost, today,
 }: {
   documents: CashierAp[];
   payments: CashierPayment[];
   evidence: CashierEvidence[];
-  balances: Record<string, number>;
   projectBalances: { id: string; name: string; balance: number }[];
   supplierRefunds: CashierSupplierRefund[];
   canPost: boolean;
