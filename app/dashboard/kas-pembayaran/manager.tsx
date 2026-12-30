@@ -33,12 +33,13 @@ const date = (value: string) => new Intl.DateTimeFormat("id-ID", {
 }).format(new Date(value.length === 10 ? value + "T00:00:00" : value));
 
 export default function CashierPaymentManager({
-  documents, payments, evidence, balances, supplierRefunds, canPost, today,
+  documents, payments, evidence, balances, projectBalances, supplierRefunds, canPost, today,
 }: {
   documents: CashierAp[];
   payments: CashierPayment[];
   evidence: CashierEvidence[];
   balances: Record<string, number>;
+  projectBalances: { id: string; name: string; balance: number }[];
   supplierRefunds: CashierSupplierRefund[];
   canPost: boolean;
   today: string;
@@ -197,13 +198,24 @@ export default function CashierPaymentManager({
 
       <section className={styles.notice}>
         <strong>Pembayaran tunai melalui Kasir</strong>
-        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Pembayaran bertahap diperbolehkan selama tidak melebihi sisa kewajiban. Transfer langsung dari Bank akan diaktifkan pada tahap rekening Bank.</p>
+        <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Pembayaran bertahap diperbolehkan selama tidak melebihi sisa kewajiban. Halaman ini mencatat pembayaran tunai dari saldo Kasir Project. Pembayaran melalui rekening Bank harus dicatat pada alur Bank terpisah.</p>
       </section>
 
       <section className={styles.summary}>
-        <article><span>AP Belum Lunas</span><strong>{documents.filter((doc) => Number(doc.amount) - (paymentTotals[doc.id] ?? 0) > 0).length}</strong></article>
-        <article><span>Total Sisa Kewajiban</span><strong>{money(documents.reduce((sum, doc) => sum + Math.max(0, Number(doc.amount) - (paymentTotals[doc.id] ?? 0)), 0))}</strong></article>
-        <article><span>Saldo Kasir Project</span><strong>{money(Object.values(balances).reduce((sum, value) => sum + value, 0))}</strong></article>
+        <article><span>AP Menunggu Pembayaran</span><strong>{documents.filter((doc) => Number(doc.amount) - (paymentTotals[doc.id] ?? 0) > 0).length}</strong><small>Dokumen belum lunas</small></article>
+        <article><span>Total Sisa Kewajiban AP</span><strong>{money(documents.reduce((sum, doc) => sum + Math.max(0, Number(doc.amount) - (paymentTotals[doc.id] ?? 0)), 0))}</strong><small>Nilai yang masih harus dibayar</small></article>
+        <article><span>Refund Belum Diterima</span><strong>{supplierRefunds.filter((row) => row.remaining_amount > 0).length}</strong><small>{money(supplierRefunds.reduce((sum, row) => sum + Math.max(0, row.remaining_amount), 0))} belum diterima</small></article>
+        <article><span>Pembayaran Hari Ini</span><strong>{money(payments.filter((payment) => payment.payment_date.slice(0, 10) === today).reduce((sum, payment) => sum + Number(payment.amount), 0))}</strong><small>{payments.filter((payment) => payment.payment_date.slice(0, 10) === today).length} transaksi tercatat</small></article>
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.panelHead}><div><h2>Saldo Kasir per Project</h2><p>Hanya Project yang termasuk Area Kerja akun Kasir.</p></div></div>
+        {!projectBalances.length ? <div className={styles.empty}><p>Tidak ada Project dalam Area Kerja akun ini.</p></div> :
+          <div className={styles.projectBalances}>
+            {projectBalances.map((project) => <article className={styles.projectBalance} key={project.id}>
+              <span>{project.name}</span><strong>{money(project.balance)}</strong>
+            </article>)}
+          </div>}
       </section>
 
       {!canPost && <p className={styles.warning}>Akun ini hanya dapat melihat data. Untuk mencatat pembayaran, gunakan Role Cashier dengan izin <strong>payment.post</strong> yang aktif.</p>}
