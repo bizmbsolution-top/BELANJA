@@ -32,7 +32,7 @@ const date = (value: string | null | undefined) => value ? new Intl.DateTimeForm
 const sum = (values: Array<number | null | undefined>) => values.reduce<number>((total, value) => total + Number(value ?? 0), 0);
 const outstanding = (payment: PaymentRow) => ["Lunas", "Ditolak", "Dibatalkan"].includes(payment.status) ? 0 : Math.max(0, Number(payment.amount ?? 0) - Number(payment.paid_amount ?? 0));
 
-export default function SupplierManager({ initialSuppliers, history, taxOptions }: { initialSuppliers: Supplier[]; history: SupplierHistoryData[]; taxOptions:TaxOption[] }) {
+export default function SupplierManager({ initialSuppliers, history, taxOptions, canManage = false }: { initialSuppliers: Supplier[]; history: SupplierHistoryData[]; taxOptions:TaxOption[]; canManage?: boolean }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -129,10 +129,10 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions 
     <main className={styles.page}>
       <header className={styles.header}>
         <div><p className={styles.eyebrow}>DATA MASTER</p><h1>Supplier</h1><p>Profil, histori transaksi, piutang, dan hutang per supplier.</p></div>
-        <button className={styles.primaryButton} type="button" onClick={startNew}>+ Tambah Supplier</button>
+        {canManage && <button className={styles.primaryButton} type="button" onClick={startNew}>+ Tambah Supplier</button>}
       </header>
       {message && <p className={styles.success} role="status">{message}</p>}
-      {formOpen && <section className={styles.formCard}>
+      {canManage && formOpen && <section className={styles.formCard}>
         <div className={styles.formHeading}><div><h2>{editingId ? "Ubah Supplier" : "Tambah Supplier"}</h2><p>Data kontak supplier dan status penggunaan.</p></div><button className={styles.closeButton} type="button" onClick={() => !saving && setFormOpen(false)}>×</button></div>
         <form className={styles.form} onSubmit={handleSubmit}>
           <label className={styles.field}><span>Nama Supplier *</span><input required maxLength={160} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
@@ -229,7 +229,7 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions 
               </div>;
             })()}
           </div>
-          <footer className={styles.detailFooter}><button className={styles.secondaryButton} type="button" onClick={() => { setSelectedId(null); startEdit(selected); }}>Ubah Data Supplier</button><button className={styles.primaryButton} type="button" onClick={() => setSelectedId(null)}>Tutup</button></footer>
+          <footer className={styles.detailFooter}>{canManage && <button className={styles.secondaryButton} type="button" onClick={() => { setSelectedId(null); startEdit(selected); }}>Ubah Data Supplier</button>}<button className={styles.primaryButton} type="button" onClick={() => setSelectedId(null)}>Tutup</button></footer>
         </section>
       </div>}
       <p className={styles.footnote}>Supplier tidak dihapus permanen; nonaktifkan jika tidak digunakan lagi. Histori transaksi mengikuti tenant aktif.</p>
