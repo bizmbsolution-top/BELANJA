@@ -117,7 +117,7 @@ export default async function KasPembayaranPage() {
     return Boolean(request?.project_id && projectIds.includes(request.project_id));
   });
   const receiptEvidence = await Promise.all((refundReceiptRows ?? []).map(async row => {
-    const { data: signed, error: signedError } = await admin.storage.from("purchase-payment-evidence").createSignedUrl(row.evidence_path, 300);
+    const { data: signed, error: signedError } = await admin.storage.from("expense-payment-evidence").createSignedUrl(row.evidence_path, 300);
     if (signedError || !signed?.signedUrl) throw new Error("Bukti penerimaan refund gagal dibuka.");
     return { ...row, signed_url: signed.signedUrl };
   }));
