@@ -46,7 +46,7 @@ export default function CashierPaymentManager({
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("Belum Lunas");
-  const [activeList, setActiveList] = useState<"ap" | "refund" | "today" | "projects" | null>(null);
+  const [activeList, setActiveList] = useState<"ap" | "ap-total" | "refund" | "today" | "projects" | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(today);
@@ -205,7 +205,7 @@ export default function CashierPaymentManager({
         <button type="button" className={styles.summaryCard} aria-pressed={activeList === "ap"} onClick={() => { setActiveList("ap"); setFilter("Belum Lunas"); }}>
           <span>AP Menunggu Pembayaran</span><strong>{documents.filter((doc) => Number(doc.amount) - (paymentTotals[doc.id] ?? 0) > 0).length}</strong><small>Lihat daftar AP yang belum lunas</small>
         </button>
-        <button type="button" className={styles.summaryCard} aria-pressed={activeList === "ap"} onClick={() => { setActiveList("ap"); setFilter("Belum Lunas"); }}>
+        <button type="button" className={styles.summaryCard} aria-pressed={activeList === "ap"} onClick={() => { setActiveList("ap-total"); setFilter("Belum Lunas"); }}>
           <span>Total Sisa Kewajiban AP</span><strong>{money(documents.reduce((sum, doc) => sum + Math.max(0, Number(doc.amount) - (paymentTotals[doc.id] ?? 0)), 0))}</strong><small>Lihat rincian kewajiban yang tersisa</small>
         </button>
         <button type="button" className={styles.summaryCard} aria-pressed={activeList === "refund"} onClick={() => setActiveList("refund")}>
@@ -227,9 +227,9 @@ export default function CashierPaymentManager({
 
       {!canPost && <p className={styles.warning}>Akun ini hanya dapat melihat data. Untuk mencatat pembayaran, gunakan Role Cashier dengan izin <strong>payment.post</strong> yang aktif.</p>}
 
-      {activeList === "ap" && <section className={styles.panel}>
+      {(activeList === "ap" || activeList === "ap-total") && <section className={styles.panel}>
         <div className={styles.panelHead}>
-          <div><h2>Daftar AP Menunggu Pembayaran</h2><p>{visible.length} dokumen ditampilkan</p></div>
+          <div><h2>{activeList === "ap" ? "Daftar AP Menunggu Pembayaran" : "Rincian Total Sisa Kewajiban AP"}</h2><p>{activeList === "ap" ? "Dokumen AP yang masih perlu dibayar." : "Rincian saldo terutang per dokumen, termasuk total, pembayaran, dan sisa kewajiban."} {visible.length} dokumen ditampilkan</p></div>
           <div className={styles.filters}>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari kode, penerima, Project..." aria-label="Cari AP" />
             <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter pembayaran">
@@ -254,8 +254,8 @@ export default function CashierPaymentManager({
                   <div><small>Sisa Kewajiban</small><strong>{money(outstanding)}</strong></div>
                 </div>
                 <div className={styles.cardActions}>
-                  <button type="button" className={styles.secondary} onClick={() => openPayment(doc)}>Lihat Riwayat</button>
-                  {canPost && outstanding > 0 && <button type="button" className={styles.primary} onClick={() => openPayment(doc)}>Catat Pembayaran</button>}
+                  <button type="button" className={styles.secondary} onClick={() => openPayment(doc)}>{activeList === "ap" ? "Lihat Riwayat" : "Rincian & Riwayat"}</button>
+                  {canPost && outstanding > 0 && <button type="button" className={styles.primary} onClick={() => openPayment(doc)}>{activeList === "ap" ? "Catat Pembayaran" : "Bayar Sisa AP"}</button>}
                 </div>
               </article>;
             })}
