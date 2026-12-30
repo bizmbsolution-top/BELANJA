@@ -147,7 +147,7 @@ export default function CashierPaymentManager({
     setRefundSaving(true); setError(""); setSuccess("");
     const result = await recordSupplierRefundReceipt({
       supplierReceivableId: selectedRefund.id,
-      amount: Number(refundAmount.replace(/\\D/g, "")),
+      amount: Number(refundAmount.replace(/\D/g, "")),
       receivedAt: new Date(refundDate + "T12:00:00+07:00").toISOString(),
       paymentMethod: refundMethod,
       referenceNote: refundReference.trim(),
@@ -294,14 +294,14 @@ export default function CashierPaymentManager({
           <div className={styles.paymentForm}>
             <h3>Catat uang yang benar-benar diterima</h3>
             <label>Tanggal Penerimaan<input type="date" value={refundDate} max={today} onChange={(e) => setRefundDate(e.target.value)} /></label>
-            <label>Nominal Diterima (Rp)<input inputMode="numeric" value={refundAmount ? new Intl.NumberFormat("id-ID").format(Number(refundAmount.replace(/\\D/g,""))) : ""} onChange={(e) => setRefundAmount(e.target.value.replace(/\\D/g,""))} placeholder="Masukkan nominal" /></label>
+            <label>Nominal Diterima (Rp)<input inputMode="numeric" value={refundAmount ? new Intl.NumberFormat("id-ID").format(Number(refundAmount.replace(/\D/g,""))) : ""} onChange={(e) => setRefundAmount(e.target.value.replace(/\D/g,""))} placeholder="Masukkan nominal" /></label>
             <p className={styles.helper}>Maksimal: <strong>{money(selectedRefund.remaining_amount)}</strong>. Penerimaan bertahap diperbolehkan.</p>
             <label>Metode Penerimaan<select value={refundMethod} onChange={(e) => setRefundMethod(e.target.value as "Transfer" | "Tunai" | "Lainnya")}><option value="Transfer">Transfer</option><option value="Tunai">Tunai</option><option value="Lainnya">Lainnya</option></select></label>
             <label>Referensi / Catatan (opsional)<input maxLength={500} value={refundReference} onChange={(e) => setRefundReference(e.target.value)} placeholder="Nomor bukti atau keterangan" /></label>
             <label>Bukti penerimaan wajib (PDF/JPG/PNG · maks. 10 MB)<input type="file" accept="application/pdf,image/jpeg,image/png" disabled={refundSaving} onChange={(e) => setRefundFile(e.target.files?.[0] ?? null)} /></label>
             {refundFile && <p className={styles.helper}>File dipilih: <strong>{refundFile.name}</strong></p>}
             {error && <p className={styles.error} role="alert">{error}</p>}
-            <div className={styles.formActions}><button type="button" className={styles.secondary} disabled={refundSaving} onClick={closeRefund}>Batal</button><button type="button" className={styles.primary} disabled={refundSaving || !refundFile || !refundAmount || Number(refundAmount.replace(/\\D/g,"")) <= 0 || Number(refundAmount.replace(/\\D/g,"")) > selectedRefund.remaining_amount} onClick={submitRefund}>{refundSaving ? "Menyimpan..." : "Simpan Penerimaan"}</button></div>
+            <div className={styles.formActions}><button type="button" className={styles.secondary} disabled={refundSaving} onClick={closeRefund}>Batal</button><button type="button" className={styles.primary} disabled={refundSaving || !refundFile || !refundAmount || Number(refundAmount.replace(/\D/g,"")) <= 0 || Number(refundAmount.replace(/\D/g,"")) > selectedRefund.remaining_amount} onClick={submitRefund}>{refundSaving ? "Menyimpan..." : "Simpan Penerimaan"}</button></div>
           </div>
         </section>
       </div>}
