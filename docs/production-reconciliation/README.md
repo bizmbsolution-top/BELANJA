@@ -263,3 +263,36 @@ The structural assertion file is not a substitute for data-path testing. A dispo
 10. Cash ledger totals: DP cash debit is posted once at DP payment; receipt settlement must not post another DP debit or duplicate project-cash movement.
 
 **Status:** Phase 2 is a source-reviewed draft only. Neither Phase 1 nor Phase 2 has been executed against a database. The failed Supabase branch did not provide a usable rehearsal environment. No Production data or schema has been changed.
+
+
+## Production-specific Phase 3 draft — Cashier refund receipt and Project cash ledger
+
+A third review-only SQL draft was added:
+
+- `drafts/20261230170000_production_supplier_refund_cashier_ledger.sql`
+- `drafts/verify_production_supplier_refund_cashier_ledger.sql`
+
+This draft is deliberately different from the Restore refund migration:
+- It does not re-add `source_return_credit_id`, its FK, or the exactly-one-source check because Phase 1 already creates them.
+- It adds the refund receipt table with tenant-composite supplier and receivable FKs.
+- It adds `project_cash_ledger.supplier_refund_receipt_id` and expands the source check from five to six mutually exclusive sources.
+- It creates a unique ledger index per refund receipt, so a receipt cannot create two Project cash credits.
+- It uses the existing private `expense-payment-evidence` bucket used by the Cashier server action; no new bucket is created.
+- It adds the Return-decision trigger, the Return-balance synchronization trigger, and the audited refund receipt RPC.
+- The RPC resolves the originating Project from the Return's source purchase request and atomically creates the refund receipt and one positive Project cash credit.
+- Backfill of existing refund decisions is guarded: if any historical row has no verifiable active tenant member/Platform Owner as its original actor, the migration stops rather than inventing an actor identity.
+
+The application server action confirms the intended behavior: only Cashier (or tenant Superadmin) can record the receipt; it checks project scope, requires evidence, uploads to the existing evidence bucket, and calls the seven-argument refund RPC. The database RPC remains service-role-only.
+
+### Refund settlement invariants to test
+
+- Cash receipt and supplier offset reduce the same `supplier_receivables.remaining_amount` balance.
+- The Return credit mirrors that balance and reaches `refunded` only at zero.
+- Cash receipt creates exactly one positive Project cash ledger entry.
+- An offset creates no cash ledger entry.
+- No refund receipt can exceed remaining AR.
+- A DP-origin receivable cannot be recorded through the Return refund receipt RPC.
+- Cashier cannot record a refund outside their permitted Project scope (enforced by the server action).
+- A transaction failure must leave no receipt, no cash ledger entry, and no reduced AR balance.
+
+**Status:** Phase 3 is a draft only and has not been executed. It depends on Phase 1 and Phase 2. No Production DDL or data writes have occurred.
