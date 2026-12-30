@@ -1,4 +1,4 @@
-# Tax master code reconciliation — blocker before Production migration
+# Tax master code reconciliation — confirmed business rules
 
 Date: 2026-12-30  
 Reference branch inspected: `migration/restore-tax-master-reconcile-20261223`  
@@ -29,7 +29,18 @@ Candidate list:
 5. PPH4(2)
 6. METERAI
 
-Therefore, candidate code must be reconciled: replace PPH22 with PPH21 and METERAI with BM (Bea Masuk). Do not treat BM as Bea Meterai. Keep this canonical list consistent across master UI, AR/AP selectors, validation, snapshots, and migration/RPC logic.
+Candidate code must be reconciled: replace PPH22 with PPH21 and METERAI with BM (Bea Masuk). Do not treat BM as Bea Meterai. Keep the canonical list consistent across master UI, AR/AP selectors, validation, snapshots, and migration/RPC logic.
+
+## Confirmed selection behavior
+
+The user confirmed:
+- No tax is automatically selected or applied as a default.
+- Tax selection is optional for each transaction; the user explicitly chooses the applicable tax component(s) when creating/finalizing the transaction.
+- This applies to all six codes, including PPNBM and BM (Bea Masuk). Neither PPNBM nor BM may be auto-applied.
+- The UI must allow the user to choose the relevant tax for the transaction rather than silently assuming a tax applies.
+- If no tax is selected, the transaction proceeds without tax additions or deductions.
+
+Implementation implication: do not enforce mandatory PPh on AR finalization. Preserve explicit user selection and persist transaction-time tax snapshots so later master edits do not rewrite historical transactions. The tax component's configured AR/AP applicability and treatment should determine where it is offered and how it is calculated; do not infer that every tax applies to every transaction type merely because it is in the canonical master list.
 
 ## Restore data observed
 
@@ -44,19 +55,21 @@ Restore schema permits broad `tax_type` values `PPN`, `PPH`, `OTHER`; it does no
 ## RPC and behavior findings
 
 The Restore tax RPC migration:
-- permits optional tax selection in its schema comments and does not require any tax selection at BA finalization;
+- permits zero selected tax components at BA finalization;
 - validates selected AR components against customer-tax assignments;
-- calculates additions and withholding from the selected component snapshots;
+- calculates additions and withholding from selected component snapshots;
 - stores tax lines and computes initial AR as gross + additions - deductions;
 - stores AP tax additions/withholding and net paid amount when paying a purchase payment.
 
-The RPC counts selected withholding components with `tax_type='PPH'` for the legacy PPh snapshot fields. If the final business model requires a mandatory PPh component, the current RPC logic does not enforce that requirement (it allows zero selected tax components). This must be resolved against the latest approved business rule before migration.
+The current RPC permits zero selections, which matches the confirmed optional/no-default rule. It still needs code reconciliation and verification that PPH21 and BM (Bea Masuk) are correctly classified and that PPNBM/BM can be explicitly selected where their AR/AP applicability is configured.
 
-## Remaining decisions before code/schema changes
+## Remaining implementation checks
 
-1. Confirm whether PPh is optional per transaction (as the current tax selection flow says) or mandatory for AR finalization (as a separate legacy business-rule document says).
-2. Confirm whether PPNBM and BM (Bea Masuk) should both be applicable to AR and AP, or have distinct applicability/treatments. The current generic UI applies one selected treatment to both AR and AP; that may be too coarse if the intended tax treatment differs by side.
+1. Reconcile all candidate code constants, labels, validation, and tax snapshots to the six canonical codes.
+2. Verify AR/AP applicability and treatment configuration is respected by selectors for all six codes, including PPNBM and BM; no component is preselected.
+3. Verify zero-tax transactions, single-tax selection, and multiple-tax selection calculate correctly and retain immutable transaction snapshots.
+4. Verify PPh legacy snapshot fields correctly recognize PPH21, PPH23, and PPH4(2) according to configured treatment rather than relying on an overly broad or incorrect code assumption.
 
 ## Safety
 
-The canonical six tax codes are now confirmed, but the two behavioral decisions above remain open. No application code or database was changed in this update. No Restore or Production writes were made. No migration or deployment was run. Do not deploy the candidate tax implementation to Production until the remaining behavior is reconciled and RPC logic is verified.
+The canonical six tax codes and no-default/optional-selection behavior are confirmed. No application code or database was changed in this documentation update. No Restore or Production writes were made. No migration or deployment was run. Do not deploy the candidate tax implementation to Production until code and RPC reconciliation is completed and verified.
