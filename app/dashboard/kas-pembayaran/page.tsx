@@ -179,7 +179,6 @@ export default async function KasPembayaranPage() {
     documents={documents}
     payments={payments}
     evidence={evidence}
-    balances={balances}
     projectBalances={projects.map((project) => ({ id: project.id, name: project.name, balance: balances[project.id] ?? 0 }))}
     supplierRefunds={supplierRefunds}
     canPost={canPost}
