@@ -127,3 +127,40 @@ A read-only comparison of the live function definitions found a critical mismatc
 **Required remediation:** author a new, explicit Production reconciliation migration for the purchase receipt RPC based on the verified business rules and the exact Production baseline. Do not use a text-replacement patch or assume the Restore function can be installed without reviewing every referenced table, column, constraint, and audit value. The migration must be tested against a disposable clone of Production before any live rollout.
 
 This is a hard blocker for Production rollout. No database changes were made while identifying it.
+
+
+## Rehearsal environment issue — 30 Dec 2026
+
+A disposable Supabase development branch was requested from the Production project after the user approved the quoted hourly branch cost. Supabase reported the branch as `MIGRATIONS_FAILED`; the preview project status was healthy, but the branch project reference could not be resolved for database inspection. The failed branch was deleted to stop hourly charges.
+
+The platform response did not expose the failing migration name or PostgreSQL error, so the failure cause is **not yet established**. Do not label any particular migration as the cause without a captured error. A future rehearsal must first obtain the exact migration failure detail or use a separately provisioned disposable database with a verified Production schema baseline. The failed branch did not receive the proposed reconciliation package, and no Production DDL was run.
+
+## Exact Production RPC baseline captured
+
+A read-only capture against Production reconfirmed the live signature and body of:
+
+`complete_purchase_receipt_with_supplier_credit_and_split_with_a(uuid,uuid,numeric,numeric,text,uuid)`
+
+The live implementation:
+- has six arguments and no `real_price_per_kg` argument;
+- calculates accepted purchase cost using `v_request.price_per_kg`;
+- applies the existing `purchase_return_supplier_credits` replacement credit;
+- creates one `purchase_payment_requests` row;
+- creates the inventory lot and movement;
+- does not read or settle a paid DP;
+- does not apply `supplier_receivables` offsets;
+- does not create a DP overpayment receivable.
+
+The Production source constraint on `project_cash_ledger` currently enforces exactly one of four sources: `fund_request_id`, `expense_id`, `purchase_payment_request_id`, and `expense_payment_id`. It has no DP or refund receipt source column. Production's `purchase_requests_status_check` permits only `Menunggu Barang`, `Selesai`, and `Dibatalkan`. The live audit action/entity allow-lists also do not yet include the DP and supplier-receivable events/entities required by the newer flow.
+
+A new read-only capture script, `production_rpc_reconciliation_capture.sql`, has been added. It exports the exact live RPC definitions, owners, security settings, ACLs, relevant table columns, and constraints into one JSON result. This should be run and archived before authoring any `CREATE OR REPLACE FUNCTION` migration.
+
+## Next safe engineering step
+
+Do not retry the failed branch blindly and do not run the Restore migrations directly on Production. First obtain a reliable disposable Production schema baseline, then implement in this order:
+1. Production-specific DP and supplier-receivable tables/constraints and audit allow-lists.
+2. An explicit replacement receipt RPC reconciled against the captured Production body, preserving its receipt evidence checks, Return credit application, lot creation, payment request creation, and audit semantics while adding real-price, DP, and same-supplier offset behavior.
+3. Purchase payment and refund receipt RPCs plus their exact ledger-source extensions.
+4. Tax and draft migrations after separately reconciling their complete dependencies and RPCs.
+
+Every stage must be tested with rollback-safe fixtures and invariant assertions before the next stage. No Production changes are authorized by this preparation work.
