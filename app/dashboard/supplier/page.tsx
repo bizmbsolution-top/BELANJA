@@ -110,5 +110,5 @@ export default async function SupplierPage() {
     } as SupplierHistoryData;
   });
 
-  return <SupplierManager initialSuppliers={suppliers} history={history} taxOptions={taxOptions ?? []} />;
+  return <SupplierManager initialSuppliers={suppliers} history={history} taxOptions={(taxOptions ?? []).filter(t => (t.tax_type==="PPN" && t.tax_direction==="input") || (t.tax_type==="PPH" && t.tax_direction==="withholding"))} canManage={canManageSuppliers} />;
 }
