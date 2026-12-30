@@ -545,8 +545,40 @@ export async function setPurchaseReturnCreditDecision(creditId: string, decision
       p_credit_id: creditId, p_decision: decision, p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId,
     });
     if (error || !data) return { ok: false, error: error?.message || "Keputusan penyelesaian Return gagal disimpan." };
+
+    if (decision === "refund") {
+      const admin = createAdminClient();
+      const { data: credit } = await admin.from("purchase_return_supplier_credits")
+        .select("id,purchase_return_id,source_purchase_request_id,supplier_id,credit_amount")
+        .eq("tenant_id", actor.tenantId).eq("id", creditId).maybeSingle();
+      if (credit) {
+        const [{ data: request }, { data: supplier }, { data: returnDoc }, { data: receivable }] = await Promise.all([
+          admin.from("purchase_requests").select("id,code,project_id").eq("tenant_id", actor.tenantId).eq("id", credit.source_purchase_request_id).maybeSingle(),
+          admin.from("suppliers").select("name").eq("tenant_id", actor.tenantId).eq("id", credit.supplier_id).maybeSingle(),
+          admin.from("purchase_returns").select("code").eq("tenant_id", actor.tenantId).eq("id", credit.purchase_return_id).maybeSingle(),
+          admin.from("supplier_receivables").select("id").eq("tenant_id", actor.tenantId).eq("source_return_credit_id", credit.id).maybeSingle(),
+        ]);
+        if (request?.project_id && receivable?.id) {
+          await notifyTenantRoles({
+            tenantId: actor.tenantId,
+            actorUserId: actor.userId,
+            recipientRoles: ["Cashier"],
+            eventKey: "purchase_return.refund_pending",
+            title: "Refund Supplier Menunggu Penerimaan",
+            body: `Supplier ${supplier?.name ?? "Supplier"} · Return ${returnDoc?.code ?? "Return"} · Rp${new Intl.NumberFormat("id-ID").format(Number(credit.credit_amount))}`,
+            entityType: "supplier_receivable",
+            entityId: receivable.id,
+            projectId: request.project_id,
+            targetPath: "/dashboard/kas-pembayaran?tab=supplier-refunds",
+          });
+        }
+      }
+    }
+
     revalidatePath("/dashboard/retur-pembelian");
     revalidatePath("/dashboard/pembelian");
+    revalidatePath("/dashboard/supplier");
+    revalidatePath("/dashboard/kas-pembayaran");
     return { ok: true, id: data as string };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Keputusan penyelesaian Return gagal." };
