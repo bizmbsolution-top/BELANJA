@@ -194,7 +194,7 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
   if(taxIds.length){
    const {data:links,error:linkError}=await admin.from("customer_tax_components").select("component_id").eq("tenant_id",actor.tenantId).eq("customer_id",order.customer_id).in("component_id",taxIds);
    const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id,code,tax_type,tax_direction,ar_tax_treatment").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).is("customer_id",null).in("id",taxIds);
-   if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length||(components??[]).some(x=>!((["PPN","PPNBM","METERAI"].includes(x.code)&&x.ar_tax_treatment==="add")||(["PPH22","PPH23","PPH4(2)"].includes(x.code)&&x.ar_tax_treatment==="withhold"))))return{ok:false,error:"Pajak harus aktif, tersedia untuk AR, dan telah dipilih pada Master Customer."};
+   if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length||(components??[]).some(x=>!((["PPN","PPNBM","BM"].includes(x.code)&&x.ar_tax_treatment==="add")||(["PPH21","PPH23","PPH4(2)"].includes(x.code)&&x.ar_tax_treatment==="withhold"))))return{ok:false,error:"Pajak harus aktif, tersedia untuk AR, dan telah dipilih pada Master Customer."};
   }
   const {data:allocs,error:ae}=await admin.from("sales_order_lot_allocations").select("source_warehouse_id").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
   if(ae||!allocs?.length)return{ok:false,error:"Alokasi Lot transaksi tidak ditemukan."};
