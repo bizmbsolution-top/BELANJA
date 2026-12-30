@@ -2,12 +2,13 @@ import { requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import SupplierManager, { type Supplier, type SupplierHistoryData } from "./supplier-manager";
 
-const SUPPLIER_ROLES = ["Procurement", "Finance", "Management"] as const;
+const SUPPLIER_ROLES = ["Procurement", "Cashier", "Finance", "Management"] as const;
 
 export default async function SupplierPage() {
   const context = await requireAnyRole(SUPPLIER_ROLES);
   const admin = createAdminClient();
   const tenantId = context.tenantId;
+  const canManageSuppliers = context.tenantRole === "superadmin" || context.activeRole === "Procurement";
 
   const { data: supplierRows, error } = await admin
     .from("suppliers")
@@ -28,7 +29,7 @@ export default async function SupplierPage() {
   for (const link of taxLinks ?? []) taxIdsBySupplier.set(link.supplier_id, [...(taxIdsBySupplier.get(link.supplier_id) ?? []), link.component_id]);
   const suppliers = (supplierRows ?? []).map(s => ({...s, tax_component_ids: taxIdsBySupplier.get(s.id) ?? []})) as Supplier[];
   const supplierIds = suppliers.map((row) => row.id);
-  if (!supplierIds.length) return <SupplierManager initialSuppliers={[]} history={[]} taxOptions={(taxOptions ?? []).filter(t => (t.tax_type==="PPN" && t.tax_direction==="input") || (t.tax_type==="PPH" && t.tax_direction==="withholding"))} />;
+  if (!supplierIds.length) return <SupplierManager initialSuppliers={[]} history={[]} taxOptions={(taxOptions ?? []).filter(t => (t.tax_type==="PPN" && t.tax_direction==="input") || (t.tax_type==="PPH" && t.tax_direction==="withholding"))} canManage={canManageSuppliers} />;
 
   const { data: purchaseRows, error: purchaseError } = await admin
     .from("purchase_requests")
