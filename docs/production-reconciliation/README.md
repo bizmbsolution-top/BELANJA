@@ -206,3 +206,19 @@ The DP draft expands that to five mutually exclusive sources. It does not add th
 - Do not deploy this foundation by itself to Production because the app and transaction RPCs are not yet reconciled.
 
 **Status:** Phase 1 SQL is a first Production-specific draft for code review only. It has not passed database execution or transaction rehearsal. Phase 2 (explicit purchase receipt RPC replacement) remains blocked until the full RPC and schema rehearsal environment is available.
+
+
+## Additional RPC/constraint issue found during Restore comparison
+
+The Restore receipt RPC automatically allocates any outstanding same-supplier receivable against the next accepted purchase, regardless of its decision status. When an allocation exhausts a receivable, the function changes its status to `Habis Digunakan`. The original foundation constraint, however, requires every status other than `Menunggu Konfirmasi Supplier` to have `decided_at` and `decided_by`. An automatically consumed receivable may not have an explicit supplier decision, so this combination can fail the check constraint and abort the receipt transaction.
+
+The Production-specific foundation draft therefore adjusts the status invariant:
+- `Menunggu Konfirmasi Supplier`: decision fields must both be null.
+- `Disetujui` or `Ditolak`: decision fields must both be populated.
+- `Habis Digunakan`: decision fields may both be null (auto-consumed) or both populated (previously decided, then consumed); a half-populated pair is never allowed.
+
+This preserves the Restore flow's automatic same-supplier allocation semantics without falsely recording supplier approval. The structural assertion script now checks for the revised status constraint. This fix is a draft only and still needs execution against the rehearsal database.
+
+## Return refund migration must be split for the Production-specific foundation
+
+The existing `20261230120000_supplier_return_refund_receivable_flow.sql` cannot be run after the new Phase 1 draft unchanged: it unconditionally adds `source_return_credit_id`, its FK, and its source constraint, which Phase 1 already creates. The Production rollout must use a separate follow-up refund migration that creates the refund receipt table, synchronization triggers, refund receipt RPC, and cash ledger linkage only, while omitting duplicate receivable schema alterations. This is an explicit compatibility requirement, not an optional cleanup.
