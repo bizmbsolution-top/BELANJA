@@ -164,3 +164,45 @@ Do not retry the failed branch blindly and do not run the Restore migrations dir
 4. Tax and draft migrations after separately reconciling their complete dependencies and RPCs.
 
 Every stage must be tested with rollback-safe fixtures and invariant assertions before the next stage. No Production changes are authorized by this preparation work.
+
+
+## Production-specific Phase 1 draft — DP and unified supplier receivable foundation
+
+A new **review-only** SQL draft was added under `docs/production-reconciliation/drafts/`:
+
+- `20261230150000_production_dp_supplier_receivable_foundation.sql`
+- `verify_dp_supplier_receivable_foundation.sql`
+
+It is deliberately outside `supabase/migrations/`, so it cannot be applied accidentally by the normal migration runner. It has **not** been executed on any database.
+
+### Adaptations from the Restore migration
+
+The draft uses the live Production dependency baseline and makes these changes:
+- Creates tenant-composite indexes for the existing Production purchase request, receipt, and Return-credit tables.
+- Adds the DP request and private evidence metadata tables.
+- Creates one shared `supplier_receivables` table that supports exactly one of two source forms: (a) DP plus receipt, or (b) Return credit. This allows the existing supplier refund design to reuse the same AR balance without synthetic DP/receipt rows.
+- Adds same-tenant allocation rows and indexes for later same-supplier offset logic.
+- Extends the current four-source project cash check with the fifth DP source. The refund receipt source is intentionally deferred until its table and RPC are introduced in a later stage.
+- Extends Production's audit allow-lists for the DP/receivable events used by the existing reviewed RPC design.
+- Enables RLS and removes direct browser-role table grants; access remains through server actions using the service role.
+- Creates the private DP evidence bucket only if absent and raises an exception if an existing bucket has incompatible settings.
+
+### Additional live baseline detail
+
+Production's `enforce_tenant_row_isolation()` trigger is present. It derives and verifies tenant membership using actor fields and explicit tenant IDs. The new draft explicitly supplies `tenant_id` in every new transaction/audit write; it does not rely on the trigger to infer a tenant from a composite foreign key.
+
+Production's current `project_cash_ledger_source_check` was confirmed to be exactly:
+`num_nonnulls(fund_request_id, expense_id, purchase_payment_request_id, expense_payment_id) = 1`.
+The DP draft expands that to five mutually exclusive sources. It does not add the refund receipt source prematurely.
+
+### Review gates before this draft can become an executable migration
+
+- Confirm no existing object with a conflicting shape appears between this capture and rehearsal.
+- Verify all unique composite indexes can be created without duplicate-data errors.
+- Verify RLS/service-role grants and the private bucket settings.
+- Run `verify_dp_supplier_receivable_foundation.sql` on a disposable rehearsal database after applying the draft.
+- Test DP lifecycle and Return refund source creation, including tenant isolation, before adding transaction RPCs.
+- Review the audit action/entity list against every literal emitted by all planned RPCs; no action may be omitted.
+- Do not deploy this foundation by itself to Production because the app and transaction RPCs are not yet reconciled.
+
+**Status:** Phase 1 SQL is a first Production-specific draft for code review only. It has not passed database execution or transaction rehearsal. Phase 2 (explicit purchase receipt RPC replacement) remains blocked until the full RPC and schema rehearsal environment is available.
