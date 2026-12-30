@@ -47,7 +47,7 @@ export default async function SupplierPage() {
     purchaseIds.length
       ? admin.from("purchase_receipts").select("id, code, purchase_request_id, receipt_date, status, gross_purchase_amount, supplier_credit_amount, net_purchase_amount, real_price_per_kg, accepted_weight_kg, rejected_weight_kg, created_at").eq("tenant_id", tenantId).in("purchase_request_id", purchaseIds).order("created_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
-    admin.from("supplier_receivables").select("id, supplier_id, original_amount, remaining_amount, status, supplier_decision_note, created_at, source_receipt_id, source_down_payment_id").eq("tenant_id", tenantId).in("supplier_id", supplierIds).order("created_at", { ascending: false }),
+    admin.from("supplier_receivables").select("id, supplier_id, original_amount, remaining_amount, status, supplier_decision_note, created_at, source_receipt_id, source_down_payment_id, source_return_credit_id").eq("tenant_id", tenantId).in("supplier_id", supplierIds).order("created_at", { ascending: false }),
     admin.from("purchase_down_payment_requests").select("id, supplier_id, purchase_request_id, code, amount, paid_amount, status, requested_at, paid_at").eq("tenant_id", tenantId).in("supplier_id", supplierIds).order("requested_at", { ascending: false }),
     admin.from("purchase_return_supplier_credits").select("id, supplier_id, credit_amount, remaining_amount, status, decision, created_at").eq("tenant_id", tenantId).in("supplier_id", supplierIds).order("created_at", { ascending: false }),
     projectIds.length
@@ -81,6 +81,13 @@ export default async function SupplierPage() {
 
   if (paymentResult.error || allocationResult.error) throw new Error("Histori pembayaran supplier gagal dimuat.");
 
+  const { data: refundReceiptRows, error: refundReceiptError } = receivableIds.length
+    ? await admin.from("supplier_refund_receipts")
+        .select("id,supplier_receivable_id,amount,received_at,payment_method,reference_note,evidence_path")
+        .eq("tenant_id", tenantId).in("supplier_receivable_id", receivableIds).order("received_at", { ascending: false })
+    : { data: [], error: null };
+  if (refundReceiptError) throw new Error("Riwayat penerimaan refund supplier gagal dimuat.");
+
   const history: SupplierHistoryData[] = suppliers.map((supplier) => {
     const supplierPurchases = purchases.filter((row) => row.supplier_id === supplier.id);
     const supplierPurchaseIds = supplierPurchases.map((row) => row.id);
@@ -95,6 +102,7 @@ export default async function SupplierPage() {
       payments: (paymentResult.data ?? []).filter((row) => supplierReceiptIds.includes(row.receipt_id)),
       receivables: supplierReceivables,
       allocations: (allocationResult.data ?? []).filter((row) => supplierReceivableIds.includes(row.supplier_receivable_id)),
+      refundReceipts: (refundReceiptRows ?? []).filter((row) => supplierReceivableIds.includes(row.supplier_receivable_id)),
       downPayments: (dpResult.data ?? []).filter((row) => row.supplier_id === supplier.id),
       returnCredits: (creditResult.data ?? []).filter((row) => row.supplier_id === supplier.id),
       projects: projectResult.data ?? [],
