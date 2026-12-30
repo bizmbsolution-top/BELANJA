@@ -222,3 +222,44 @@ This preserves the Restore flow's automatic same-supplier allocation semantics w
 ## Return refund migration must be split for the Production-specific foundation
 
 The existing `20261230120000_supplier_return_refund_receivable_flow.sql` cannot be run after the new Phase 1 draft unchanged: it unconditionally adds `source_return_credit_id`, its FK, and its source constraint, which Phase 1 already creates. The Production rollout must use a separate follow-up refund migration that creates the refund receipt table, synchronization triggers, refund receipt RPC, and cash ledger linkage only, while omitting duplicate receivable schema alterations. This is an explicit compatibility requirement, not an optional cleanup.
+
+
+## Production-specific Phase 2 draft — real-price receipt settlement RPC
+
+A second review-only SQL draft was added:
+
+- `drafts/20261230160000_production_receipt_settlement_rpc.sql`
+- `drafts/verify_production_receipt_settlement_rpc.sql`
+
+The draft preserves the exact six-argument function signature used by the current app server action:
+`complete_purchase_receipt_with_supplier_credit_and_split_with_a(uuid,uuid,numeric,numeric,text,uuid)`.
+
+The current app saves `real_price_per_kg` on the receipt Draft row before calling this RPC; it does not pass real price as an RPC argument. The draft therefore adds `purchase_receipts.real_price_per_kg numeric(18,2)` and reads the persisted snapshot, matching the current app call contract.
+
+The function draft explicitly preserves and reconciles:
+- weight/value evidence requirements and accepted/rejected weight balancing;
+- real price validation and accepted-goods cost calculation;
+- Return replacement credit as a separate lifecycle;
+- paid DP settlement and DP overpayment receivable creation;
+- same-tenant, same-supplier receivable allocation, including Return-origin receivables;
+- one net purchase payment request, one inventory lot, and one inventory movement;
+- audit events for receipt, lot, payment, DP settlement, and receivable allocation;
+- the full-rejection PO close trigger and its audit event.
+
+It retains invoker security (not `SECURITY DEFINER`) and grants execution only to `service_role`, matching the Production baseline's security model. This must still be checked against the actual application service-role call and all dependent table policies in rehearsal.
+
+### Additional transaction-level tests required
+
+The structural assertion file is not a substitute for data-path testing. A disposable rehearsal must test at least:
+1. No DP, no Return credit, accepted goods: gross = net and exactly one payment request/lot/movement.
+2. Paid DP smaller than gross: DP is subtracted once and only the remainder becomes AP payment.
+3. Paid DP larger than accepted goods: no negative payment; excess becomes one supplier AR receivable.
+4. All goods rejected with paid DP: PO closes, no inventory lot/payment request is created, and the full DP becomes one supplier AR receivable.
+5. Return replacement credit: only same-supplier replacement credit is consumed, with exact remaining credit.
+6. Existing Return refund AR: only the same supplier's outstanding receivable is allocated, and refund credit balance synchronizes after the allocation.
+7. Partial offset: the unused supplier receivable balance carries forward without duplicate allocation.
+8. A different supplier's receivable is never consumed.
+9. Evidence missing, real price missing, invalid weight split, or duplicate finalization: transaction fails without partial writes.
+10. Cash ledger totals: DP cash debit is posted once at DP payment; receipt settlement must not post another DP debit or duplicate project-cash movement.
+
+**Status:** Phase 2 is a source-reviewed draft only. Neither Phase 1 nor Phase 2 has been executed against a database. The failed Supabase branch did not provide a usable rehearsal environment. No Production data or schema has been changed.
