@@ -46,6 +46,7 @@ export default function CashierPaymentManager({
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("Belum Lunas");
+  const [activeList, setActiveList] = useState<"ap" | "refund" | "today" | "projects" | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(today);
@@ -200,26 +201,33 @@ export default function CashierPaymentManager({
         <p>Setiap pembayaran mengurangi saldo Kasir Project satu kali. Pembayaran bertahap diperbolehkan selama tidak melebihi sisa kewajiban. Halaman ini mencatat pembayaran tunai dari saldo Kasir Project. Pembayaran melalui rekening Bank harus dicatat pada alur Bank terpisah.</p>
       </section>
 
-      <section className={styles.summary}>
-        <article><span>AP Menunggu Pembayaran</span><strong>{documents.filter((doc) => Number(doc.amount) - (paymentTotals[doc.id] ?? 0) > 0).length}</strong><small>Dokumen belum lunas</small></article>
-        <article><span>Total Sisa Kewajiban AP</span><strong>{money(documents.reduce((sum, doc) => sum + Math.max(0, Number(doc.amount) - (paymentTotals[doc.id] ?? 0)), 0))}</strong><small>Nilai yang masih harus dibayar</small></article>
-        <article><span>Refund Belum Diterima</span><strong>{supplierRefunds.filter((row) => row.remaining_amount > 0).length}</strong><small>{money(supplierRefunds.reduce((sum, row) => sum + Math.max(0, row.remaining_amount), 0))} belum diterima</small></article>
-        <article><span>Pembayaran Hari Ini</span><strong>{money(payments.filter((payment) => payment.payment_date.slice(0, 10) === today).reduce((sum, payment) => sum + Number(payment.amount), 0))}</strong><small>{payments.filter((payment) => payment.payment_date.slice(0, 10) === today).length} transaksi tercatat</small></article>
+      <section className={styles.summary} aria-label="Filter ringkasan Kasir">
+        <button type="button" className={styles.summaryCard} aria-pressed={activeList === "ap"} onClick={() => { setActiveList("ap"); setFilter("Belum Lunas"); }}>
+          <span>AP Menunggu Pembayaran</span><strong>{documents.filter((doc) => Number(doc.amount) - (paymentTotals[doc.id] ?? 0) > 0).length}</strong><small>Lihat daftar AP yang belum lunas</small>
+        </button>
+        <button type="button" className={styles.summaryCard} aria-pressed={activeList === "ap"} onClick={() => { setActiveList("ap"); setFilter("Belum Lunas"); }}>
+          <span>Total Sisa Kewajiban AP</span><strong>{money(documents.reduce((sum, doc) => sum + Math.max(0, Number(doc.amount) - (paymentTotals[doc.id] ?? 0)), 0))}</strong><small>Lihat rincian kewajiban yang tersisa</small>
+        </button>
+        <button type="button" className={styles.summaryCard} aria-pressed={activeList === "refund"} onClick={() => setActiveList("refund")}>
+          <span>Refund Belum Diterima</span><strong>{supplierRefunds.filter((row) => row.remaining_amount > 0).length}</strong><small>{money(supplierRefunds.reduce((sum, row) => sum + Math.max(0, row.remaining_amount), 0))} · Lihat daftar refund</small>
+        </button>
+        <button type="button" className={styles.summaryCard} aria-pressed={activeList === "today"} onClick={() => setActiveList("today")}>
+          <span>Pembayaran Hari Ini</span><strong>{money(payments.filter((payment) => payment.payment_date.slice(0, 10) === today).reduce((sum, payment) => sum + Number(payment.amount), 0))}</strong><small>{payments.filter((payment) => payment.payment_date.slice(0, 10) === today).length} transaksi · Lihat daftar</small>
+        </button>
+        <button type="button" className={styles.summaryCard} aria-pressed={activeList === "projects"} onClick={() => setActiveList("projects")}>
+          <span>Saldo Kasir per Project</span><strong>{money(projectBalances.reduce((sum, project) => sum + project.balance, 0))}</strong><small>Lihat saldo per Project sesuai Area Kerja</small>
+        </button>
       </section>
 
-      <section className={styles.panel}>
-        <div className={styles.panelHead}><div><h2>Saldo Kasir per Project</h2><p>Hanya Project yang termasuk Area Kerja akun Kasir.</p></div></div>
+      {activeList === "projects" && <section className={styles.panel}>
+        <div className={styles.panelHead}><div><h2>Saldo Kasir per Project</h2><p>Hanya Project yang termasuk Area Kerja akun Kasir.</p></div><button type="button" className={styles.secondary} onClick={() => setActiveList(null)}>Tutup daftar</button></div>
         {!projectBalances.length ? <div className={styles.empty}><p>Tidak ada Project dalam Area Kerja akun ini.</p></div> :
-          <div className={styles.projectBalances}>
-            {projectBalances.map((project) => <article className={styles.projectBalance} key={project.id}>
-              <span>{project.name}</span><strong>{money(project.balance)}</strong>
-            </article>)}
-          </div>}
-      </section>
+          <div className={styles.projectBalances}>{projectBalances.map((project) => <article className={styles.projectBalance} key={project.id}><span>{project.name}</span><strong>{money(project.balance)}</strong></article>)}</div>}
+      </section>}
 
       {!canPost && <p className={styles.warning}>Akun ini hanya dapat melihat data. Untuk mencatat pembayaran, gunakan Role Cashier dengan izin <strong>payment.post</strong> yang aktif.</p>}
 
-      <section className={styles.panel}>
+      {activeList === "ap" && <section className={styles.panel}>
         <div className={styles.panelHead}>
           <div><h2>Daftar AP Menunggu Pembayaran</h2><p>{visible.length} dokumen ditampilkan</p></div>
           <div className={styles.filters}>
@@ -253,9 +261,9 @@ export default function CashierPaymentManager({
             })}
           </div>
         }
-      </section>
+      </section>}
 
-      <section className={styles.panel}>
+      {activeList === "refund" && <section className={styles.panel}>
         <div className={styles.panelHead}>
           <div><h2>Refund dari Supplier</h2><p>Uang pengembalian yang diterima Kasir, termasuk penerimaan bertahap dan bukti.</p></div>
           <span className={styles.pending}>{supplierRefunds.filter(row => row.remaining_amount > 0).length} belum selesai</span>
@@ -293,7 +301,21 @@ export default function CashierPaymentManager({
             })}
           </div>
         }
-      </section>
+      </section>}
+
+      {activeList === "today" && <section className={styles.panel}>
+        <div className={styles.panelHead}><div><h2>Riwayat Pembayaran Hari Ini</h2><p>Transaksi pembayaran AP pada {today}.</p></div><button type="button" className={styles.secondary} onClick={() => setActiveList(null)}>Tutup daftar</button></div>
+        {!payments.filter(payment => payment.payment_date.slice(0, 10) === today).length ? <div className={styles.empty}><h3>Belum ada pembayaran hari ini</h3><p>Transaksi yang dicatat hari ini akan tampil di sini.</p></div> :
+          <div className={styles.cards}>{payments.filter(payment => payment.payment_date.slice(0, 10) === today).map(payment => {
+            const doc = documents.find(item => item.id === payment.expense_id);
+            return <article className={styles.apCard} key={payment.id}>
+              <div className={styles.cardTop}><div><strong>{doc?.code ?? "AP"}</strong><span>{doc?.project_name ?? "Project"} · {date(payment.payment_date)}</span></div><span className={styles.paid}>Tercatat</span></div>
+              <p className={styles.recipient}>{doc?.recipient_name ?? "Penerima"}</p>
+              <div className={styles.amountGrid}><div><small>Nominal dibayar</small><strong>{money(Number(payment.amount))}</strong></div><div><small>Referensi</small><strong>{payment.payment_reference || "—"}</strong></div></div>
+              <div className={styles.cardActions}><button type="button" className={styles.secondary} onClick={() => doc && openPayment(doc)}>Lihat Riwayat</button></div>
+            </article>;
+          })}</div>}
+      </section>}
 
       {selectedRefund && <div className={styles.modalBackdrop} role="presentation" onClick={closeRefund}>
         <section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="refund-title" onClick={(e) => e.stopPropagation()}>
