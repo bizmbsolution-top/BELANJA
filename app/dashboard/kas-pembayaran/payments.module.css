@@ -122,3 +122,14 @@
 :global([data-theme="dark"]) .selectedEvidencePreview>small {
   color: #aab8cc;
 }
+/* KPI dashboard and scoped project cash balances */
+.summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+.summary article small{font-size:10px;color:var(--muted,#62718a);line-height:1.45}
+.projectBalances{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.projectBalance{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 13px;border:1px solid var(--line,#e5eaf2);border-radius:9px;background:#f8faff;min-width:0}
+.projectBalance span{font-size:11px;color:var(--muted,#62718a);font-weight:700;overflow-wrap:anywhere}
+.projectBalance strong{font-size:12px;white-space:nowrap}
+:global([data-theme="dark"]) .projectBalance{background:#1c2b42;border-color:#43536c}
+:global([data-theme="dark"]) .summary article small{color:#aab8cc}
+@media(max-width:980px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.projectBalances{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.summary{grid-template-columns:1fr}.projectBalances{grid-template-columns:1fr}}
