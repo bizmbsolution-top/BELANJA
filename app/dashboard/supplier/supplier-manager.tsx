@@ -2,10 +2,11 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { createSupplier, updateSupplier } from "./actions";
+import { createSupplier, updateSupplier, saveSupplierBankAccount } from "./actions";
 import styles from "./supplier.module.css";
 
 export type TaxOption = {id:string;code:string;name:string;tax_type:string;tax_direction:string;calculation_method:string;default_value:number};
+export type SupplierBankAccount = {id:string;supplier_id:string;bank_name:string;account_name:string;account_number:string;is_primary:boolean;is_active:boolean};
 export type Supplier = {
   tax_component_ids:string[];
   id: string; code: string; name: string; contact_person: string | null; phone: string | null;
@@ -25,6 +26,8 @@ export type SupplierHistoryData = {
   receivables: ReceivableRow[]; allocations: AllocationRow[]; refundReceipts: RefundReceiptRow[]; downPayments: DownPaymentRow[];
   returnCredits: CreditRow[]; projects: ProjectRow[];
 };
+type BankFormState = {id?:string;bankName:string;accountName:string;accountNumber:string;isPrimary:boolean;isActive:boolean};
+const EMPTY_BANK_FORM:BankFormState = {bankName:"",accountName:"",accountNumber:"",isPrimary:false,isActive:true};
 type FormState = { name: string; contactPerson: string; phone: string; email: string; address: string; notes: string; isActive: boolean; taxComponentIds:string[] };
 const EMPTY_FORM: FormState = { name: "", contactPerson: "", phone: "", email: "", address: "", notes: "", isActive: true, taxComponentIds:[] };
 const money = (value: number | null | undefined) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(value ?? 0));
@@ -32,7 +35,7 @@ const date = (value: string | null | undefined) => value ? new Intl.DateTimeForm
 const sum = (values: Array<number | null | undefined>) => values.reduce<number>((total, value) => total + Number(value ?? 0), 0);
 const outstanding = (payment: PaymentRow) => ["Lunas", "Ditolak", "Dibatalkan"].includes(payment.status) ? 0 : Math.max(0, Number(payment.amount ?? 0) - Number(payment.paid_amount ?? 0));
 
-export default function SupplierManager({ initialSuppliers, history, taxOptions, canManage = false }: { initialSuppliers: Supplier[]; history: SupplierHistoryData[]; taxOptions:TaxOption[]; canManage?: boolean }) {
+export default function SupplierManager({ initialSuppliers, initialBankAccounts, history, taxOptions, canManage = false }: { initialSuppliers: Supplier[]; initialBankAccounts:SupplierBankAccount[]; history: SupplierHistoryData[]; taxOptions:TaxOption[]; canManage?: boolean }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -45,6 +48,11 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions,
   const [errorMessage, setErrorMessage] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [bankForm,setBankForm] = useState<BankFormState>(EMPTY_BANK_FORM);
+  const [bankFormOpen,setBankFormOpen] = useState(false);
+  const [bankSaving,setBankSaving] = useState(false);
+  const [bankError,setBankError] = useState("");
+  const selectedBankAccounts = initialBankAccounts.filter(a=>a.supplier_id===selectedId);
 
 
   const filtered = useMemo(() => {
@@ -117,6 +125,13 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions,
     setEditingId(s.id); setForm({ name: s.name, contactPerson: s.contact_person ?? "", phone: s.phone ?? "", email: s.email ?? "", address: s.address ?? "", notes: s.notes ?? "", isActive: s.is_active, taxComponentIds:s.tax_component_ids??[] });
     setErrorMessage(""); setFormOpen(true);
   }
+  function editBankAccount(account:SupplierBankAccount) { setBankForm({id:account.id,bankName:account.bank_name,accountName:account.account_name,accountNumber:account.account_number,isPrimary:account.is_primary,isActive:account.is_active});setBankError("");setBankFormOpen(true); }
+  async function handleBankSubmit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if(!selected) return; setBankSaving(true);setBankError("");
+    const result=await saveSupplierBankAccount({...bankForm,supplierId:selected.id});setBankSaving(false);
+    if(!result.ok){setBankError(result.error);return;}
+    setBankForm(EMPTY_BANK_FORM);setBankFormOpen(false);setMessage("Rekening bank supplier berhasil disimpan.");router.refresh();
+  }
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setErrorMessage("");
     const result = editingId ? await updateSupplier(editingId, form) : await createSupplier(form);
@@ -182,6 +197,25 @@ export default function SupplierManager({ initialSuppliers, history, taxOptions,
                 <div><span>Nama kontak</span><strong>{selected.contact_person || "—"}</strong></div><div><span>Telepon</span><strong>{selected.phone || "—"}</strong></div>
                 <div><span>Email</span><strong>{selected.email || "—"}</strong></div><div><span>Alamat</span><strong>{selected.address || "—"}</strong></div><div className={styles.wide}><span>Catatan</span><strong>{selected.notes || "—"}</strong></div>
               </div>
+              <h3>Rekening Bank Supplier</h3>
+              <div className={styles.bankAccounts}>
+                {selectedBankAccounts.length ? selectedBankAccounts.map(account=><div className={styles.bankAccount} key={account.id}>
+                  <div><strong>{account.bank_name}</strong><span>{account.account_name} · {account.account_number}</span></div>
+                  <div className={styles.bankStatus}>{account.is_primary && account.is_active ? <b>Utama</b> : null}<span>{account.is_active ? "Aktif" : "Nonaktif"}</span>{canManage && <button type="button" className={styles.detailButton} onClick={()=>editBankAccount(account)}>Ubah</button>}</div>
+                </div>) : <p className={styles.emptyText}>Belum ada rekening bank supplier.</p>}
+                {canManage && <button type="button" className={styles.secondaryButton} onClick={()=>{setBankForm(EMPTY_BANK_FORM);setBankError("");setBankFormOpen(true);}}>+ Tambah Rekening Bank</button>}
+              </div>
+              {canManage && bankFormOpen && <form className={styles.bankForm} onSubmit={handleBankSubmit}>
+                <h4>{bankForm.id ? "Ubah Rekening Bank" : "Tambah Rekening Bank"}</h4>
+                <label className={styles.field}><span>Nama Bank *</span><input required maxLength={100} value={bankForm.bankName} onChange={e=>setBankForm({...bankForm,bankName:e.target.value})} placeholder="Contoh: BCA" /></label>
+                <label className={styles.field}><span>Nama Pemilik Rekening *</span><input required maxLength={160} value={bankForm.accountName} onChange={e=>setBankForm({...bankForm,accountName:e.target.value})} /></label>
+                <label className={styles.field}><span>Nomor Rekening *</span><input required inputMode="numeric" pattern="[0-9]{5,34}" maxLength={34} value={bankForm.accountNumber} onChange={e=>setBankForm({...bankForm,accountNumber:e.target.value.replace(/\\D/g,"")})} /></label>
+                <label className={styles.activeToggle}><input type="checkbox" checked={bankForm.isPrimary} onChange={e=>setBankForm({...bankForm,isPrimary:e.target.checked})} /> Jadikan rekening utama</label>
+                {bankForm.id && <label className={styles.activeToggle}><input type="checkbox" checked={bankForm.isActive} onChange={e=>setBankForm({...bankForm,isActive:e.target.checked,isPrimary:e.target.checked?bankForm.isPrimary:false})} /> Rekening aktif</label>}
+                <small>Hanya rekening aktif yang dapat dipilih untuk pembayaran transfer.</small>
+                {bankError && <p className={styles.error}>{bankError}</p>}
+                <div className={styles.formActions}><button type="button" className={styles.secondaryButton} disabled={bankSaving} onClick={()=>setBankFormOpen(false)}>Batal</button><button type="submit" className={styles.primaryButton} disabled={bankSaving}>{bankSaving?"Menyimpan...":"Simpan Rekening"}</button></div>
+              </form>}
               <h3>Aktivitas pada periode terpilih</h3>
               <div className={styles.financeCards}><div><span>Purchase Order</span><strong>{filteredPurchases.length}</strong></div><div><span>Penerimaan</span><strong>{filteredReceipts.length}</strong></div><div><span>AP · AP · Hutang perusahaan kepada supplier</span><strong>{filteredPayments.length}</strong></div><div><span>AR · Piutang perusahaan dari supplier</span><strong>{money(sum(filteredReceivables.filter((r) => Number(r.remaining_amount) > 0).map((r) => r.remaining_amount)))}</strong><button type="button" className={styles.detailButton} onClick={() => setTab("keuangan")}>Lihat rincian keuangan →</button></div></div>
             </div>}
