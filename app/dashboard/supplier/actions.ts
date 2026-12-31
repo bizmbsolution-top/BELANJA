@@ -1,6 +1,6 @@
 "use server";
 
-import { AuthorizationError, requireSupplierPermission } from "@/lib/auth/authorization";
+import { AuthorizationError, getAccessContext, requireSupplierPermission } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type SupplierInput = {
@@ -172,7 +172,12 @@ export type SupplierBankAccountInput = {
 
 export async function saveSupplierBankAccount(input: SupplierBankAccountInput): Promise<ActionResult> {
   try {
-    const actor = await requireSupplierPermission("supplier.update");
+    // Bank-account maintenance is a separate cashier workflow; do not require
+    // the broader supplier.update permission, which would grant profile editing.
+    const actor = await getAccessContext();
+    if (actor.isOwner || !actor.tenantId) {
+      return { ok: false, error: "Akses tenant tidak valid untuk mengelola rekening supplier." };
+    }
     if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement" && actor.activeRole !== "Cashier") {
       return { ok: false, error: "Hanya Procurement, Kasir, atau Superadmin yang dapat mengelola rekening supplier." };
     }
