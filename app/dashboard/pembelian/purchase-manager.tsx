@@ -21,7 +21,7 @@ type DownPaymentOrder = { id: string; code: string; project_id: string; warehous
 type DownPaymentDocRow = { id: string; down_payment_id: string; document_type: string; file_name: string; mime_type: string; signed_url: string | null };
 type SupplierReceivableRow = { id: string; supplier_id: string; source_down_payment_id: string; source_receipt_id: string; original_amount: number; remaining_amount: number; status: string; supplier_decision_note: string | null; created_at: string };
 type ReceivableAllocationRow = { id: string; receipt_id: string; supplier_receivable_id: string; amount: number };
-export type PurchasePageData = { taxOptions:TaxOption[]; actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
+export type PurchasePageData = { projectCashBalances: { project_id: string; balance: number }[]; taxOptions:TaxOption[]; actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
@@ -486,6 +486,32 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <button type="button" className={styles.secondary} onClick={() => { setFilterSupplier(""); setFilterWarehouse(""); setFilterFrom(""); setFilterTo(""); setFilterSearch(""); }}>Reset Filter</button>
         </div>}
 
+        {activeBucket === "payment" && isCashier && <div className={styles.receipts}>
+          <article className={styles.paymentCard}>
+            <div className={styles.cardTop}><div><h3>Kontrol Saldo Kas per Project</h3><p>Saldo tiap Project berdiri sendiri. Dana Project lain tidak dapat digunakan untuk menutup kekurangan.</p></div></div>
+            {data.projects.length === 0 ? <p className={styles.note}>Tidak ada Project dalam cakupan akses Kasir.</p> : data.projects.map(project => {
+              const balance = Number(data.projectCashBalances.find(row => row.project_id === project.id)?.balance ?? 0);
+              const projectPayments = data.payments.filter(payment => {
+                if (payment.status !== "Menunggu Pembayaran") return false;
+                const receipt = data.receipts.find(row => row.id === payment.receipt_id);
+                const request = receipt ? data.requests.find(row => row.id === receipt.purchase_request_id) : null;
+                return request?.project_id === project.id;
+              });
+              const pendingInvoiceAmount = projectPayments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+              const approvedDPs = data.downPayments.filter(dp => dp.project_id === project.id && dp.status === "Disetujui");
+              const approvedDPAmount = approvedDPs.reduce((sum, dp) => sum + Math.max(0, Number(dp.amount) - Number(dp.paid_amount ?? 0)), 0);
+              return <div className={styles.facts} key={project.id}>
+                <span style={{ gridColumn: "1 / -1" }}><small>Project</small><b>{project.code} · {project.name}</b></span>
+                <span><small>Saldo Kas Project saat dimuat</small><b>{rupiah(balance)}</b></span>
+                <span><small>Total tagihan pelunasan menunggu</small><b>{rupiah(pendingInvoiceAmount)}</b></span>
+                <span><small>DP disetujui, belum dibayar</small><b>{rupiah(approvedDPAmount)}</b></span>
+                <span><small>Perbandingan saldo vs tagihan pelunasan</small><b className={balance >= pendingInvoiceAmount ? styles.good : styles.bad}>{balance >= pendingInvoiceAmount ? "Saldo mencukupi seluruh tagihan" : "Saldo tidak mencukupi seluruh tagihan"}</b></span>
+              </div>;
+            })}
+            <p className={styles.note}>Angka ini merupakan ringkasan saat halaman dimuat. Nilai tagihan belum memasukkan pilihan pajak pembayaran. Pemeriksaan saldo final tetap dilakukan oleh server saat Kasir menekan Bayar; pembayaran biasa harus lunas dan tidak dapat dicicil. DP memiliki alur pembayaran tersendiri.</p>
+            <button type="button" className={styles.secondary} onClick={() => { setActiveBucket("dp"); setSelectedPaymentId(null); }}>Lihat antrean DP terlebih dahulu</button>
+          </article>
+        </div>
         {activeBucket === "dp" && <div className={styles.receipts}>
           {data.downPayments.length === 0 ? <div className={styles.empty}><h3>Belum ada permintaan DP</h3><p>Permintaan Down Payment dari Procurement akan tampil di sini.</p></div> : data.downPayments.map(dp => {
             const po = data.downPaymentOrders.find(row => row.id === dp.purchase_request_id);
