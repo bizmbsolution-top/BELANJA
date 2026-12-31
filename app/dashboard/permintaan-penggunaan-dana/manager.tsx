@@ -8,7 +8,7 @@ import styles from "./funds.module.css";
 export type ProjectOption = { id: string; code: string; name: string };
 type FundDocument = { id: string; file_name: string; mime_type: string; file_size: number; uploaded_at: string };
 export type FundRequest = {
-  id: string; code: string; project_id: string; request_amount: number; purpose: string; status: "Menunggu Eksekusi" | "Selesai";
+  id: string; code: string; project_id: string; request_amount: number; purpose: string; status: "Menunggu Eksekusi" | "Selesai" | "Ditolak" | "Dibatalkan";
   requested_at: string; requested_by: string; executed_amount: number | null; payment_method: string | null;
   execution_note: string | null; executed_at: string | null; executed_by: string | null;
   projects: { name: string; code: string } | null; fund_request_documents: FundDocument[];
@@ -119,7 +119,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     {filter !== "" && <section className={styles.panel}><div className={styles.listHead}><div><h2>{filter === "Semua" ? "Seluruh Permintaan Dana" : filter === "Selesai" ? "Permintaan Dana · Sudah Dibayar" : "Permintaan Dana · Menunggu Eksekusi"}</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><button type="button" className={styles.secondary} onClick={() => { setFilter(""); setQuery(""); }}>Tutup Daftar</button></div></div>
       {!filtered.length ? <div className={styles.empty}><h3>Belum ada permintaan dana</h3><p>Permintaan yang diajukan Kasir akan tampil di sini.</p></div> :
       <div className={styles.list}>{filtered.map(r => <article className={styles.item} id={`fund-request-${r.id}`} key={r.id}>
-        <div className={styles.itemTop}><div><strong className={styles.code}>{r.code}</strong><span className={r.status === "Selesai" ? styles.done : styles.pending}>{r.status === "Selesai" ? "Sudah Dibayar" : "Menunggu Pembayaran"}</span></div><time>{dateTime(r.requested_at)}</time></div>
+        <div className={styles.itemTop}><div><strong className={styles.code}>{r.code}</strong><span className={r.status === "Selesai" ? styles.done : r.status === "Menunggu Eksekusi" ? styles.pending : styles.closed}>{r.status === "Selesai" ? "Sudah Dibayar" : r.status === "Menunggu Eksekusi" ? "Menunggu Pembayaran" : r.status}</span></div><time>{dateTime(r.requested_at)}</time></div>
         <div className={styles.details}><div><small>PROJECT</small><strong>{r.projects?.code} · {r.projects?.name}</strong></div><div><small>NOMINAL DIMINTA</small><strong>{money(Number(r.request_amount))}</strong></div></div>
         <p className={styles.purpose}>{r.purpose}</p>
         {r.status === "Selesai" && <div className={styles.executed}><div><small>DANA DISERAHKAN</small><strong>{money(Number(r.executed_amount))}</strong></div><div><small>METODE</small><strong>{r.payment_method}</strong></div><div><small>WAKTU EKSEKUSI</small><strong>{r.executed_at ? dateTime(r.executed_at) : "—"}</strong></div></div>}
