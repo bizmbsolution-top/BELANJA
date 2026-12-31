@@ -7,10 +7,10 @@ type Component={id:string;code:string;name:string;tax_type:string;tax_direction:
 const TAXES=[
  {code:"PPN",name:"Pajak Pertambahan Nilai",type:"PPN",treatment:"add"},
  {code:"PPNBM",name:"Pajak Penjualan atas Barang Mewah",type:"OTHER",treatment:"add"},
- {code:"PPH22",name:"PPh Pasal 22",type:"PPH",treatment:"withhold"},
+ {code:"PPH21",name:"PPh Pasal 21",type:"PPH",treatment:"withhold"},
  {code:"PPH23",name:"PPh Pasal 23",type:"PPH",treatment:"withhold"},
  {code:"PPH4(2)",name:"PPh Final Pasal 4 ayat (2)",type:"PPH",treatment:"withhold"},
- {code:"METERAI",name:"Bea Meterai",type:"OTHER",treatment:"add"},
+ {code:"BM",name:"Bea Masuk",type:"OTHER",treatment:"add"},
 ] as const;
 const empty={code:"PPN",appliesTo:["AR","AP"],value:"",notes:"",active:true};
 const money=(v:number)=>new Intl.NumberFormat("id-ID",{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
@@ -32,7 +32,7 @@ export default function DeductionMaster({components}:{components:Component[]}){
   {open&&<section style={panel}><h2 style={{fontSize:17}}>{editId?"Ubah Pajak":"Tambah Pajak"}</h2><form onSubmit={save} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}}>
    <label style={field}>Kode Pajak<select style={control} value={form.code} disabled={!!editId} onChange={e=>setForm(v=>({...v,code:e.target.value}))}>{TAXES.map(t=><option key={t.code} value={t.code}>{t.code} — {t.name}</option>)}</select></label>
    <div style={field}><span>Modul penggunaan</span><div style={{display:"flex",gap:16,flexWrap:"wrap"}}>{["AR","AP"].map(v=><label key={v} style={{display:"flex",alignItems:"center",gap:6,fontWeight:500}}><input type="checkbox" checked={form.appliesTo.includes(v)} onChange={e=>setForm(old=>({...old,appliesTo:e.target.checked?[...old.appliesTo,v]:old.appliesTo.filter(x=>x!==v)}))}/>{v}</label>)}</div></div>
-   <label style={field}>Nilai Pajak ({form.code==="METERAI"?"Rp":"%"})<input style={control} required type="text" inputMode="decimal" value={form.value} onChange={e=>setForm(v=>({...v,value:e.target.value.replace(/[^0-9,.]/g,"")}))} onBlur={()=>{const n=parseValue(form.value);if(Number.isFinite(n))setForm(v=>({...v,value:money(n)}));}} placeholder={form.code==="METERAI"?"Contoh: 10.000":"Contoh: 11,00"}/></label>
+   <label style={field}>Nilai Pajak (%)<input style={control} required type="text" inputMode="decimal" value={form.value} onChange={e=>setForm(v=>({...v,value:e.target.value.replace(/[^0-9,.]/g,"")}))} onBlur={()=>{const n=parseValue(form.value);if(Number.isFinite(n))setForm(v=>({...v,value:money(n)}));}} placeholder={"Contoh: 11,00"}/></label>
    <label style={{...field,gridColumn:"1/-1"}}>Keterangan (opsional)<input style={control} maxLength={500} value={form.notes} onChange={e=>setForm(v=>({...v,notes:e.target.value}))}/></label>
    <label style={{...field,gridColumn:"1/-1",display:"flex",alignItems:"center",gap:8}}><input type="checkbox" checked={form.active} onChange={e=>setForm(v=>({...v,active:e.target.checked}))}/> Aktif untuk transaksi berikutnya</label>
    <p style={{gridColumn:"1/-1",fontSize:12,color:"#64748b",margin:0}}>Perlakuan sistem: <b>{selected.treatment==="add"?"Menambah tagihan":"Memotong nilai bersih"}</b> pada AR maupun AP. Tidak ada pajak yang otomatis dikenakan.</p>
