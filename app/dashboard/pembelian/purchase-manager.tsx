@@ -126,6 +126,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [expandedPaymentId, setExpandedPaymentId] = useState<string | null>(null);
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
+  const [selectedPaymentIds, setSelectedPaymentIds] = useState<string[]>([]);
+  const [balanceWarning, setBalanceWarning] = useState<{ projectName: string; available: number; requested: number; shortage: number } | null>(null);
   const [receiptFor, setReceiptFor] = useState<RequestRow | null>(null);
   const [dpFor, setDpFor] = useState<RequestRow | null>(null);
   const [dpAmountText, setDpAmountText] = useState("");
@@ -435,6 +437,34 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setMessage("Bukti Transfer berhasil diunggah."); form.reset(); router.refresh();
   }
 
+  function togglePaymentSelection(payment: PaymentRow, projectId: string, projectName: string) {
+    const alreadySelected = selectedPaymentIds.includes(payment.id);
+    if (alreadySelected) {
+      setSelectedPaymentIds(current => current.filter(id => id !== payment.id));
+      return;
+    }
+    const balance = Number(data.projectCashBalances.find(row => row.project_id === projectId)?.balance ?? 0);
+    const selectedForProject = data.payments.filter(row => selectedPaymentIds.includes(row.id)).filter(row => {
+      const receipt = data.receipts.find(item => item.id === row.receipt_id);
+      const request = receipt ? data.requests.find(item => item.id === receipt.purchase_request_id) : null;
+      return request?.project_id === projectId;
+    });
+    const selectedTotal = selectedForProject.reduce((sum, row) => sum + Number(row.amount), 0);
+    const receipt = data.receipts.find(row => row.id === payment.receipt_id);
+    const taxIds = paymentTaxSelections[payment.id] ?? payment.tax_component_ids ?? [];
+    const base = Number(receipt?.gross_purchase_amount ?? payment.amount);
+    const taxDelta = data.taxOptions.filter(t => taxIds.includes(t.id)).reduce((sum, t) => {
+      const amount = t.calculation_method === "percent" ? base * Number(t.default_value) / 100 : Number(t.default_value);
+      return sum + (t.ap_tax_treatment === "add" ? amount : -amount);
+    }, 0);
+    const requested = selectedTotal + Math.max(0, Number(payment.amount) + taxDelta);
+    if (requested > balance) {
+      setBalanceWarning({ projectName, available: balance, requested, shortage: requested - balance });
+      return;
+    }
+    setSelectedPaymentIds(current => [...current, payment.id]);
+  }
+
   async function handlePay(paymentId: string) {
     setPaymentBusy(paymentId); setError(""); setMessage("");
     const result = await payPurchasePayment(paymentId,paymentTaxSelections[paymentId]??[]);
@@ -486,33 +516,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           <button type="button" className={styles.secondary} onClick={() => { setFilterSupplier(""); setFilterWarehouse(""); setFilterFrom(""); setFilterTo(""); setFilterSearch(""); }}>Reset Filter</button>
         </div>}
 
-        {activeBucket === "payment" && isCashier && <div className={styles.receipts}>
-          <article className={styles.paymentCard}>
-            <div className={styles.cardTop}><div><h3>Kontrol Saldo Kas per Project</h3><p>Saldo tiap Project berdiri sendiri. Dana Project lain tidak dapat digunakan untuk menutup kekurangan.</p></div></div>
-            {data.projects.length === 0 ? <p className={styles.note}>Tidak ada Project dalam cakupan akses Kasir.</p> : data.projects.map(project => {
-              const balance = Number(data.projectCashBalances.find(row => row.project_id === project.id)?.balance ?? 0);
-              const projectPayments = data.payments.filter(payment => {
-                if (payment.status !== "Menunggu Pembayaran") return false;
-                const receipt = data.receipts.find(row => row.id === payment.receipt_id);
-                const request = receipt ? data.requests.find(row => row.id === receipt.purchase_request_id) : null;
-                return request?.project_id === project.id;
-              });
-              const pendingInvoiceAmount = projectPayments.reduce((sum, payment) => sum + Number(payment.amount), 0);
-              const approvedDPs = data.downPayments.filter(dp => dp.project_id === project.id && dp.status === "Disetujui");
-              const approvedDPAmount = approvedDPs.reduce((sum, dp) => sum + Math.max(0, Number(dp.amount) - Number(dp.paid_amount ?? 0)), 0);
-              return <div className={styles.facts} key={project.id}>
-                <span style={{ gridColumn: "1 / -1" }}><small>Project</small><b>{project.code} · {project.name}</b></span>
-                <span><small>Saldo Kas Project saat dimuat</small><b>{rupiah(balance)}</b></span>
-                <span><small>Total tagihan pelunasan menunggu</small><b>{rupiah(pendingInvoiceAmount)}</b></span>
-                <span><small>DP disetujui, belum dibayar</small><b>{rupiah(approvedDPAmount)}</b></span>
-                <span><small>Perbandingan saldo vs tagihan pelunasan</small><b className={balance >= pendingInvoiceAmount ? styles.good : styles.bad}>{balance >= pendingInvoiceAmount ? "Saldo mencukupi seluruh tagihan" : "Saldo tidak mencukupi seluruh tagihan"}</b></span>
-              </div>;
-            })}
-            <p className={styles.note}>Angka ini merupakan ringkasan saat halaman dimuat. Nilai tagihan belum memasukkan pilihan pajak pembayaran. Pemeriksaan saldo final tetap dilakukan oleh server saat Kasir menekan Bayar; pembayaran biasa harus lunas dan tidak dapat dicicil. DP memiliki alur pembayaran tersendiri.</p>
-            <button type="button" className={styles.secondary} onClick={() => { setActiveBucket("dp"); setSelectedPaymentId(null); }}>Lihat antrean DP terlebih dahulu</button>
-          </article>
-        </div>}
-        {(activeBucket === "dp" || (activeBucket === "payment" && isCashier)) && <div className={styles.receipts}>
+        {activeBucket === "dp" && <div className={styles.receipts}>
           {data.downPayments.length === 0 ? <div className={styles.empty}><h3>Belum ada permintaan DP</h3><p>Permintaan Down Payment dari Procurement akan tampil di sini.</p></div> : [...data.downPayments].sort((a, b) => (a.status === "Disetujui" ? 0 : 1) - (b.status === "Disetujui" ? 0 : 1) || new Date(a.requested_at).getTime() - new Date(b.requested_at).getTime()).map(dp => {
             const po = data.downPaymentOrders.find(row => row.id === dp.purchase_request_id);
             const supplier = lookup(data.suppliers, dp.supplier_id);
@@ -567,6 +571,17 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
         {activeBucket === "receipt" && visibleRequests.length === 0 && <div className={styles.empty}><h3>Tidak ada permintaan menunggu penerimaan</h3><p>Coba ubah filter pencarian atau periode.</p></div>}
         {(activeBucket === "payment" || activeBucket === "paid") && visiblePayments.length === 0 && <div className={styles.empty}><h3>Tidak ada data pembayaran</h3><p>Coba ubah filter supplier, gudang, atau tanggal.</p></div>}
       </section>}
+      {balanceWarning && <div className={styles.balanceModalBackdrop} role="presentation" onClick={() => setBalanceWarning(null)}>
+        <section className={styles.balanceModal} role="alertdialog" aria-modal="true" aria-labelledby="purchase-balance-warning-title" onClick={event => event.stopPropagation()}>
+          <h2 id="purchase-balance-warning-title">Saldo Kas Project tidak mencukupi</h2>
+          <p>Project {balanceWarning.projectName}</p>
+          <div><span>Saldo tersedia</span><b>{rupiah(balanceWarning.available)}</b></div>
+          <div><span>Akumulasi pembayaran dipilih</span><b>{rupiah(balanceWarning.requested)}</b></div>
+          <div className={styles.balanceShortage}><span>Kekurangan saldo</span><strong>{rupiah(balanceWarning.shortage)}</strong></div>
+          <p className={styles.balanceAdvice}>Segera ajukan top up dana kepada Finance sebelum melanjutkan pembayaran.</p>
+          <button type="button" className={styles.primary} onClick={() => setBalanceWarning(null)}>Mengerti</button>
+        </section>
+      </div>}
       {(message || error) && <p className={error ? styles.error : styles.success} role={error ? "alert" : "status"}>{error || message}</p>}
 
       {showRequest && <section className={styles.formPage} aria-label="Form pembelian baru">
@@ -742,7 +757,12 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
           const appliedPricePerKg = receipt?.real_price_per_kg ?? (Number(receipt?.accepted_weight_kg ?? 0) > 0 ? request?.price_per_kg ?? null : null);
+          const isSelectedForPayment = selectedPaymentIds.includes(payment.id);
           return <article className={styles.paymentCard} id={`purchase-payment-${payment.id}`} key={payment.id}>
+            {isCashier && payment.status === "Menunggu Pembayaran" && <label className={styles.paymentSelect}>
+              <input type="checkbox" checked={isSelectedForPayment} onChange={() => togglePaymentSelection(payment, request?.project_id ?? "", project?.code ?? project?.name ?? "Project")} />
+              <span>{isSelectedForPayment ? "Dipilih untuk antrean pembayaran" : "Pilih pembayaran ini"}</span>
+            </label>}
             <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div>{(isCashier||isFinance)&&payment.status==="Menunggu Pembayaran"?<div className={styles.cashierNetHeadline}><small>Transfer bersih ke supplier</small><strong>{rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</strong></div>:<strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong>}</div>
             {lot && <div className={styles.paymentLine}>
               {lot.is_problematic ? <span className={styles.bad}>Karantina</span> : <span className={styles.good}>Stok aktif / dapat diperiksa di Persediaan</span>}
