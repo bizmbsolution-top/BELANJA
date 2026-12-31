@@ -17,7 +17,7 @@ async function assertScope(userId:string,projectId:string,warehouseIds:string[],
  if(we||!ws)throw new Error("Area kerja Warehouse belum diatur oleh Superadmin perusahaan.");
  if(ws.scope_mode!=="all"&&(ws.scope_mode!=="selected"||warehouseIds.some(id=>!ws.resource_ids?.includes(id))))throw new Error("Salah satu Warehouse di luar area kerja akun Anda.");
 }
-export async function createSalesDraft(input:{customerId:string;projectId:string;deliveryAddressId:string;salePricePerKg:string;notes:string;allocations:{lotId:string;weightKg:string}[]}):Promise<Result>{
+export async function createSalesDraft(input:{customerId:string;projectId:string;deliveryAddressId:string;salePricePerKg:string;notes:string;taxComponentIds:string[];allocations:{lotId:string;weightKg:string}[]}):Promise<Result>{
  try{
   const actor=await requireAnyRole(["Sales"]);
   if(actor.tenantRole !== "superadmin" && actor.activeRole !== "Sales")return{ok:false,error:"Pilih Mode Kerja Sales untuk membuat transaksi."};
@@ -27,6 +27,7 @@ export async function createSalesDraft(input:{customerId:string;projectId:string
   if(!Array.isArray(input.allocations)||!input.allocations.length||input.allocations.length>100)return{ok:false,error:"Pilih minimal satu Lot."};
   const allocations=input.allocations.map(a=>({lotId:a.lotId,weightKg:Number(a.weightKg)}));
   if(allocations.some(a=>!uuid(a.lotId)||!Number.isFinite(a.weightKg)||a.weightKg<=0)||new Set(allocations.map(a=>a.lotId)).size!==allocations.length)return{ok:false,error:"Periksa pilihan Lot dan berat yang dialokasikan."};
+  const taxIds=[...new Set((order.selected_ar_tax_component_ids??[]) as string[])];if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan pajak transaksi tidak valid."};
   const admin=createAdminClient();
   const lotIds=allocations.map(a=>a.lotId);
   const {data:lots,error}=await admin.from("inventory_lots").select("id,project_id,warehouse_id,source_receipt_id,is_problematic,is_cancelled,is_returned").eq("tenant_id",actor.tenantId).in("id",lotIds);
@@ -46,7 +47,7 @@ export async function createSalesDraft(input:{customerId:string;projectId:string
   const {data,error:rpcError}=await admin.rpc("create_sales_draft_with_audit",{
    p_actor_user_id:actor.userId,p_customer_id:input.customerId,p_project_id:input.projectId,
    p_destination:destinationSnapshot,p_sale_price_per_kg:price,p_notes:input.notes?.trim()||null,
-   p_allocations:allocations.map(a=>({lot_id:a.lotId,weight_kg:a.weightKg}))
+   p_allocations:allocations.map(a=>({lot_id:a.lotId,weight_kg:a.weightKg})),p_tax_component_ids:taxIds
   });
   if(rpcError||!data)return{ok:false,error:rpcError?.message?.includes("available Lot stock")?"Berat melebihi stok Lot yang tersedia. Muat ulang data Persediaan.":rpcError?.message??"Draft Penjualan gagal disimpan."};
   revalidatePath("/dashboard/penjualan");revalidatePath("/dashboard/persediaan");return{ok:true,id:data as string};
@@ -152,7 +153,7 @@ export async function deleteSalesReceiptPhoto(input:{salesOrderId:string;documen
   if(!uuid(input.salesOrderId)||!uuid(input.documentId))return{ok:false,error:"Referensi foto penerimaan tidak valid."};
   if(!(await canWrite(actor.userId,actor.tenantRole==="superadmin",actor.tenantId)))return{ok:false,error:"Permission transaksi belum diberikan oleh Superadmin perusahaan."};
   const admin=createAdminClient();
-  const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status,customer_id").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status,customer_id,selected_ar_tax_component_ids").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
   if(oe||!order||order.status!=="Dikirim")return{ok:false,error:"Foto hanya dapat dihapus selama penerimaan masih berupa draft."};
   const {data:allocs,error:ae}=await admin.from("sales_order_lot_allocations").select("source_warehouse_id").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
   if(ae||!allocs?.length)return{ok:false,error:"Alokasi Lot transaksi tidak ditemukan."};
