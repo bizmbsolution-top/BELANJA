@@ -198,7 +198,19 @@ export async function uploadExpensePaymentEvidence(expenseId: string, formData: 
       const {error:recordError}=await admin.rpc("register_expense_payment_document_with_audit",{
         p_expense_id:expenseId,p_actor_user_id:actor.userId,p_storage_path:path,p_file_name:file.name.slice(0,255),p_mime_type:file.type,p_file_size:file.size
       });
-      if(recordError){await admin.storage.from("expense-payment-evidence").remove([path]);return {ok:false,error:`Pencatatan bukti ${file.name} gagal.`};}
+      if(recordError){
+        console.error("[EXPENSE PAYMENT EVIDENCE REGISTER ERROR]", {
+          expenseId,
+          fileName: file.name,
+          apVersion: expense.ap_version,
+          code: recordError.code,
+          message: recordError.message,
+          details: recordError.details,
+          hint: recordError.hint,
+        });
+        await admin.storage.from("expense-payment-evidence").remove([path]);
+        return {ok:false,error:`Pencatatan bukti ${file.name} gagal: ${recordError.message || "kesalahan database"}`};
+      }
     }
     revalidatePath("/dashboard/pengeluaran");
     return {ok:true};
