@@ -36,6 +36,13 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   const [note, setNote] = useState("");
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
+  const [executionFiles, setExecutionFiles] = useState<File[]>([]);
+  const [filePreviews, setFilePreviews] = useState<{ name: string; url: string; type: string }[]>([]);
+  useEffect(() => {
+    const previews = executionFiles.map(file => ({ name: file.name, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : "", type: file.type }));
+    setFilePreviews(previews);
+    return () => previews.forEach(item => { if (item.url) URL.revokeObjectURL(item.url); });
+  }, [executionFiles]);
   useEffect(() => {
     const requestId = new URLSearchParams(window.location.search).get("requestId");
     if (!requestId) return;
@@ -73,9 +80,9 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     e.preventDefault();
     const form = e.currentTarget;
     setBusy(executeId); setError(""); setMessage("");
-    const evidence = new FormData(form);
-    const selectedFiles = evidence.getAll("files").filter((v): v is File => v instanceof File && v.size > 0);
-    if (selectedFiles.length) {
+    const evidence = new FormData();
+    executionFiles.forEach(file => evidence.append("files", file));
+    if (executionFiles.length) {
       const upload = await uploadFundRequestDocuments(executeId, evidence);
       if (!upload.ok) { setBusy(""); setError(upload.error); return; }
     }
@@ -83,7 +90,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
     setBusy("");
     if (!result.ok) { setError(result.error); router.refresh(); return; }
     setMessage("Dana berhasil dibayar. Kasir akan menerima notifikasi dan status pengajuan berubah menjadi Sudah Dibayar.");
-    setExecuteId(""); setActualAmount(""); setNote(""); router.refresh();
+    setExecuteId(""); setActualAmount(""); setNote(""); setExecutionFiles([]); router.refresh();
   }
   return <main className={styles.page}>
     <header className={styles.header}><div><p className={styles.eyebrow}>KAS & OPERASIONAL</p><h1>Permintaan Dana Kasir</h1><p>Kasir mengajukan dana berdasarkan Project. Finance mencatat penyerahan dan menambah saldo Project.</p></div>
@@ -132,10 +139,30 @@ export default function FundRequestManager({ projects, requestProjects, initialR
           <h3>Eksekusi Penyerahan Dana</h3><p>Nominal aktual tidak boleh kurang dari {money(Number(r.request_amount))}. Finance dapat melampirkan bukti transfer atau penyerahan uang pada formulir ini.</p>
           <label>Nominal Aktual Diserahkan (Rp) *<input required inputMode="numeric" value={actualAmount} onChange={e => setActualAmount(amountInput(e.target.value))} placeholder={money(Number(r.request_amount))} /></label>
           <label>Metode Penyerahan *<select value={method} onChange={e => setMethod(e.target.value)}><option>Transfer</option><option>Tunai</option></select></label>
-          <label className={styles.wide}>Bukti Transfer / Penyerahan (PDF, JPG, PNG)<input type="file" name="files" accept="application/pdf,image/jpeg,image/png" multiple /></label>
+          <div className={`${styles.wide} ${styles.uploadSection}`}>
+            <label htmlFor={`fund-evidence-${r.id}`}>Bukti Transfer / Penyerahan (PDF, JPG, PNG)</label>
+            <input id={`fund-evidence-${r.id}`} className={styles.fileInput} type="file" accept="application/pdf,image/jpeg,image/png" multiple onChange={e => {
+              const incoming = Array.from(e.target.files ?? []);
+              setExecutionFiles(current => {
+                const seen = new Set(current.map(file => `${file.name}:${file.size}:${file.lastModified}`));
+                return [...current, ...incoming.filter(file => !seen.has(`${file.name}:${file.size}:${file.lastModified}`))];
+              });
+              e.currentTarget.value = "";
+            }} />
+            <label className={styles.fileButton} htmlFor={`fund-evidence-${r.id}`}>+ Pilih Bukti Pembayaran</label>
+            <small className={styles.uploadHint}>Bukti dapat dipilih lebih dari satu. Periksa pratinjau sebelum konfirmasi pembayaran.</small>
+            {!!executionFiles.length && <div className={styles.selectedDocs}>{executionFiles.map((file, index) => {
+              const preview = filePreviews[index];
+              return <div className={styles.selectedDoc} key={`${file.name}-${file.size}-${file.lastModified}`}>
+                {preview?.url ? <img src={preview.url} alt={`Pratinjau ${file.name}`} /> : <span className={styles.fileType}>{file.type === "application/pdf" ? "PDF" : "FILE"}</span>}
+                <div className={styles.selectedDocInfo}><strong>{file.name}</strong><small>{size(file.size)}</small></div>
+                <button type="button" className={styles.removeFile} onClick={() => setExecutionFiles(current => current.filter((_, i) => i !== index))}>Hapus</button>
+              </div>;
+            })}</div>}
+          </div>
           <label className={styles.wide}>Catatan (opsional)<textarea rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} placeholder="Referensi transfer atau catatan penyerahan" /></label>
           <div className={styles.actions}><button className={styles.primary} disabled={busy === r.id}>{busy === r.id ? "Memproses..." : "Konfirmasi Dana Diserahkan"}</button><button type="button" className={styles.secondary} onClick={() => setExecuteId("")}>Batal</button></div>
-        </form> : <div className={styles.actions}><button className={styles.primary} type="button" onClick={() => {setExecuteId(r.id);setActualAmount("");setError("");}}>Eksekusi / Serahkan Dana</button></div>}</div>}
+        </form> : <div className={styles.actions}><button className={styles.primary} type="button" onClick={() => {setExecuteId(r.id);setActualAmount("");setExecutionFiles([]);setError("");}}>Eksekusi / Serahkan Dana</button></div>}</div>}
       </article>)}</div>}
     </section>}
     <p className={styles.footnote}>Saldo Kasir adalah saldo bersama per Project, bukan saldo pribadi per user. Penambahan saldo dicatat saat Finance mengonfirmasi dana benar-benar diserahkan. Bukti tersimpan secara privat dan hanya dapat dibuka oleh pengguna yang berwenang.</p>
