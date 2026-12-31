@@ -511,7 +511,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             <p className={styles.note}>Angka ini merupakan ringkasan saat halaman dimuat. Nilai tagihan belum memasukkan pilihan pajak pembayaran. Pemeriksaan saldo final tetap dilakukan oleh server saat Kasir menekan Bayar; pembayaran biasa harus lunas dan tidak dapat dicicil. DP memiliki alur pembayaran tersendiri.</p>
             <button type="button" className={styles.secondary} onClick={() => { setActiveBucket("dp"); setSelectedPaymentId(null); }}>Lihat antrean DP terlebih dahulu</button>
           </article>
-        </div>
+        </div>}
         {(activeBucket === "dp" || (activeBucket === "payment" && isCashier)) && <div className={styles.receipts}>
           {data.downPayments.length === 0 ? <div className={styles.empty}><h3>Belum ada permintaan DP</h3><p>Permintaan Down Payment dari Procurement akan tampil di sini.</p></div> : [...data.downPayments].sort((a, b) => (a.status === "Disetujui" ? 0 : 1) - (b.status === "Disetujui" ? 0 : 1) || new Date(a.requested_at).getTime() - new Date(b.requested_at).getTime()).map(dp => {
             const po = data.downPaymentOrders.find(row => row.id === dp.purchase_request_id);
