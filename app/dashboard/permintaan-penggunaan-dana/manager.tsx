@@ -78,7 +78,6 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   }
   async function submitExecution(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
     setBusy(executeId); setError(""); setMessage("");
     const evidence = new FormData();
     executionFiles.forEach(file => evidence.append("files", file));
