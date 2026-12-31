@@ -35,7 +35,7 @@ const date = (value: string | null | undefined) => value ? new Intl.DateTimeForm
 const sum = (values: Array<number | null | undefined>) => values.reduce<number>((total, value) => total + Number(value ?? 0), 0);
 const outstanding = (payment: PaymentRow) => ["Lunas", "Ditolak", "Dibatalkan"].includes(payment.status) ? 0 : Math.max(0, Number(payment.amount ?? 0) - Number(payment.paid_amount ?? 0));
 
-export default function SupplierManager({ initialSuppliers, initialBankAccounts, history, taxOptions, canManage = false }: { initialSuppliers: Supplier[]; initialBankAccounts:SupplierBankAccount[]; history: SupplierHistoryData[]; taxOptions:TaxOption[]; canManage?: boolean }) {
+export default function SupplierManager({ initialSuppliers, initialBankAccounts, history, taxOptions, canManage = false, canManageBankAccounts = false }: { initialSuppliers: Supplier[]; initialBankAccounts:SupplierBankAccount[]; history: SupplierHistoryData[]; taxOptions:TaxOption[]; canManage?: boolean; canManageBankAccounts?: boolean }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -201,11 +201,11 @@ export default function SupplierManager({ initialSuppliers, initialBankAccounts,
               <div className={styles.bankAccounts}>
                 {selectedBankAccounts.length ? selectedBankAccounts.map(account=><div className={styles.bankAccount} key={account.id}>
                   <div><strong>{account.bank_name}</strong><span>{account.account_name} · {account.account_number}</span></div>
-                  <div className={styles.bankStatus}>{account.is_primary && account.is_active ? <b>Utama</b> : null}<span>{account.is_active ? "Aktif" : "Nonaktif"}</span>{canManage && <button type="button" className={styles.detailButton} onClick={()=>editBankAccount(account)}>Ubah</button>}</div>
+                  <div className={styles.bankStatus}>{account.is_primary && account.is_active ? <b>Utama</b> : null}<span>{account.is_active ? "Aktif" : "Nonaktif"}</span>{canManageBankAccounts && <button type="button" className={styles.detailButton} onClick={()=>editBankAccount(account)}>Ubah</button>}</div>
                 </div>) : <p className={styles.emptyText}>Belum ada rekening bank supplier.</p>}
-                {canManage && <button type="button" className={styles.secondaryButton} onClick={()=>{setBankForm(EMPTY_BANK_FORM);setBankError("");setBankFormOpen(true);}}>+ Tambah Rekening Bank</button>}
+                {canManageBankAccounts && <button type="button" className={styles.secondaryButton} onClick={()=>{setBankForm(EMPTY_BANK_FORM);setBankError("");setBankFormOpen(true);}}>+ Tambah Rekening Bank</button>}
               </div>
-              {canManage && bankFormOpen && <form className={styles.bankForm} onSubmit={handleBankSubmit}>
+              {canManageBankAccounts && bankFormOpen && <form className={styles.bankForm} onSubmit={handleBankSubmit}>
                 <h4>{bankForm.id ? "Ubah Rekening Bank" : "Tambah Rekening Bank"}</h4>
                 <label className={styles.field}><span>Nama Bank *</span><input required maxLength={100} value={bankForm.bankName} onChange={e=>setBankForm({...bankForm,bankName:e.target.value})} placeholder="Contoh: BCA" /></label>
                 <label className={styles.field}><span>Nama Pemilik Rekening *</span><input required maxLength={160} value={bankForm.accountName} onChange={e=>setBankForm({...bankForm,accountName:e.target.value})} /></label>
