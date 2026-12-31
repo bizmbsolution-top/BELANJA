@@ -1,6 +1,6 @@
 import { requireAnyRole } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
-import SupplierManager, { type Supplier, type SupplierHistoryData } from "./supplier-manager";
+import SupplierManager, { type Supplier, type SupplierHistoryData, type SupplierBankAccount } from "./supplier-manager";
 
 const SUPPLIER_ROLES = ["Procurement", "Cashier", "Finance", "Management"] as const;
 
@@ -19,17 +19,19 @@ export default async function SupplierPage() {
 
   if (error) throw new Error("Data supplier gagal dimuat. Silakan muat ulang halaman.");
 
-  const [{ data: taxOptions, error: taxError }, { data: taxLinks, error: taxLinkError }] = await Promise.all([
+  const [{ data: bankAccounts, error: bankError }, { data: taxOptions, error: taxError }, { data: taxLinks, error: taxLinkError }] = await Promise.all([
+    admin.from("supplier_bank_accounts").select("id,supplier_id,bank_name,account_name,account_number,is_primary,is_active").eq("tenant_id",tenantId).order("is_primary",{ascending:false}).order("bank_name"),
     admin.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,calculation_method,default_value")
       .eq("tenant_id", tenantId).eq("is_active", true).contains("applies_to", ["AP"]).is("customer_id", null).order("sort_order").order("name"),
     admin.from("supplier_tax_components").select("supplier_id,component_id").eq("tenant_id", tenantId),
   ]);
+  if (bankError) throw new Error("Rekening bank supplier gagal dimuat.");
   if (taxError || taxLinkError) throw new Error("Konfigurasi pajak supplier gagal dimuat.");
   const taxIdsBySupplier = new Map<string,string[]>();
   for (const link of taxLinks ?? []) taxIdsBySupplier.set(link.supplier_id, [...(taxIdsBySupplier.get(link.supplier_id) ?? []), link.component_id]);
   const suppliers = (supplierRows ?? []).map(s => ({...s, tax_component_ids: taxIdsBySupplier.get(s.id) ?? []})) as Supplier[];
   const supplierIds = suppliers.map((row) => row.id);
-  if (!supplierIds.length) return <SupplierManager initialSuppliers={[]} history={[]} taxOptions={(taxOptions ?? []).filter(t => (t.tax_type==="PPN" && t.tax_direction==="input") || (t.tax_type==="PPH" && t.tax_direction==="withholding"))} canManage={canManageSuppliers} />;
+  if (!supplierIds.length) return <SupplierManager initialSuppliers={[]} initialBankAccounts={[]} history={[]} taxOptions={(taxOptions ?? []).filter(t => (t.tax_type==="PPN" && t.tax_direction==="input") || (t.tax_type==="PPH" && t.tax_direction==="withholding"))} canManage={canManageSuppliers} />;
 
   const { data: purchaseRows, error: purchaseError } = await admin
     .from("purchase_requests")
@@ -110,5 +112,5 @@ export default async function SupplierPage() {
     } as SupplierHistoryData;
   });
 
-  return <SupplierManager initialSuppliers={suppliers} history={history} taxOptions={(taxOptions ?? []).filter(t => (t.tax_type==="PPN" && t.tax_direction==="input") || (t.tax_type==="PPH" && t.tax_direction==="withholding"))} canManage={canManageSuppliers} />;
+  return <SupplierManager initialSuppliers={suppliers} initialBankAccounts={(bankAccounts ?? []) as SupplierBankAccount[]} history={history} taxOptions={(taxOptions ?? []).filter(t => (t.tax_type==="PPN" && t.tax_direction==="input") || (t.tax_type==="PPH" && t.tax_direction==="withholding"))} canManage={canManageSuppliers} />;
 }
