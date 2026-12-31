@@ -144,3 +144,13 @@
 :global([data-theme="dark"]) .taxPaymentRow span,:global([data-theme="dark"]) .taxPaymentNet span,:global([data-theme="dark"]) .cashierTaxChoice span{color:#cbd5e1}
 :global([data-theme="dark"]) .taxPaymentNet{border-color:#43536c}
 @media(max-width:640px){.cashierNetHeadline{justify-items:start;text-align:left;min-width:0}.taxPaymentNet{align-items:flex-start;flex-direction:column}.taxPaymentNet strong{text-align:left}.taxPaymentRow{gap:8px}}
+
+
+/* Kontrol pemilihan tagihan dan peringatan saldo Kasir */
+.paymentSelect{display:flex;align-items:center;gap:9px;margin:-2px 0 12px;padding:9px 11px;border:1px solid var(--line,#e5eaf2);border-radius:9px;background:#f8fafc;font-size:12px;font-weight:700;cursor:pointer}
+.paymentSelect input{width:17px;height:17px;accent-color:#155eef}
+.balanceModalBackdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#0f172a88}
+.balanceModal{width:min(440px,100%);display:grid;gap:12px;padding:22px;border-radius:15px;background:var(--surface,#fff);color:var(--text,#172b4d);box-shadow:0 22px 60px #0f172a40}
+.balanceModal h2{margin:0;font-size:18px}.balanceModal p{margin:0;font-size:12px;color:var(--muted,#62718a)}
+.balanceModal>div{display:flex;justify-content:space-between;gap:12px;font-size:12px}.balanceModal>div b{white-space:nowrap}.balanceShortage{padding-top:10px;border-top:1px solid var(--line,#e5eaf2);color:#b42318}.balanceShortage strong{font-size:17px}.balanceModal .balanceAdvice{padding:10px;border-radius:8px;background:#fff1f0;color:#b42318;font-weight:700;line-height:1.5}
+:global([data-theme="dark"]) .paymentSelect,:global([data-theme="dark"]) .balanceModal{background:#1c2b42;border-color:#43536c;color:#e5edf8}
