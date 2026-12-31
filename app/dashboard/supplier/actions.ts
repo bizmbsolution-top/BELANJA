@@ -192,6 +192,12 @@ export async function saveSupplierBankAccount(input: SupplierBankAccountInput): 
       .eq("tenant_id", actor.tenantId).eq("id", supplierId).maybeSingle();
     if (supplierError || !supplier) return { ok: false, error: "Supplier tidak ditemukan pada tenant aktif." };
 
+    if (input.id) {
+      const { data: existingAccount, error: accountLookupError } = await admin.from("supplier_bank_accounts").select("id")
+        .eq("tenant_id",actor.tenantId).eq("supplier_id",supplierId).eq("id",input.id).maybeSingle();
+      if (accountLookupError || !existingAccount) return { ok: false, error: "Rekening bank tidak ditemukan pada supplier ini." };
+    }
+
     if (input.isPrimary && input.isActive) {
       const { error: clearError } = await admin.from("supplier_bank_accounts").update({is_primary:false,updated_by:actor.userId})
         .eq("tenant_id", actor.tenantId).eq("supplier_id", supplierId).eq("is_primary", true);
