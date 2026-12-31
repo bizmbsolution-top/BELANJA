@@ -825,7 +825,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 {paymentBusy === payment.id ? "Memproses..." : "Batalkan Penerimaan"}
               </button>
             </div>}
-            {(isCashier || isFinance) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierPaymentArea}>
+            {(isFinance || (isCashier && isSelectedForPayment)) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierPaymentArea}>
               <div className={styles.taxPaymentBreakdown}>
                 <div className={styles.taxPaymentTitle}><strong>Rincian pembayaran supplier</strong><small>Periksa nilai bersih sebelum melakukan transfer.</small></div>
                 <div className={styles.taxPaymentRow}><span>Nilai tagihan sebelum pajak</span><b>{rupiah(Number(payment.amount))}</b></div>
