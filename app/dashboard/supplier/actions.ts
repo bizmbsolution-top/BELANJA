@@ -173,8 +173,8 @@ export type SupplierBankAccountInput = {
 export async function saveSupplierBankAccount(input: SupplierBankAccountInput): Promise<ActionResult> {
   try {
     const actor = await requireSupplierPermission("supplier.update");
-    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement") {
-      return { ok: false, error: "Hanya Procurement atau Superadmin yang dapat mengelola rekening supplier." };
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement" && actor.activeRole !== "Cashier") {
+      return { ok: false, error: "Hanya Procurement, Kasir, atau Superadmin yang dapat mengelola rekening supplier." };
     }
     if (!actor.tenantId) return { ok: false, error: "Tenant aktif tidak ditemukan." };
     const supplierId = String(input?.supplierId ?? "");
