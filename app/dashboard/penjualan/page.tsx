@@ -14,7 +14,8 @@ export default async function PenjualanPage(){
   admin.from("warehouses").select("id,code,name").eq("tenant_id", actor.tenantId).eq("is_active",true).order("name"),
   admin.from("warehouse_projects").select("project_id,warehouse_id").eq("tenant_id", actor.tenantId),
   admin.from("customers").select("id,code,name,billing_address,customer_warehouse_addresses(id,label,address,is_active)").eq("tenant_id", actor.tenantId).eq("is_active",true).order("name"),
-  admin.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,ar_tax_treatment,calculation_method,default_value").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).is("customer_id",null).in("code",["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).order("sort_order"),
+  // Include both global and customer-specific active AR components. Customer applicability is enforced below via customer_tax_components.
+  admin.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,ar_tax_treatment,calculation_method,default_value,customer_id").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).in("code",["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).order("sort_order"),
   admin.from("customer_tax_components").select("customer_id,component_id").eq("tenant_id",actor.tenantId)
  ]);
  const taxIdsByCustomer=new Map<string,string[]>();
