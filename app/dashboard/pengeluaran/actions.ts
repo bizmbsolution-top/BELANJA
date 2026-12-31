@@ -100,33 +100,18 @@ export async function submitExpense(expenseId: string): Promise<Result> {
 
     const admin = createAdminClient();
 
-    if (current.ap_version === 2) {
-      const apActor = await requireApPermission("ap.submit");
+    if (current.ap_version !== 1) {
+      return { ok: false, error: "Dokumen ini bukan voucher Expenses. Gunakan menu AP Supplier untuk memproses kewajiban supplier." };
+    }
 
-      if (apActor.userId !== actor.userId || apActor.tenantId !== actor.tenantId) {
-        return { ok: false, error: "Konteks akses AP tidak sesuai dengan sesi pengguna." };
-      }
+    const { error } = await admin.rpc("submit_expense_with_audit", {
+      p_expense_id: expenseId,
+      p_actor_user_id: actor.userId,
+    });
 
-      const { error } = await admin.rpc("ap_submit_with_audit", {
-        p_expense_id: expenseId,
-        p_actor_user_id: apActor.userId,
-        p_tenant_id: apActor.tenantId,
-      });
-
-      if (error) {
-        console.error("[EXPENSE AP V2 SUBMIT RPC ERROR]", error);
-        return { ok: false, error: "Voucher AP gagal dikirim ke antrean Kasir." };
-      }
-    } else {
-      const { error } = await admin.rpc("submit_expense_with_audit", {
-        p_expense_id: expenseId,
-        p_actor_user_id: actor.userId,
-      });
-
-      if (error) {
-        console.error("[EXPENSE LEGACY SUBMIT RPC ERROR]", error);
-        return { ok: false, error: "Voucher gagal dikirim ke antrean Kasir." };
-      }
+    if (error) {
+      console.error("[EXPENSE LEGACY SUBMIT RPC ERROR]", error);
+      return { ok: false, error: "Voucher gagal dikirim ke antrean Kasir." };
     }
 
     await notifyTenantRoles({ tenantId: actor.tenantId, actorUserId: actor.userId, recipientRoles: ["Cashier", "Finance", "Management"], eventKey: "expense.submitted", title: "Pengajuan Expenses", body: "Pengajuan biaya baru menunggu proses Kasir dan Finance.", entityType: "expense", entityId: expenseId, projectId: current.project_id, targetPath: `/dashboard/pengeluaran?expenseId=${expenseId}` });
@@ -148,6 +133,7 @@ export async function payExpense(input: { expenseId: string; paymentMethod: stri
     if (!uuid(input?.expenseId ?? "") || !["Tunai", "Transfer"].includes(input?.paymentMethod)) return { ok: false, error: "Data pembayaran tidak valid." };
     const { data: current } = await getExpense(input.expenseId, actor.tenantId);
     if (!current || current.status !== "Menunggu Pembayaran") return { ok: false, error: "Voucher tidak ditemukan atau sudah diproses." };
+    if (current.ap_version !== 1) return { ok: false, error: "Dokumen AP Supplier tidak dapat dibayar melalui menu Expenses." };
     await assertProjectAccess(actor.userId, current.project_id, actor.tenantRole === "superadmin", actor.tenantId);
     const { error } = await createAdminClient().rpc("pay_expense_with_audit", {
       p_expense_id: input.expenseId, p_actor_user_id: actor.userId, p_payment_method: input.paymentMethod,
@@ -264,6 +250,7 @@ export async function cancelExpense(expenseId: string, reason: string): Promise<
     if (!cleanReason || cleanReason.length > 500) return { ok: false, error: "Alasan pembatalan wajib diisi (maksimal 500 karakter)." };
     const { data: current } = await getExpense(expenseId, actor.tenantId);
     if (!current || !["Draft", "Menunggu Pembayaran"].includes(current.status)) return { ok: false, error: "Voucher yang sudah dibayar tidak dapat dibatalkan." };
+    if (current.ap_version !== 1) return { ok: false, error: "Dokumen AP Supplier harus dikelola melalui menu AP Supplier." };
     await assertProjectAccess(actor.userId, current.project_id, actor.tenantRole === "superadmin", actor.tenantId);
     const { error } = await createAdminClient().rpc("cancel_expense_with_audit", { p_expense_id: expenseId, p_actor_user_id: actor.userId, p_tenant_id: actor.tenantId, p_reason: cleanReason });
     if (error) return { ok: false, error: "Voucher gagal dibatalkan." };
