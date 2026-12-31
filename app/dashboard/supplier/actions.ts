@@ -180,7 +180,7 @@ export async function saveSupplierBankAccount(input: SupplierBankAccountInput): 
     const supplierId = String(input?.supplierId ?? "");
     const bankName = String(input?.bankName ?? "").trim();
     const accountName = String(input?.accountName ?? "").trim();
-    const accountNumber = String(input?.accountNumber ?? "").replace(/\\s+/g, "");
+    const accountNumber = String(input?.accountNumber ?? "").replace(/\s+/g, "");
     if (!/^[0-9a-f-]{36}$/i.test(supplierId)) return { ok: false, error: "Supplier tidak valid." };
     if (!bankName || bankName.length > 100) return { ok: false, error: "Nama bank wajib diisi (maksimal 100 karakter)." };
     if (!accountName || accountName.length > 160) return { ok: false, error: "Nama pemilik rekening wajib diisi (maksimal 160 karakter)." };
