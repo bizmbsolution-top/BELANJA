@@ -437,9 +437,19 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setMessage("Bukti Transfer berhasil diunggah."); form.reset(); router.refresh();
   }
 
+  function paymentNetAmount(payment: PaymentRow) {
+    const receipt = data.receipts.find(row => row.id === payment.receipt_id);
+    const taxIds = paymentTaxSelections[payment.id] ?? payment.tax_component_ids ?? [];
+    const base = Number(receipt?.gross_purchase_amount ?? payment.amount);
+    const taxDelta = data.taxOptions.filter(t => taxIds.includes(t.id)).reduce((sum, t) => {
+      const amount = t.calculation_method === "percent" ? base * Number(t.default_value) / 100 : Number(t.default_value);
+      return sum + (t.ap_tax_treatment === "add" ? amount : -amount);
+    }, 0);
+    return Math.max(0, Number(payment.amount) + taxDelta);
+  }
+
   function togglePaymentSelection(payment: PaymentRow, projectId: string, projectName: string) {
-    const alreadySelected = selectedPaymentIds.includes(payment.id);
-    if (alreadySelected) {
+    if (selectedPaymentIds.includes(payment.id)) {
       setSelectedPaymentIds(current => current.filter(id => id !== payment.id));
       return;
     }
@@ -449,17 +459,10 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       const request = receipt ? data.requests.find(item => item.id === receipt.purchase_request_id) : null;
       return request?.project_id === projectId;
     });
-    const selectedTotal = selectedForProject.reduce((sum, row) => sum + Number(row.amount), 0);
-    const receipt = data.receipts.find(row => row.id === payment.receipt_id);
-    const taxIds = paymentTaxSelections[payment.id] ?? payment.tax_component_ids ?? [];
-    const base = Number(receipt?.gross_purchase_amount ?? payment.amount);
-    const taxDelta = data.taxOptions.filter(t => taxIds.includes(t.id)).reduce((sum, t) => {
-      const amount = t.calculation_method === "percent" ? base * Number(t.default_value) / 100 : Number(t.default_value);
-      return sum + (t.ap_tax_treatment === "add" ? amount : -amount);
-    }, 0);
-    const requested = selectedTotal + Math.max(0, Number(payment.amount) + taxDelta);
+    const selectedTotal = selectedForProject.reduce((sum, row) => sum + paymentNetAmount(row), 0);
+    const requested = selectedTotal + paymentNetAmount(payment);
     if (requested > balance) {
-      setBalanceWarning({ projectName, available: balance, requested, shortage: requested - balance });
+      setBalanceWarning({ projectName, available: Math.max(0, balance - selectedTotal), requested: paymentNetAmount(payment), shortage: requested - balance });
       return;
     }
     setSelectedPaymentIds(current => [...current, payment.id]);
@@ -470,6 +473,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     const result = await payPurchasePayment(paymentId,paymentTaxSelections[paymentId]??[]);
     setPaymentBusy(null);
     if (!result.ok) { setError(result.error); return; }
+    setSelectedPaymentIds(current => current.filter(id => id !== paymentId));
     setMessage("Pembayaran berhasil dicatat dan saldo Project diperbarui."); router.refresh();
   }
 
