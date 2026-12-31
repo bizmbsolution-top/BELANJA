@@ -209,7 +209,7 @@ export default function SupplierManager({ initialSuppliers, initialBankAccounts,
                 <h4>{bankForm.id ? "Ubah Rekening Bank" : "Tambah Rekening Bank"}</h4>
                 <label className={styles.field}><span>Nama Bank *</span><input required maxLength={100} value={bankForm.bankName} onChange={e=>setBankForm({...bankForm,bankName:e.target.value})} placeholder="Contoh: BCA" /></label>
                 <label className={styles.field}><span>Nama Pemilik Rekening *</span><input required maxLength={160} value={bankForm.accountName} onChange={e=>setBankForm({...bankForm,accountName:e.target.value})} /></label>
-                <label className={styles.field}><span>Nomor Rekening *</span><input required inputMode="numeric" pattern="[0-9]{5,34}" maxLength={34} value={bankForm.accountNumber} onChange={e=>setBankForm({...bankForm,accountNumber:e.target.value.replace(/\\D/g,"")})} /></label>
+                <label className={styles.field}><span>Nomor Rekening *</span><input required inputMode="numeric" pattern="[0-9]{5,34}" maxLength={34} value={bankForm.accountNumber} onChange={e=>setBankForm({...bankForm,accountNumber:e.target.value.replace(/\D/g,"")})} /></label>
                 <label className={styles.activeToggle}><input type="checkbox" checked={bankForm.isPrimary} onChange={e=>setBankForm({...bankForm,isPrimary:e.target.checked})} /> Jadikan rekening utama</label>
                 {bankForm.id && <label className={styles.activeToggle}><input type="checkbox" checked={bankForm.isActive} onChange={e=>setBankForm({...bankForm,isActive:e.target.checked,isPrimary:e.target.checked?bankForm.isPrimary:false})} /> Rekening aktif</label>}
                 <small>Hanya rekening aktif yang dapat dipilih untuk pembayaran transfer.</small>
