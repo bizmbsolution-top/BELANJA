@@ -158,3 +158,58 @@ export async function updateSupplier(
     return { ok: false, error: "Perubahan supplier gagal karena layanan akses tidak dapat diverifikasi. Silakan muat ulang halaman." };
   }
 }
+
+
+export type SupplierBankAccountInput = {
+  id?: string;
+  supplierId: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  isPrimary: boolean;
+  isActive: boolean;
+};
+
+export async function saveSupplierBankAccount(input: SupplierBankAccountInput): Promise<ActionResult> {
+  try {
+    const actor = await requireSupplierPermission("supplier.update");
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Procurement") {
+      return { ok: false, error: "Hanya Procurement atau Superadmin yang dapat mengelola rekening supplier." };
+    }
+    if (!actor.tenantId) return { ok: false, error: "Tenant aktif tidak ditemukan." };
+    const supplierId = String(input?.supplierId ?? "");
+    const bankName = String(input?.bankName ?? "").trim();
+    const accountName = String(input?.accountName ?? "").trim();
+    const accountNumber = String(input?.accountNumber ?? "").replace(/\\s+/g, "");
+    if (!/^[0-9a-f-]{36}$/i.test(supplierId)) return { ok: false, error: "Supplier tidak valid." };
+    if (!bankName || bankName.length > 100) return { ok: false, error: "Nama bank wajib diisi (maksimal 100 karakter)." };
+    if (!accountName || accountName.length > 160) return { ok: false, error: "Nama pemilik rekening wajib diisi (maksimal 160 karakter)." };
+    if (!/^[0-9]{5,34}$/.test(accountNumber)) return { ok: false, error: "Nomor rekening harus berupa 5–34 digit angka." };
+    if (input.id && !/^[0-9a-f-]{36}$/i.test(input.id)) return { ok: false, error: "ID rekening tidak valid." };
+
+    const admin = createAdminClient();
+    const { data: supplier, error: supplierError } = await admin.from("suppliers").select("id")
+      .eq("tenant_id", actor.tenantId).eq("id", supplierId).maybeSingle();
+    if (supplierError || !supplier) return { ok: false, error: "Supplier tidak ditemukan pada tenant aktif." };
+
+    if (input.isPrimary && input.isActive) {
+      const { error: clearError } = await admin.from("supplier_bank_accounts").update({is_primary:false,updated_by:actor.userId})
+        .eq("tenant_id", actor.tenantId).eq("supplier_id", supplierId).eq("is_primary", true);
+      if (clearError) return { ok: false, error: "Rekening utama sebelumnya gagal diperbarui." };
+    }
+    const values = {
+      tenant_id: actor.tenantId, supplier_id: supplierId, bank_name: bankName,
+      account_name: accountName, account_number: accountNumber,
+      is_primary: Boolean(input.isPrimary && input.isActive), is_active: Boolean(input.isActive),
+      updated_by: actor.userId,
+    };
+    const result = input.id
+      ? await admin.from("supplier_bank_accounts").update(values).eq("tenant_id",actor.tenantId).eq("supplier_id",supplierId).eq("id",input.id).select("id").maybeSingle()
+      : await admin.from("supplier_bank_accounts").insert({...values,created_by:actor.userId}).select("id").single();
+    if (result.error || !result.data) return { ok: false, error: "Rekening bank gagal disimpan. Periksa kembali data rekening." };
+    return { ok: true, id: result.data.id };
+  } catch (error) {
+    if (error instanceof AuthorizationError) return { ok: false, error: error.message };
+    return { ok: false, error: "Pengelolaan rekening gagal karena akses tidak dapat diverifikasi." };
+  }
+}
