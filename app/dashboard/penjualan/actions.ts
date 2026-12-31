@@ -27,7 +27,7 @@ export async function createSalesDraft(input:{customerId:string;projectId:string
   if(!Array.isArray(input.allocations)||!input.allocations.length||input.allocations.length>100)return{ok:false,error:"Pilih minimal satu Lot."};
   const allocations=input.allocations.map(a=>({lotId:a.lotId,weightKg:Number(a.weightKg)}));
   if(allocations.some(a=>!uuid(a.lotId)||!Number.isFinite(a.weightKg)||a.weightKg<=0)||new Set(allocations.map(a=>a.lotId)).size!==allocations.length)return{ok:false,error:"Periksa pilihan Lot dan berat yang dialokasikan."};
-  const taxIds=[...new Set((order.selected_ar_tax_component_ids??[]) as string[])];if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan pajak transaksi tidak valid."};
+  const taxIds=[...new Set(input.taxComponentIds??[])];if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan pajak transaksi tidak valid."};
   const admin=createAdminClient();
   const lotIds=allocations.map(a=>a.lotId);
   const {data:lots,error}=await admin.from("inventory_lots").select("id,project_id,warehouse_id,source_receipt_id,is_problematic,is_cancelled,is_returned").eq("tenant_id",actor.tenantId).in("id",lotIds);
@@ -188,9 +188,9 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
   if(!input.baNumber.trim()||input.baNumber.trim().length>100||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(input.baDate)||!input.finalGradeUnit.trim()||input.finalGradeUnit.length>20||input.discrepancyNotes.length>1000)return{ok:false,error:"Lengkapi nomor/tanggal BA dan satuan kadar."};
   if(!(file instanceof File)||file.size<=0||file.size>MAX_BA_FILE||!["application/pdf","image/jpeg","image/png"].includes(file.type))return{ok:false,error:"Lampiran BA wajib PDF, JPG, atau PNG, maksimal 10 MB."};
   const admin=createAdminClient();
-  const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status,customer_id").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  const {data:order,error:oe}=await admin.from("sales_orders").select("id,project_id,status,customer_id,selected_ar_tax_component_ids").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
   if(oe||!order||order.status!=="Dikirim")return{ok:false,error:"Hanya transaksi Dikirim yang dapat difinalisasi."};
-  const taxIds=[...new Set(input.taxComponentIds??[])];
+  const taxIds=[...new Set((order.selected_ar_tax_component_ids??[]) as string[])];
   if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan pajak transaksi tidak valid."};
   if(taxIds.length){
    const {data:links,error:linkError}=await admin.from("customer_tax_components").select("component_id").eq("tenant_id",actor.tenantId).eq("customer_id",order.customer_id).in("component_id",taxIds);
