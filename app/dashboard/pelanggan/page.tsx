@@ -14,7 +14,7 @@ export default async function PelangganPage() {
   if (error) throw new Error("Data pelanggan gagal dimuat.");
   const [{ data: taxOptions, error: taxError }, { data: taxLinks, error: taxLinkError }] = await Promise.all([
     db.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,calculation_method,default_value")
-      .eq("tenant_id", actor.tenantId).eq("is_active", true).contains("applies_to", ["AR"]).is("customer_id", null).order("sort_order").order("name"),
+      .eq("tenant_id", actor.tenantId).eq("is_active", true).contains("applies_to", ["AR"]).is("customer_id", null).in("code", ["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).order("sort_order").order("name"),
     db.from("customer_tax_components").select("customer_id,component_id").eq("tenant_id", actor.tenantId),
   ]);
   if (taxError || taxLinkError) throw new Error("Konfigurasi pajak pelanggan gagal dimuat.");
@@ -48,5 +48,5 @@ export default async function PelangganPage() {
     receipts: (receipts ?? []).filter(r => (orders ?? []).some(o => o.id === r.sales_order_id && o.customer_id === customer.id)),
     projects: projects ?? [],
   }));
-  return <CustomerManager initialCustomers={customers} history={history} taxOptions={(taxOptions ?? []).filter(t => (t.tax_type==="PPN" && t.tax_direction==="output") || (t.tax_type==="PPH" && ["withholding","collection"].includes(t.tax_direction)))} canEdit={actor.tenantRole === "superadmin" || actor.roles.includes("Sales")} />;
+  return <CustomerManager initialCustomers={customers} history={history} taxOptions={(taxOptions ?? [])} canEdit={actor.tenantRole === "superadmin" || actor.roles.includes("Sales")} />;
 }

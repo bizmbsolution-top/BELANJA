@@ -27,7 +27,7 @@ export async function saveCustomer(input: {
     if (selectedTaxIds.length) {
       const { data: validTaxes, error: taxError } = await createAdminClient().from("sales_invoice_deduction_components")
         .select("id").eq("tenant_id", actor.tenantId).eq("is_active", true).contains("applies_to", ["AR"])
-        .is("customer_id", null).in("id", selectedTaxIds);
+        .is("customer_id", null).in("code", ["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).in("id", selectedTaxIds);
       if (taxError || (validTaxes ?? []).length !== selectedTaxIds.length) return { ok: false, error: "Salah satu pajak tidak aktif atau bukan pajak AR perusahaan ini." };
       const { error: upsertError } = await createAdminClient().from("customer_tax_components")
         .upsert(selectedTaxIds.map(component_id => ({tenant_id:actor.tenantId,customer_id:customerId,component_id,created_by:actor.userId})), {onConflict:"tenant_id,customer_id,component_id"});
