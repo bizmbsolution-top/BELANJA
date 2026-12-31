@@ -53,7 +53,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
   }, [initialRequests, canExecute]);
   const filtered = useMemo(() => initialRequests.filter(r => {
     const q = query.trim().toLowerCase();
-    return (filter === "Semua" || (filter !== "" && r.status === filter)) &&
+    return (filter === "Semua" || (filter === "Tidak Diproses" ? (r.status === "Ditolak" || r.status === "Dibatalkan") : (filter !== "" && r.status === filter))) &&
       (!q || [r.code, r.purpose, r.projects?.name].some(v => v?.toLowerCase().includes(q)));
   }), [initialRequests, filter, query]);
   async function submitRequest(e: FormEvent<HTMLFormElement>) {
@@ -97,9 +97,10 @@ export default function FundRequestManager({ projects, requestProjects, initialR
         ["Semua", initialRequests.length, "Seluruh permintaan dana"],
         ["Menunggu Eksekusi", initialRequests.filter(r => r.status === "Menunggu Eksekusi").length, "Menunggu penyerahan Finance"],
         ["Selesai", initialRequests.filter(r => r.status === "Selesai").length, "Dana sudah diserahkan"],
+        ["Tidak Diproses", initialRequests.filter(r => r.status === "Ditolak" || r.status === "Dibatalkan").length, "Permintaan ditolak atau dibatalkan"],
       ] as [string, number, string][]).map(([key, count, description]) => (
         <button type="button" key={key} className={filter === key ? [styles.widget, styles.widgetSelected].join(" ") : styles.widget} onClick={() => { setFilter(key); setQuery(""); setExecuteId(""); setError(""); }}>
-          <span className={styles.widgetLabel}>{key === "Semua" ? "Total Permintaan" : key === "Selesai" ? "Sudah Dibayar" : key}</span>
+          <span className={styles.widgetLabel}>{key === "Semua" ? "Total Permintaan" : key === "Selesai" ? "Sudah Dibayar" : key === "Tidak Diproses" ? "Ditolak / Dibatalkan" : key}</span>
           <strong className={styles.widgetCount}>{count.toLocaleString("id-ID")}</strong>
           <small>{description}</small>
           <span className={styles.widgetHint}>{filter === key ? "Widget dipilih · daftar tampil" : "Lihat daftar →"}</span>
@@ -116,7 +117,7 @@ export default function FundRequestManager({ projects, requestProjects, initialR
         <div className={styles.wide}><button className={styles.primary} disabled={busy === "new" || !requestProjects.length}>{busy === "new" ? "Mengirim..." : "Kirim Permintaan ke Finance"}</button></div>
       </form>
     </section>}
-    {filter !== "" && <section className={styles.panel}><div className={styles.listHead}><div><h2>{filter === "Semua" ? "Seluruh Permintaan Dana" : filter === "Selesai" ? "Permintaan Dana · Sudah Dibayar" : "Permintaan Dana · Menunggu Eksekusi"}</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><button type="button" className={styles.secondary} onClick={() => { setFilter(""); setQuery(""); }}>Tutup Daftar</button></div></div>
+    {filter !== "" && <section className={styles.panel}><div className={styles.listHead}><div><h2>{filter === "Semua" ? "Seluruh Permintaan Dana" : filter === "Selesai" ? "Permintaan Dana · Sudah Dibayar" : filter === "Tidak Diproses" ? "Permintaan Dana · Ditolak / Dibatalkan" : "Permintaan Dana · Menunggu Eksekusi"}</h2><p>{filtered.length} permintaan ditampilkan · maksimal 300 terbaru</p></div><div className={styles.filters}><input placeholder="Cari kode, Project, keperluan..." value={query} onChange={e => setQuery(e.target.value)} /><button type="button" className={styles.secondary} onClick={() => { setFilter(""); setQuery(""); }}>Tutup Daftar</button></div></div>
       {!filtered.length ? <div className={styles.empty}><h3>Belum ada permintaan dana</h3><p>Permintaan yang diajukan Kasir akan tampil di sini.</p></div> :
       <div className={styles.list}>{filtered.map(r => <article className={styles.item} id={`fund-request-${r.id}`} key={r.id}>
         <div className={styles.itemTop}><div><strong className={styles.code}>{r.code}</strong><span className={r.status === "Selesai" ? styles.done : r.status === "Menunggu Eksekusi" ? styles.pending : styles.closed}>{r.status === "Selesai" ? "Sudah Dibayar" : r.status === "Menunggu Eksekusi" ? "Menunggu Pembayaran" : r.status}</span></div><time>{dateTime(r.requested_at)}</time></div>
