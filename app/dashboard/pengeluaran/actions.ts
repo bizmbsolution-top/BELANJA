@@ -233,6 +233,28 @@ export async function openExpensePaymentEvidence(documentId: string): Promise<Re
   }catch(error){return {ok:false,error:error instanceof Error?error.message:"Akses bukti pembayaran ditolak."};}
 }
 
+
+export async function deleteExpensePaymentEvidence(documentId: string): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Cashier"]);
+    if (actor.tenantRole !== "superadmin" && actor.activeRole !== "Cashier") return { ok:false,error:"Pilih Mode Kerja Kasir untuk menghapus bukti pembayaran." };
+    if (!(await hasPermission(actor.userId, "payment.post", actor.tenantRole === "superadmin", actor.tenantId))) return { ok:false,error:"Permission pembayaran voucher belum diberikan oleh Superadmin perusahaan." };
+    if (!uuid(documentId)) return { ok:false,error:"Dokumen tidak valid." };
+    const admin = createAdminClient();
+    const { data: doc, error: lookupError } = await admin.from("expense_payment_documents").select("id,storage_path,expense_id").eq("tenant_id",actor.tenantId).eq("id",documentId).maybeSingle();
+    if (lookupError || !doc) return { ok:false,error:"Bukti pembayaran tidak ditemukan." };
+    const { data: expense } = await getExpense(doc.expense_id, actor.tenantId);
+    if (!expense || expense.status !== "Menunggu Pembayaran") return { ok:false,error:"Bukti hanya dapat dihapus sebelum pembayaran dikonfirmasi." };
+    await assertProjectAccess(actor.userId,expense.project_id,actor.tenantRole === "superadmin",actor.tenantId);
+    const { error: storageError } = await admin.storage.from("expense-payment-evidence").remove([doc.storage_path]);
+    if (storageError) return { ok:false,error:"File bukti gagal dihapus dari penyimpanan." };
+    const { error: deleteError } = await admin.from("expense_payment_documents").delete().eq("tenant_id",actor.tenantId).eq("id",documentId);
+    if (deleteError) return { ok:false,error:"File fisik sudah dihapus, tetapi catatan bukti gagal dihapus. Hubungi administrator." };
+    revalidatePath("/dashboard/pengeluaran");
+    return { ok:true };
+  } catch (error) { return { ok:false,error:error instanceof Error?error.message:"Akses penghapusan bukti ditolak." }; }
+}
+
 export async function cancelExpense(expenseId: string, reason: string): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Procurement", "Sales", "Cashier", "Finance"]);
