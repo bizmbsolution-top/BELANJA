@@ -108,7 +108,7 @@ export default function ApManager({
 
   if (!enabled) return (
     <main className={styles.page}>
-      <header className={styles.header}><div><p className={styles.eyebrow}>KEUANGAN</p><h1>Pengeluaran</h1><p>Pencatatan pengeluaran dan kewajiban pembayaran kepada Supplier.</p></div></header>
+      <header className={styles.header}><div><p className={styles.eyebrow}>KEUANGAN</p><h1>AP Supplier</h1><p>Pencatatan kewajiban pembayaran kepada Supplier (Accounts Payable).</p></div></header>
       <section className={styles.notice}>
         <span className={styles.noticeIcon}>i</span>
         <div><h2>Fitur Pengeluaran belum dapat dimuat</h2>
@@ -122,13 +122,13 @@ export default function ApManager({
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <div><p className={styles.eyebrow}>KEUANGAN</p><h1>Pengeluaran</h1>
-          <p>Catat pengeluaran dan kewajiban pembayaran. Penerima dan Project dicatat terpisah.</p>
+        <div><p className={styles.eyebrow}>KEUANGAN</p><h1>AP Supplier</h1>
+          <p>Catat tagihan dan kewajiban pembayaran kepada Supplier. Pengeluaran operasional karyawan dicatat pada menu Expenses.</p>
         </div>
         <div className={styles.headerActions}>
           <button className={styles.primaryButton} type="button" disabled={!canCreate || !projects.length}
             title={!canCreate ? "Izin ap.create belum diberikan untuk akun ini" : !projects.length ? "Belum ada Project aktif pada Area Kerja" : undefined}
-            onClick={() => { setEditing(null); setFormOpen(true); }}>+ Tambah Pengeluaran</button>
+            onClick={() => { setEditing(null); setFormOpen(true); }}>+ Tambah AP Supplier</button>
         </div>
       </header>
       {!formulaConfigReady && <p className={styles.permissionNotice}>Pengaturan formula kategori belum aktif pada database. Formula AP akan tersedia setelah migration formula diterapkan.</p>}
@@ -141,7 +141,7 @@ export default function ApManager({
         <div><strong>{money(documents.filter((item) => item.status !== "Dibatalkan").reduce((sum, item) => sum + Number(item.amount), 0))}</strong><span>Total Pengeluaran Aktif</span></div>
       </section>
       <section className={styles.listCard}>
-        <div className={styles.listHeading}><div><h2>Daftar Pengeluaran</h2><p>{visible.length} dari {documents.length} dokumen</p></div>
+        <div className={styles.listHeading}><div><h2>Daftar AP Supplier</h2><p>{visible.length} dari {documents.length} dokumen</p></div>
           <div className={styles.filters}>
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari kode, penerima, Project..." aria-label="Cari AP" />
             <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter status">
@@ -149,8 +149,8 @@ export default function ApManager({
             </select>
           </div>
         </div>
-        {!visible.length ? <div className={styles.empty}><h3>{documents.length ? "AP tidak ditemukan" : "Belum ada pengeluaran"}</h3>
-          <p>{documents.length ? "Ubah kata pencarian atau filter status." : "Gunakan tombol “Tambah Pengeluaran” untuk mencatat kewajiban pembayaran kepada Supplier."}</p>
+        {!visible.length ? <div className={styles.empty}><h3>{documents.length ? "AP tidak ditemukan" : "Belum ada AP Supplier"}</h3>
+          <p>{documents.length ? "Ubah kata pencarian atau filter status." : "Gunakan tombol “Tambah AP Supplier” untuk mencatat kewajiban pembayaran kepada Supplier."}</p>
         </div> : <div className={styles.tableWrap}><table><thead><tr><th>No. Pengeluaran</th><th>Tanggal</th><th>Dibayarkan Kepada</th><th>Project</th><th>Total</th><th>Status</th></tr></thead>
           <tbody>{visible.map((item) => <tr key={item.id} className={selected === item.id ? styles.selected : ""} onClick={() => { setSelected(selected === item.id ? "" : item.id); setActionError(""); }}>
             <td><strong>{item.code}</strong></td><td>{date(item.expense_date)}</td><td>{item.recipient_name}</td><td>{item.project}</td><td className={styles.amount}>{money(Number(item.amount))}</td><td><span className={styles.status}>{item.status}</span></td>
