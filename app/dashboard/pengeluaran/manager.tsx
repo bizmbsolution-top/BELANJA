@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { cancelExpense, createExpenseDraft, deleteExpenseDocument, openExpenseDocument, openExpensePaymentEvidence, payExpense, submitExpense, updateExpenseDraft, uploadExpenseDocuments, uploadExpensePaymentEvidence } from "./actions";
+import { cancelExpense, createExpenseDraft, deleteExpenseDocument, deleteExpensePaymentEvidence, openExpenseDocument, openExpensePaymentEvidence, payExpense, submitExpense, updateExpenseDraft, uploadExpenseDocuments, uploadExpensePaymentEvidence } from "./actions";
 import styles from "./expenses.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
 
@@ -105,6 +105,13 @@ export default function ExpenseManager({categories,projects,initialItems,balance
     const result=await uploadExpensePaymentEvidence(id,new FormData(form));setBusyId("");
     if(!result.ok){setError(result.error);return;}form.reset();setMessage("Bukti transfer berhasil diunggah. Silakan konfirmasi pembayaran.");router.refresh();
   }
+  async function deletePaymentEvidence(id:string){
+    if(!window.confirm("Hapus bukti pembayaran ini?"))return;
+    setBusyId(id);setError("");
+    const result=await deleteExpensePaymentEvidence(id);setBusyId("");
+    if(!result.ok){setError(result.error);return;}
+    setMessage("Bukti pembayaran berhasil dihapus.");router.refresh();
+  }
   async function viewPaymentEvidence(id:string){
     const tab=window.open("about:blank","_blank");setBusyId(id);const result=await openExpensePaymentEvidence(id);setBusyId("");
     if(!result.ok||!result.url){tab?.close();setError(result.ok?"Tautan bukti tidak tersedia.":result.error);return;}
@@ -162,8 +169,8 @@ export default function ExpenseManager({categories,projects,initialItems,balance
           <p>Saldo Project saat ini: <strong>{money(item.project_id?balances[item.project_id]??0:0)}</strong></p>
           <label>Metode Pembayaran<select value={paymentMethods[item.id]??"Transfer"} onChange={e=>setPaymentMethods(v=>({...v,[item.id]:e.target.value}))}><option>Transfer</option><option>Tunai</option></select></label>
           {(paymentMethods[item.id]??"Transfer")==="Transfer"&&<div className={styles.docs}><strong>Bukti Transfer ({item.expense_payment_documents?.length??0})</strong>
-            <form onSubmit={e=>uploadPaymentEvidence(item.id,e)}><label className={styles.fileButton}>+ Pilih Bukti Transfer<input name="files" type="file" multiple required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"/></label><button className={styles.smallPrimary} disabled={busyId===item.id}>Unggah Bukti</button></form>
-            {!!item.expense_payment_documents?.length&&<div className={styles.docList}>{item.expense_payment_documents.map(d=><div className={styles.doc} key={d.id}><span className={styles.fileIcon}>{d.mime_type==="application/pdf"?"PDF":"IMG"}</span><span className={styles.fileName}><strong>{d.file_name}</strong><small>{bytes(Number(d.file_size))}</small></span><button type="button" onClick={()=>viewPaymentEvidence(d.id)}>Lihat</button></div>)}</div>}
+            <form onSubmit={e=>uploadPaymentEvidence(item.id,e)}><PhotoEvidenceInput name="files" label="Bukti Transfer" accept="application/pdf,image/jpeg,image/png" cameraAccept="image/jpeg,image/png" multiple required={false} capture={false}/><button className={styles.smallPrimary} disabled={busyId===item.id}>Unggah Bukti</button></form>
+            {!!item.expense_payment_documents?.length&&<div className={styles.docList}>{item.expense_payment_documents.map(d=><div className={styles.doc} key={d.id}><span className={styles.fileIcon}>{d.mime_type==="application/pdf"?"PDF":"IMG"}</span><span className={styles.fileName}><strong>{d.file_name}</strong><small>{bytes(Number(d.file_size))}</small></span><button type="button" onClick={()=>viewPaymentEvidence(d.id)}>Lihat</button><button type="button" onClick={()=>deletePaymentEvidence(d.id)} disabled={busyId===d.id}>Hapus</button></div>)}</div>}
           </div>}
           <button type="button" className={styles.primary} disabled={busyId===item.id||((paymentMethods[item.id]??"Transfer")==="Transfer"&&!(item.expense_payment_documents?.length))} onClick={()=>makePayment(item)}>{busyId===item.id?"Memproses...":"Konfirmasi Bayar Penuh"}</button>
         </div></section>}
