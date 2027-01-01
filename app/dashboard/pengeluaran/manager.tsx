@@ -75,6 +75,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
   function toggleExpenseSelection(item:Expense){
     if(selectedExpenseIds.includes(item.id)){
       setSelectedExpenseIds(current=>current.filter(id=>id!==item.id));
+      if(selectedDetailId===item.id)setSelectedDetailId("");
       return;
     }
     if(!item.project_id)return;
@@ -87,6 +88,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
       return;
     }
     setSelectedExpenseIds(current=>[...current,item.id]);
+    setSelectedDetailId(item.id);
   }
   async function makePayment(item:Expense){
     setBusyId(item.id);setError("");setMessage("");
