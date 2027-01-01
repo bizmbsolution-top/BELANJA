@@ -119,6 +119,34 @@ export async function savePurchaseDraft(input: {
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Draft pembelian gagal disimpan." }; }
 }
 
+export async function updatePurchaseDraft(requestId: string, input: {
+  requestDate: string; projectId: string; supplierId: string; warehouseId: string; categoryId: string;
+  estimatedWeightKg: string; estimatedValue: string; pricePerKg: string; notes: string; apTaxEnabled?: boolean; apTaxComponentIds?: string[];
+}): Promise<Result> {
+  try {
+    const actor = await requireAnyRole(["Procurement"]);
+    if (actor.activeRole !== "Procurement" && actor.tenantRole !== "superadmin") return { ok: false, error: "Pilih Mode Kerja Pembelian untuk mengubah draft." };
+    if (!(await hasPermission(actor.userId, "transaction.post_recognition", actor.tenantRole === "superadmin", actor.tenantId))) return { ok: false, error: "Permission transaksi belum diberikan oleh Superadmin perusahaan." };
+    if (!uuid(requestId)) return { ok: false, error: "Draft pembelian tidak valid." };
+    const { data: request, error: requestError } = await createAdminClient().from("purchase_requests").select("id,status").eq("tenant_id",actor.tenantId).eq("id",requestId).maybeSingle();
+    if (requestError || !request || request.status !== "Draft") return { ok: false, error: "Draft tidak ditemukan atau sudah dikirim sehingga tidak dapat diubah." };
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input?.requestDate ?? "") || !uuid(input?.projectId ?? "") || !uuid(input?.supplierId ?? "") || !uuid(input?.warehouseId ?? "") || !uuid(input?.categoryId ?? "")) return { ok: false, error: "Lengkapi tanggal, Project, Supplier, Warehouse, dan Kategori." };
+    const weight = Number(input.estimatedWeightKg), grade = Number(input.estimatedValue), price = Number(input.pricePerKg), notes = (input.notes ?? "").trim();
+    const taxIds = await validatePurchaseTaxSelection(actor.tenantId,input.apTaxEnabled===true,input.apTaxComponentIds??[]);
+    if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(grade) || grade < 0 || grade > 100 || !Number.isFinite(price) || price <= 0 || notes.length > 1000) return { ok: false, error: "Estimasi berat, kadar (0–100%), harga per kg, atau keterangan tidak valid." };
+    await assertProjectAccess(actor.userId,input.projectId,actor.tenantRole==="superadmin",actor.roles,actor.tenantId);
+    await assertWarehouseAccess(actor.userId,input.projectId,input.warehouseId,actor.tenantRole==="superadmin",actor.roles,actor.tenantId);
+    const { error } = await createAdminClient().from("purchase_requests").update({
+      request_date:input.requestDate,project_id:input.projectId,supplier_id:input.supplierId,warehouse_id:input.warehouseId,category_id:input.categoryId,
+      estimated_weight_kg:weight,estimated_value:grade,price_per_kg:price,notes:notes||null,
+      ap_tax_enabled:input.apTaxEnabled===true,ap_tax_component_ids:taxIds,updated_at:new Date().toISOString(),updated_by:actor.userId,
+    }).eq("tenant_id",actor.tenantId).eq("id",requestId).eq("status","Draft");
+    if (error) return { ok:false,error:"Perubahan draft pembelian gagal disimpan." };
+    revalidatePath("/dashboard/pembelian");
+    return { ok:true,id:requestId };
+  } catch (error) { return { ok:false,error:error instanceof Error?error.message:"Perubahan draft pembelian gagal disimpan." }; }
+}
+
 export async function submitPurchaseDraft(requestId: string): Promise<Result> {
   try {
     const actor = await requireAnyRole(["Procurement"]);
