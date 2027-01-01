@@ -37,6 +37,8 @@ export default function ExpenseManager({categories,projects,initialItems,balance
   const [description,setDescription]=useState(""),[amount,setAmount]=useState("");
   const [busyId,setBusyId]=useState(""),[cancelId,setCancelId]=useState(""),[cancelReason,setCancelReason]=useState("");
   const [paymentMethods,setPaymentMethods]=useState<Record<string,string>>({});
+  const [selectedExpenseIds,setSelectedExpenseIds]=useState<string[]>([]);
+  const [expenseBalanceWarning,setExpenseBalanceWarning]=useState<{projectName:string;available:number;requested:number;shortage:number}|null>(null);
   useEffect(()=>{
     const expenseId=new URLSearchParams(window.location.search).get("expenseId");
     if(!expenseId)return;
@@ -70,10 +72,28 @@ export default function ExpenseManager({categories,projects,initialItems,balance
     setBusyId(id);setError("");setMessage("");const result=await submitExpense(id);setBusyId("");
     if(!result.ok){setError(result.error);return;}setMessage("Voucher dikirim ke antrean Kasir. Data terkunci dari perubahan staf.");router.refresh();
   }
+  function toggleExpenseSelection(item:Expense){
+    if(selectedExpenseIds.includes(item.id)){
+      setSelectedExpenseIds(current=>current.filter(id=>id!==item.id));
+      if(selectedDetailId===item.id)setSelectedDetailId("");
+      return;
+    }
+    if(!item.project_id)return;
+    const balance=Number(balances[item.project_id]??0);
+    const selectedTotal=initialItems.filter(row=>selectedExpenseIds.includes(row.id)&&row.project_id===item.project_id)
+      .reduce((sum,row)=>sum+Number(row.amount),0);
+    const requested=Number(item.amount);
+    if(selectedTotal+requested>balance){
+      setExpenseBalanceWarning({projectName:projects.find(p=>p.id===item.project_id)?.code??item.projects?.name??"Project",available:Math.max(0,balance-selectedTotal),requested,shortage:selectedTotal+requested-balance});
+      return;
+    }
+    setSelectedExpenseIds(current=>[...current,item.id]);
+    setSelectedDetailId(item.id);
+  }
   async function makePayment(item:Expense){
     setBusyId(item.id);setError("");setMessage("");
     const result=await payExpense({expenseId:item.id,paymentMethod:paymentMethods[item.id]??"Transfer"});setBusyId("");
-    if(!result.ok){setError(result.error);return;}setMessage("Pembayaran berhasil. Saldo Kasir Project telah dikurangi.");router.refresh();
+    if(!result.ok){setError(result.error);return;}setSelectedExpenseIds(current=>current.filter(id=>id!==item.id));setMessage("Pembayaran berhasil. Saldo Kasir Project telah dikurangi.");router.refresh();
   }
   async function cancel(id:string,e:FormEvent<HTMLFormElement>){
     e.preventDefault();setBusyId(id);setError("");setMessage("");
@@ -120,6 +140,18 @@ export default function ExpenseManager({categories,projects,initialItems,balance
       </button>)}
     </section>
     {message&&<p className={styles.success} role="status">{message}</p>}{error&&<p className={styles.error} role="alert">{error}</p>}
+    {expenseBalanceWarning&&<div className={styles.balanceModalBackdrop} role="presentation" onClick={()=>setExpenseBalanceWarning(null)}>
+      <section className={styles.balanceModal} role="alertdialog" aria-modal="true" aria-labelledby="expense-balance-warning-title" onClick={event=>event.stopPropagation()}>
+        <h2 id="expense-balance-warning-title">Saldo Kas Project tidak mencukupi</h2>
+        <p>Project {expenseBalanceWarning.projectName}</p>
+        <div><span>Saldo tersedia setelah pilihan sebelumnya</span><b>{money(expenseBalanceWarning.available)}</b></div>
+        <div><span>Kewajiban yang akan dibayar</span><b>{money(expenseBalanceWarning.requested)}</b></div>
+        <div className={styles.balanceShortage}><span>Kekurangan saldo</span><strong>{money(expenseBalanceWarning.shortage)}</strong></div>
+        <p className={styles.balanceAdvice}>Segera ajukan top up dana kepada Finance sebelum melanjutkan pembayaran.</p>
+        <button type="button" className={styles.primary} onClick={()=>setExpenseBalanceWarning(null)}>Mengerti</button>
+      </section>
+    </div>}
+
     {showForm&&canCreate&&<section className={styles.panel}><h2>{editId?"Ubah Draft Voucher":"Buat Draft Voucher"}</h2><p>Draft dapat diubah. Setelah dikirim, voucher masuk ke antrean Kasir dan tidak dapat diedit staf.</p>
       <form className={styles.form} onSubmit={saveDraft}>
         <label>Tanggal *<input required type="date" value={dateValue} onChange={e=>setDateValue(e.target.value)}/></label>
@@ -135,9 +167,13 @@ export default function ExpenseManager({categories,projects,initialItems,balance
       <div className={styles.summary}>{projects.map(p=><div key={p.id}><strong>{money(balances[p.id]??0)}</strong><span>{p.code} · {p.name}</span></div>)}</div>
     </section>}
     {canPay&&selectedStatus==="Menunggu Pembayaran"&&<section className={styles.panel}><div className={styles.listHead}><div><h2>Antrean Pembayaran Kasir</h2><p>{paymentQueue.length} voucher menunggu penyelesaian · pembayaran harus penuh</p></div><button type="button" className={styles.backButton} onClick={()=>{setSelectedStatus("");setSelectedDetailId("");}}>Kembali ke Status</button></div>
-      {!paymentQueue.length?<div className={styles.empty}><h3>Antrean pembayaran kosong</h3><p>Voucher yang sudah disubmit staf akan muncul di sini.</p></div>:<div className={styles.list}>{paymentQueue.filter(item=>!selectedDetailId||item.id===selectedDetailId).map(item=><article className={styles.item} id={`expense-${item.id}`} key={item.id}>
+      {!paymentQueue.length?<div className={styles.empty}><h3>Antrean pembayaran kosong</h3><p>Voucher yang sudah disubmit staf akan muncul di sini.</p></div>:<div className={styles.list}>{paymentQueue.map(item=><article className={styles.item} id={`expense-${item.id}`} key={item.id}>
+        {canPay&&<label className={styles.paymentSelect}>
+          <input type="checkbox" checked={selectedExpenseIds.includes(item.id)} onChange={()=>toggleExpenseSelection(item)}/>
+          <span>{selectedExpenseIds.includes(item.id)?"Dipilih untuk antrean pembayaran":"Cek saldo & pilih pembayaran ini"}</span>
+        </label>}
         <button type="button" className={styles.cardOpen} onClick={()=>setSelectedDetailId(item.id)}><div className={styles.itemTop}><div><span className={styles.code}>{item.code}</span><span className={styles.pending}>Menunggu Pembayaran</span></div><time>{date(item.expense_date)}</time></div>
-        <div className={styles.itemMain}><div><h3>{item.code} · {item.description}</h3><p>{item.projects?item.projects.code+" · "+item.projects.name:"Project tidak tersedia"} · {item.expense_categories?.name??"Kategori tidak tersedia"}</p></div><strong className={styles.amount}>{money(Number(item.amount))}</strong></div><div className={styles.applicant}><div><span>Pengaju</span><strong>{item.applicant?.name ?? "Nama tidak tersedia"}</strong></div><div><span>Role</span><strong>{item.applicant?.roles?.join(" · ") || "Role tidak tersedia"}</strong></div></div></button>{selectedDetailId===item.id&&<div className={styles.detailBody}><div className={styles.detailToolbar}><strong>Detail Pembayaran · {item.code}</strong><button type="button" onClick={()=>setSelectedDetailId("")}>Kembali ke Daftar</button></div>
+        <div className={styles.itemMain}><div><h3>{item.code} · {item.description}</h3><p>{item.projects?item.projects.code+" · "+item.projects.name:"Project tidak tersedia"} · {item.expense_categories?.name??"Kategori tidak tersedia"}</p></div><strong className={styles.amount}>{money(Number(item.amount))}</strong></div><div className={styles.applicant}><div><span>Pengaju</span><strong>{item.applicant?.name ?? "Nama tidak tersedia"}</strong></div><div><span>Role</span><strong>{item.applicant?.roles?.join(" · ") || "Role tidak tersedia"}</strong></div></div></button>{selectedDetailId===item.id&&(!canPay||selectedExpenseIds.includes(item.id))&&<div className={styles.detailBody}><div className={styles.detailToolbar}><strong>Detail Pembayaran · {item.code}</strong><button type="button" onClick={()=>setSelectedDetailId("")}>Kembali ke Daftar</button></div>
         <section className={styles.settlementPanel}><div className={styles.settlementHeading}><span>SETTLEMENT KASIR</span><strong>Proses pembayaran voucher</strong></div><div className={styles.executeForm}>
           <p>Saldo Project saat ini: <strong>{money(item.project_id?balances[item.project_id]??0:0)}</strong></p>
           <label>Metode Pembayaran<select value={paymentMethods[item.id]??"Transfer"} onChange={e=>setPaymentMethods(v=>({...v,[item.id]:e.target.value}))}><option>Transfer</option><option>Tunai</option></select></label>

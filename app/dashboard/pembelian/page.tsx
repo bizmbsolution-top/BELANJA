@@ -40,6 +40,11 @@ export default async function PembelianPage() {
     admin.from("warehouse_projects").select("warehouse_id,project_id").eq("tenant_id", actor.tenantId),
   ]);
   const scopedProjects = (projects ?? []).filter(row => projectIds === null || projectIds.includes(row.id));
+  const { data: projectCashLedger, error: projectCashError } = actor.activeRole === "Cashier" || actor.tenantRole === "superadmin"
+    ? await admin.from("project_cash_ledger").select("project_id,amount").eq("tenant_id", actor.tenantId)
+      .in("project_id", scopedProjects.map(row => row.id).length ? scopedProjects.map(row => row.id) : ["00000000-0000-0000-0000-000000000000"])
+    : { data: [], error: null };
+  if (projectCashError) throw new Error("Saldo Kas Project gagal dimuat.");
   const scopedWarehouses = (warehouses ?? []).filter(row =>
     (warehouseIds === null || warehouseIds.includes(row.id)) &&
     (mappings ?? []).some(m => m.warehouse_id === row.id && scopedProjects.some(p => p.id === m.project_id))
@@ -149,6 +154,7 @@ export default async function PembelianPage() {
 
   const data: PurchasePageData = {
     actorRoles: actor.tenantRole === "superadmin" ? ["Superadmin"] : actor.activeRole ? [actor.activeRole] : [],
+    projectCashBalances: (projectCashLedger ?? []).reduce((rows: { project_id: string; balance: number }[], entry) => { const found = rows.find(row => row.project_id === entry.project_id); if (found) found.balance += Number(entry.amount ?? 0); else rows.push({ project_id: entry.project_id, balance: Number(entry.amount ?? 0) }); return rows; }, []),
     projects: scopedProjects, suppliers: suppliers ?? [], categories: categories ?? [], warehouses: scopedWarehouses,
     requests: requests ?? [], receipts: receipts ?? [], payments: (payments ?? []).map(payment => {
       const receipt=(receipts ?? []).find(row=>row.id===payment.receipt_id);

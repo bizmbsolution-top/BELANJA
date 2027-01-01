@@ -82,3 +82,7 @@
 :global([data-theme="dark"]) .uploadField input[type=file]{background:#1c2b42;border-color:#43536c;color:#e5edf8}
 :global([data-theme="dark"]) .filePreview{background:#1c2b42;border-color:#43536c}
 @media(max-width:760px){.pdfPreview{height:280px}.filePreviewHead{align-items:flex-start}}
+
+.actualReceipt{display:grid;gap:10px}.actualReceipt h3{margin:0;font-size:13px}.evidenceGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-items:start}.evidenceGrid>strong{grid-column:1/-1;font-size:12px}.evidenceItem{display:grid;gap:6px;min-width:0;padding:9px;border:1px solid var(--line,#e5eaf2);border-radius:9px}.evidenceItem img{display:block;width:100%;height:145px;object-fit:cover;border-radius:6px}.evidenceItem b{font-size:11px;overflow-wrap:anywhere}.evidenceItem small,.noEvidence{font-size:11px;color:var(--muted,#62718a);line-height:1.5}.noEvidence{grid-column:1/-1;margin:0}
+@media(max-width:760px){.evidenceGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.evidenceItem img{height:120px}}
+:global([data-theme="dark"]) .evidenceItem{background:#142238;border-color:#293b56}

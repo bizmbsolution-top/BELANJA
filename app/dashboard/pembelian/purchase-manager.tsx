@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createPurchaseRequest, savePurchaseDraft, submitPurchaseDraft, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, createPurchaseDownPaymentRequest, approvePurchaseDownPayment, rejectPurchaseDownPayment, uploadPurchaseDownPaymentEvidence, uploadPurchaseDownPaymentSupport, payPurchaseDownPayment, setSupplierReceivableDecision } from "./actions";
+import { createPurchaseRequest, savePurchaseDraft, updatePurchaseDraft, submitPurchaseDraft, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, createPurchaseDownPaymentRequest, approvePurchaseDownPayment, rejectPurchaseDownPayment, uploadPurchaseDownPaymentEvidence, uploadPurchaseDownPaymentSupport, payPurchaseDownPayment, setSupplierReceivableDecision } from "./actions";
 import { createSupplier } from "../supplier/actions";
 import styles from "./purchase.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
@@ -21,7 +21,7 @@ type DownPaymentOrder = { id: string; code: string; project_id: string; warehous
 type DownPaymentDocRow = { id: string; down_payment_id: string; document_type: string; file_name: string; mime_type: string; signed_url: string | null };
 type SupplierReceivableRow = { id: string; supplier_id: string; source_down_payment_id: string; source_receipt_id: string; original_amount: number; remaining_amount: number; status: string; supplier_decision_note: string | null; created_at: string };
 type ReceivableAllocationRow = { id: string; receipt_id: string; supplier_receivable_id: string; amount: number };
-export type PurchasePageData = { taxOptions:TaxOption[]; actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
+export type PurchasePageData = { projectCashBalances: { project_id: string; balance: number }[]; taxOptions:TaxOption[]; actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
@@ -112,6 +112,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const isCashier = data.actorRoles.includes("Cashier");
   const isFinance = data.actorRoles.includes("Finance");
   const [showRequest, setShowRequest] = useState(false);
+  const [editingDraft, setEditingDraft] = useState<RequestRow | null>(null);
   const requestFormRef = useRef<HTMLFormElement>(null);
   const [draftBusy, setDraftBusy] = useState<string | null>(null);
   const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | "dp" | "receivable" | null>(null);
@@ -124,6 +125,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [expandedPaymentId, setExpandedPaymentId] = useState<string | null>(null);
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
+  const [selectedPaymentIds, setSelectedPaymentIds] = useState<string[]>([]);
+  const [balanceWarning, setBalanceWarning] = useState<{ projectName: string; available: number; requested: number; shortage: number } | null>(null);
   const [receiptFor, setReceiptFor] = useState<RequestRow | null>(null);
   const [dpFor, setDpFor] = useState<RequestRow | null>(null);
   const [dpAmountText, setDpAmountText] = useState("");
@@ -305,18 +308,32 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     if (!form) return;
     setSaving(true); setError(""); setMessage("");
     const values = new FormData(form);
-    const result = await savePurchaseDraft({
+    const payload = {
       requestDate: String(values.get("requestDate") ?? ""), projectId: String(values.get("projectId") ?? ""),
       supplierId: String(values.get("supplierId") ?? ""), warehouseId: String(values.get("warehouseId") ?? ""),
       categoryId: String(values.get("categoryId") ?? ""), estimatedWeightKg: String(values.get("estimatedWeightKg") ?? ""),
-      estimatedValue: String(values.get("estimatedValue") ?? ""), pricePerKg: String(values.get("pricePerKg") ?? "").replace(/\./g, ""),
+      estimatedValue: String(values.get("estimatedValue") ?? ""), pricePerKg: String(values.get("pricePerKg") ?? "").replace(/\\./g, ""),
       notes: String(values.get("notes") ?? ""),
       apTaxEnabled: purchaseTaxEnabled === "yes", apTaxComponentIds: purchaseTaxEnabled === "yes" ? purchaseTaxSelections : [],
-    });
+    };
+    const result = editingDraft ? await updatePurchaseDraft(editingDraft.id,payload) : await savePurchaseDraft(payload);
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
-    setMessage("Draft pembelian berhasil disimpan. Draft dapat dikirim ke antrean penerimaan saat sudah siap.");
-    setShowRequest(false); setSelectedProject(""); setPricePerKgText(""); setPurchaseTaxEnabled("no"); setPurchaseTaxSelections([]); form.reset(); router.refresh();
+    setMessage(editingDraft ? "Draft pembelian berhasil diperbarui." : "Draft pembelian berhasil disimpan. Draft dapat dikirim ke antrean penerimaan saat sudah siap.");
+    setShowRequest(false); setEditingDraft(null); setSelectedProject(""); setSupplierId(""); setSupplierSearch(""); setPricePerKgText(""); setEstimatedWeightText(""); setPurchaseTaxEnabled("no"); setPurchaseTaxSelections([]); form.reset(); router.refresh();
+  }
+
+  function handleEditDraft(draft: RequestRow) {
+    setError(""); setMessage(""); setEditingDraft(draft);
+    setSelectedProject(draft.project_id); setSupplierId(draft.supplier_id);
+    const supplier = lookup(data.suppliers,draft.supplier_id);
+    setSupplierSearch(supplier ? supplier.code+" · "+supplier.name : "");
+    setSupplierDropdownOpen(false); setSupplierFormOpen(false);
+    setPricePerKgText(formatRupiahInput(String(draft.price_per_kg)));
+    setEstimatedWeightText(String(draft.estimated_weight_kg));
+    setPurchaseTaxEnabled(draft.ap_tax_enabled ? "yes" : "no");
+    setPurchaseTaxSelections(draft.ap_tax_enabled ? (draft.ap_tax_component_ids ?? []) : []);
+    setShowRequest(true);
   }
 
   async function handleSubmitDraft(id: string) {
@@ -433,11 +450,43 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setMessage("Bukti Transfer berhasil diunggah."); form.reset(); router.refresh();
   }
 
+  function paymentNetAmount(payment: PaymentRow) {
+    const receipt = data.receipts.find(row => row.id === payment.receipt_id);
+    const taxIds = paymentTaxSelections[payment.id] ?? payment.tax_component_ids ?? [];
+    const base = Number(receipt?.gross_purchase_amount ?? payment.amount);
+    const taxDelta = data.taxOptions.filter(t => taxIds.includes(t.id)).reduce((sum, t) => {
+      const amount = t.calculation_method === "percent" ? base * Number(t.default_value) / 100 : Number(t.default_value);
+      return sum + (t.ap_tax_treatment === "add" ? amount : -amount);
+    }, 0);
+    return Math.max(0, Number(payment.amount) + taxDelta);
+  }
+
+  function togglePaymentSelection(payment: PaymentRow, projectId: string, projectName: string) {
+    if (selectedPaymentIds.includes(payment.id)) {
+      setSelectedPaymentIds(current => current.filter(id => id !== payment.id));
+      return;
+    }
+    const balance = Number(data.projectCashBalances.find(row => row.project_id === projectId)?.balance ?? 0);
+    const selectedForProject = data.payments.filter(row => selectedPaymentIds.includes(row.id)).filter(row => {
+      const receipt = data.receipts.find(item => item.id === row.receipt_id);
+      const request = receipt ? data.requests.find(item => item.id === receipt.purchase_request_id) : null;
+      return request?.project_id === projectId;
+    });
+    const selectedTotal = selectedForProject.reduce((sum, row) => sum + paymentNetAmount(row), 0);
+    const requested = selectedTotal + paymentNetAmount(payment);
+    if (requested > balance) {
+      setBalanceWarning({ projectName, available: Math.max(0, balance - selectedTotal), requested: paymentNetAmount(payment), shortage: requested - balance });
+      return;
+    }
+    setSelectedPaymentIds(current => [...current, payment.id]);
+  }
+
   async function handlePay(paymentId: string) {
     setPaymentBusy(paymentId); setError(""); setMessage("");
     const result = await payPurchasePayment(paymentId,paymentTaxSelections[paymentId]??[]);
     setPaymentBusy(null);
     if (!result.ok) { setError(result.error); return; }
+    setSelectedPaymentIds(current => current.filter(id => id !== paymentId));
     setMessage("Pembayaran berhasil dicatat dan saldo Project diperbarui."); router.refresh();
   }
 
@@ -494,7 +543,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             const supportDocs = docs.filter(doc => doc.document_type === "request_support");
             const paymentDocs = docs.filter(doc => doc.document_type === "payment_proof");
             return <article className={styles.paymentCard} id={`down-payment-${dp.id}`} key={dp.id}>
-              <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"} {overdue && <span className={styles.bad}>Terlambat</span>}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
+            <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"} {overdue && <span className={styles.bad}>Terlambat</span>}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
               {dp.request_note && <p className={styles.note}>{dp.request_note}</p>}
               {isProcurement && dp.status === "Menunggu Persetujuan" && supportDocs.length === 0 && <form className={styles.cashierActions} onSubmit={event => { event.preventDefault(); void handleDPSupportUpload(dp.id, event.currentTarget); }}>
                 <div><PhotoEvidenceInput name="files" label="Bukti Barang Siap di Gudang Supplier" accept="application/pdf,image/jpeg,image/png" cameraAccept="image/jpeg,image/png" multiple required /><small>PDF, JPG, PNG · maksimal 15 file · 10 MB per file.</small></div>
@@ -535,16 +584,27 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             </article>;
           })}
         </div>}
-        {activeBucket === "draft" && <div className={styles.receipts}>{data.requests.filter(r => r.status === "Draft").length === 0 ? <div className={styles.empty}><h3>Belum ada draft pembelian</h3><p>Draft yang disimpan Procurement akan tampil di sini.</p></div> : data.requests.filter(r => r.status === "Draft").map(draft => { const supplier = lookup(data.suppliers, draft.supplier_id); const project = lookup(data.projects, draft.project_id); const warehouse = lookup(data.warehouses, draft.warehouse_id); const category = lookup(data.categories, draft.category_id); return <article className={styles.requestCard} key={draft.id}><div className={styles.cardTop}><div><span className={styles.code}>{draft.code}</span><span className={styles.neutral}>Draft</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div></div><div className={styles.cardQuickFacts}><span><small>Kategori</small><b>{category?.name ?? "—"}</b></span><span><small>Berat</small><b>{Number(draft.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Kadar</small><b>{draft.estimated_value == null ? "—" : Number(draft.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Harga/kg</small><b>{rupiah(Number(draft.price_per_kg))}</b></span><span><small>Nilai Estimasi 100%</small><b>{rupiah(Number(draft.estimated_weight_kg) * Number(draft.price_per_kg))}</b></span></div>{draft.notes && <p className={styles.note}>{draft.notes}</p>}{isProcurement && <div className={styles.cashierActions}><button type="button" className={styles.primary} disabled={draftBusy === draft.id} onClick={() => void handleSubmitDraft(draft.id)}>{draftBusy === draft.id ? "Mengirim..." : "Kirim ke Menunggu Penerimaan"}</button></div>}</article>; })}</div>}
+        {activeBucket === "draft" && <div className={styles.receipts}>{data.requests.filter(r => r.status === "Draft").length === 0 ? <div className={styles.empty}><h3>Belum ada draft pembelian</h3><p>Draft yang disimpan Procurement akan tampil di sini.</p></div> : data.requests.filter(r => r.status === "Draft").map(draft => { const supplier = lookup(data.suppliers, draft.supplier_id); const project = lookup(data.projects, draft.project_id); const warehouse = lookup(data.warehouses, draft.warehouse_id); const category = lookup(data.categories, draft.category_id); return <article className={styles.requestCard} key={draft.id}><div className={styles.cardTop}><div><span className={styles.code}>{draft.code}</span><span className={styles.neutral}>Draft</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div></div><div className={styles.cardQuickFacts}><span><small>Kategori</small><b>{category?.name ?? "—"}</b></span><span><small>Berat</small><b>{Number(draft.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Kadar</small><b>{draft.estimated_value == null ? "—" : Number(draft.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Harga/kg</small><b>{rupiah(Number(draft.price_per_kg))}</b></span><span><small>Nilai Estimasi 100%</small><b>{rupiah(Number(draft.estimated_weight_kg) * Number(draft.price_per_kg))}</b></span></div>{draft.notes && <p className={styles.note}>{draft.notes}</p>}{isProcurement && <div className={styles.cashierActions}><button type="button" className={styles.secondary} disabled={draftBusy === draft.id} onClick={() => handleEditDraft(draft)}>Edit Draft</button><button type="button" className={styles.primary} disabled={draftBusy === draft.id} onClick={() => void handleSubmitDraft(draft.id)}>{draftBusy === draft.id ? "Mengirim..." : "Kirim ke Menunggu Penerimaan"}</button></div>}</article>; })}</div>}
         {activeBucket === "receipt" && visibleRequests.length === 0 && <div className={styles.empty}><h3>Tidak ada permintaan menunggu penerimaan</h3><p>Coba ubah filter pencarian atau periode.</p></div>}
         {(activeBucket === "payment" || activeBucket === "paid") && visiblePayments.length === 0 && <div className={styles.empty}><h3>Tidak ada data pembayaran</h3><p>Coba ubah filter supplier, gudang, atau tanggal.</p></div>}
       </section>}
+      {balanceWarning && <div className={styles.balanceModalBackdrop} role="presentation" onClick={() => setBalanceWarning(null)}>
+        <section className={styles.balanceModal} role="alertdialog" aria-modal="true" aria-labelledby="purchase-balance-warning-title" onClick={event => event.stopPropagation()}>
+          <h2 id="purchase-balance-warning-title">Saldo Kas Project tidak mencukupi</h2>
+          <p>Project {balanceWarning.projectName}</p>
+          <div><span>Saldo tersedia</span><b>{rupiah(balanceWarning.available)}</b></div>
+          <div><span>Akumulasi pembayaran dipilih</span><b>{rupiah(balanceWarning.requested)}</b></div>
+          <div className={styles.balanceShortage}><span>Kekurangan saldo</span><strong>{rupiah(balanceWarning.shortage)}</strong></div>
+          <p className={styles.balanceAdvice}>Segera ajukan top up dana kepada Finance sebelum melanjutkan pembayaran.</p>
+          <button type="button" className={styles.primary} onClick={() => setBalanceWarning(null)}>Mengerti</button>
+        </section>
+      </div>}
       {(message || error) && <p className={error ? styles.error : styles.success} role={error ? "alert" : "status"}>{error || message}</p>}
 
       {showRequest && <section className={styles.formCard}>
-        <div className={styles.formTitle}><div><h2>Permintaan Pembelian Baru</h2><p>Pembayaran diajukan setelah barang diterima dan lolos pemeriksaan.</p></div><button type="button" className={styles.close} onClick={() => setShowRequest(false)}>×</button></div>
-        <form ref={requestFormRef} className={styles.form} onSubmit={handleRequestSubmit}>
-          <label>Tanggal Permintaan<input name="requestDate" type="date" defaultValue={new Date().toISOString().slice(0,10)} required /></label>
+        <div className={styles.formTitle}><div><h2>{editingDraft ? "Edit Draft Pembelian · "+editingDraft.code : "Permintaan Pembelian Baru"}</h2><p>Pembayaran diajukan setelah barang diterima dan lolos pemeriksaan.</p></div><button type="button" className={styles.close} onClick={() => { setShowRequest(false); setEditingDraft(null); }}>×</button></div>
+        <form key={editingDraft?.id ?? "new-purchase"} ref={requestFormRef} className={styles.form} onSubmit={editingDraft ? event => { event.preventDefault(); void handleDraftSave(); } : handleRequestSubmit}>
+          <label>Tanggal Permintaan<input name="requestDate" type="date" defaultValue={editingDraft?.request_date ?? new Date().toISOString().slice(0,10)} required /></label>
           <label>Project<select name="projectId" value={selectedProject} onChange={e => setSelectedProject(e.target.value)} required><option value="">Pilih Project</option>{data.projects.map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
           <div className={styles.supplierField} ref={supplierFieldRef}>
             <label htmlFor="purchase-supplier-search">Supplier</label>
@@ -576,10 +636,10 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               })}
             </div>}
           </div>
-          <label>Warehouse Tujuan<select name="warehouseId" required defaultValue="" disabled={!selectedProject || warehousesForProject.length===0}><option value="">Pilih Warehouse</option>{warehousesForProject.map(w => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select>{selectedProject && warehousesForProject.length===0 && <small className={styles.warehouseHint}>Belum ada gudang dari Master Gudang yang dihubungkan ke Project ini. Superadmin perlu mengatur hubungan Project–Gudang di menu Master Gudang.</small>}</label>
-          <label>Kategori<select name="categoryId" required defaultValue=""><option value="">Pilih Kategori</option>{data.categories.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
+          <label>Warehouse Tujuan<select name="warehouseId" required defaultValue={editingDraft?.warehouse_id ?? ""} disabled={!selectedProject || warehousesForProject.length===0}><option value="">Pilih Warehouse</option>{warehousesForProject.map(w => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select>{selectedProject && warehousesForProject.length===0 && <small className={styles.warehouseHint}>Belum ada gudang dari Master Gudang yang dihubungkan ke Project ini. Superadmin perlu mengatur hubungan Project–Gudang di menu Master Gudang.</small>}</label>
+          <label>Kategori<select name="categoryId" required defaultValue={editingDraft?.category_id ?? ""}><option value="">Pilih Kategori</option>{data.categories.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
           <label>Estimasi Berat (kg)<input name="estimatedWeightKg" type="number" min="0.001" step="0.001" required value={estimatedWeightText} onChange={e => setEstimatedWeightText(e.target.value)} placeholder="Contoh: 10000" /></label>
-          <label>Estimasi Kadar (%)<input name="estimatedValue" type="number" min="0" max="100" step="0.0001" required placeholder="Contoh: 72.5" /></label>
+          <label>Estimasi Kadar (%)<input name="estimatedValue" type="number" min="0" max="100" step="0.0001" required defaultValue={editingDraft?.estimated_value ?? ""} placeholder="Contoh: 72.5" /></label>
           <label>Harga Kesepakatan per kg (Rp)<input name="pricePerKg" type="text" inputMode="numeric" value={pricePerKgText} onChange={e => setPricePerKgText(formatRupiahInput(e.target.value))} required placeholder="Contoh: 125.000" autoComplete="off" /></label>
           <div className={styles.notice}><strong>Estimasi Nominal Pembelian: {rupiah(estimatedPurchaseValue)}</strong><span>Estimasi berat × harga kesepakatan per kg. Nilai akhir mengikuti berat dan kesepakatan aktual saat penerimaan.</span></div>
           <section className={styles.taxPanel}>
@@ -608,8 +668,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             <div className={styles.taxTotal}><span>Estimasi total setelah pajak</span><strong>{rupiah(purchaseTaxEnabled==="yes"?estimatedPurchaseTotal:estimatedPurchaseValue)}</strong></div>
             <p className={styles.taxReminder}>Periksa apakah harga kesepakatan sudah termasuk PPN. Jangan menambahkan PPN kembali jika harga sudah termasuk PPN.</p>
           </section>
-          <label className={styles.wide}>Keterangan<textarea name="notes" rows={3} maxLength={1000} placeholder="Keterangan pembelian (opsional)" /></label>
-          <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setShowRequest(false)}>Batal</button><button type="button" className={styles.secondary} disabled={saving} onClick={() => void handleDraftSave()}>{saving ? "Menyimpan..." : "Simpan Draft"}</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Kirim Permintaan"}</button></div>
+          <label className={styles.wide}>Keterangan<textarea name="notes" rows={3} maxLength={1000} defaultValue={editingDraft?.notes ?? ""} placeholder="Keterangan pembelian (opsional)" /></label>
+          <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => { setShowRequest(false); setEditingDraft(null); }}>Batal</button><button type="button" className={styles.secondary} disabled={saving} onClick={() => void handleDraftSave()}>{saving ? "Menyimpan..." : editingDraft ? "Simpan Perubahan" : "Simpan Draft"}</button>{!editingDraft && <button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Kirim Permintaan"}</button>}</div>
         </form>
       </section>}
 
@@ -713,8 +773,13 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const supplierOffsetAmount = receipt ? data.receivableAllocations.filter(a => a.receipt_id === receipt.id).reduce((sum, a) => sum + Number(a.amount), 0) : 0;
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
+          const isSelectedForPayment = selectedPaymentIds.includes(payment.id);
           const appliedPricePerKg = receipt?.real_price_per_kg ?? (Number(receipt?.accepted_weight_kg ?? 0) > 0 ? request?.price_per_kg ?? null : null);
           return <article className={styles.paymentCard} id={`purchase-payment-${payment.id}`} key={payment.id}>
+            {isCashier && payment.status === "Menunggu Pembayaran" && <label className={styles.paymentSelect}>
+              <input type="checkbox" checked={isSelectedForPayment} onChange={() => togglePaymentSelection(payment, request?.project_id ?? "", project?.code ?? project?.name ?? "Project")} />
+              <span>{isSelectedForPayment ? "Dipilih untuk antrean pembayaran" : "Pilih pembayaran ini"}</span>
+            </label>}
             <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div>{(isCashier||isFinance)&&payment.status==="Menunggu Pembayaran"?<div className={styles.cashierNetHeadline}><small>Transfer bersih ke supplier</small><strong>{rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</strong></div>:<strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong>}</div>
             {lot && <div className={styles.paymentLine}>
               {lot.is_problematic ? <span className={styles.bad}>Karantina</span> : <span className={styles.good}>Stok aktif / dapat diperiksa di Persediaan</span>}
@@ -773,7 +838,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 {paymentBusy === payment.id ? "Memproses..." : "Batalkan Penerimaan"}
               </button>
             </div>}
-            {(isCashier || isFinance) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierPaymentArea}>
+            {(isFinance || (isCashier && isSelectedForPayment)) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierPaymentArea}>
               <div className={styles.taxPaymentBreakdown}>
                 <div className={styles.taxPaymentTitle}><strong>Rincian pembayaran supplier</strong><small>Periksa nilai bersih sebelum melakukan transfer.</small></div>
                 <div className={styles.taxPaymentRow}><span>Nilai tagihan sebelum pajak</span><b>{rupiah(Number(payment.amount))}</b></div>

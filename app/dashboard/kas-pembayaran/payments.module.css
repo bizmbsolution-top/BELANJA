@@ -122,3 +122,24 @@
 :global([data-theme="dark"]) .selectedEvidencePreview>small {
   color: #aab8cc;
 }
+/* KPI dashboard and scoped project cash balances */
+.summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+.summary article small{font-size:10px;color:var(--muted,#62718a);line-height:1.45}
+.projectBalances{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.projectBalance{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 13px;border:1px solid var(--line,#e5eaf2);border-radius:9px;background:#f8faff;min-width:0}
+.projectBalance span{font-size:11px;color:var(--muted,#62718a);font-weight:700;overflow-wrap:anywhere}
+.projectBalance strong{font-size:12px;white-space:nowrap}
+:global([data-theme="dark"]) .projectBalance{background:#1c2b42;border-color:#43536c}
+:global([data-theme="dark"]) .summary article small{color:#aab8cc}
+@media(max-width:980px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.projectBalances{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.summary{grid-template-columns:1fr}.projectBalances{grid-template-columns:1fr}}
+
+/* KPI cards act as filters; detail lists stay collapsed until selected. */
+.summaryCard{appearance:none;text-align:left;width:100%;padding:15px;display:grid;gap:7px;border:1px solid var(--line,#e5eaf2);border-radius:13px;background:var(--surface,#fff);color:inherit;font:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s}
+.summaryCard:hover,.summaryCard[aria-pressed="true"]{border-color:#155eef;box-shadow:0 0 0 2px #155eef18}
+.summaryCard:focus-visible{outline:2px solid #155eef;outline-offset:2px}
+.summaryCard span{font-size:10px;color:var(--muted,#62718a);font-weight:800;letter-spacing:.04em}
+.summaryCard strong{font-size:clamp(16px,2vw,22px);overflow-wrap:anywhere}
+.summaryCard small{font-size:10px;color:var(--muted,#62718a);line-height:1.45}
+:global([data-theme="dark"]) .summaryCard{background:#142238;border-color:#293b56;color:#e5edf8}
+:global([data-theme="dark"]) .summaryCard span,:global([data-theme="dark"]) .summaryCard small{color:#aab8cc}
