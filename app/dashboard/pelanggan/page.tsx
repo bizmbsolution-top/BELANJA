@@ -17,7 +17,14 @@ export default async function PelangganPage() {
       .eq("tenant_id", actor.tenantId).eq("is_active", true).contains("applies_to", ["AR"]).is("customer_id", null).in("code", ["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).order("sort_order").order("name"),
     db.from("customer_tax_components").select("customer_id,component_id").eq("tenant_id", actor.tenantId),
   ]);
-  if (taxError || taxLinkError) throw new Error("Konfigurasi pajak pelanggan gagal dimuat.");
+  if (taxError || taxLinkError) {
+    console.error("[PelangganPage] tax configuration query failed", {
+      tenantId: actor.tenantId,
+      taxError: taxError ? { code: taxError.code, message: taxError.message, details: taxError.details, hint: taxError.hint } : null,
+      taxLinkError: taxLinkError ? { code: taxLinkError.code, message: taxLinkError.message, details: taxLinkError.details, hint: taxLinkError.hint } : null,
+    });
+    throw new Error("Konfigurasi pajak pelanggan gagal dimuat.");
+  }
   const taxIdsByCustomer = new Map<string,string[]>();
   for (const link of taxLinks ?? []) taxIdsByCustomer.set(link.customer_id, [...(taxIdsByCustomer.get(link.customer_id) ?? []), link.component_id]);
   const customers = (data ?? []).map(c => ({
