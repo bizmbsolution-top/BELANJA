@@ -556,8 +556,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       {(message || error) && <p className={error ? styles.error : styles.success} role={error ? "alert" : "status"}>{error || message}</p>}
 
       {showRequest && <section className={styles.formCard}>
-        <div className={styles.formTitle}><div><h2>{editingDraft ? "Edit Draft Pembelian · "+editingDraft.code : "Permintaan Pembelian Baru"}</h2><p>Pembayaran diajukan setelah barang diterima dan lolos pemeriksaan.</p></div><button type="button" className={styles.close} onClick={() => setShowRequest(false)}>×</button></div>
-        <form ref={requestFormRef} className={styles.form} onSubmit={handleRequestSubmit}>
+        <div className={styles.formTitle}><div><h2>{editingDraft ? "Edit Draft Pembelian · "+editingDraft.code : "Permintaan Pembelian Baru"}</h2><p>Pembayaran diajukan setelah barang diterima dan lolos pemeriksaan.</p></div><button type="button" className={styles.close} onClick={() => { setShowRequest(false); setEditingDraft(null); }}>×</button></div>
+        <form key={editingDraft?.id ?? "new-purchase"} ref={requestFormRef} className={styles.form} onSubmit={editingDraft ? event => { event.preventDefault(); void handleDraftSave(); } : handleRequestSubmit}>
           <label>Tanggal Permintaan<input name="requestDate" type="date" defaultValue={editingDraft?.request_date ?? new Date().toISOString().slice(0,10)} required /></label>
           <label>Project<select name="projectId" value={selectedProject} onChange={e => setSelectedProject(e.target.value)} required><option value="">Pilih Project</option>{data.projects.map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
           <div className={styles.supplierField} ref={supplierFieldRef}>
