@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createPurchaseRequest, savePurchaseDraft, submitPurchaseDraft, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, createPurchaseDownPaymentRequest, approvePurchaseDownPayment, rejectPurchaseDownPayment, uploadPurchaseDownPaymentEvidence, uploadPurchaseDownPaymentSupport, payPurchaseDownPayment, setSupplierReceivableDecision } from "./actions";
+import { createPurchaseRequest, savePurchaseDraft, updatePurchaseDraft, submitPurchaseDraft, recordPurchaseReceipt, uploadPurchasePaymentEvidence, payPurchasePayment, cancelReceivedPurchase, createPurchaseDownPaymentRequest, approvePurchaseDownPayment, rejectPurchaseDownPayment, uploadPurchaseDownPaymentEvidence, uploadPurchaseDownPaymentSupport, payPurchaseDownPayment, setSupplierReceivableDecision } from "./actions";
 import { createSupplier } from "../supplier/actions";
 import styles from "./purchase.module.css";
 import PhotoEvidenceInput from "@/components/photo-evidence-input";
@@ -111,7 +111,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const isProcurement = data.actorRoles.includes("Procurement") || data.actorRoles.includes("Superadmin");
   const isCashier = data.actorRoles.includes("Cashier");
   const isFinance = data.actorRoles.includes("Finance");
-  const [showRequest, setShowRequest] = useState(false);
+  const [showRequest, setShowRequest] = useState(false);\n  const [editingDraft, setEditingDraft] = useState<RequestRow | null>(null);
   const requestFormRef = useRef<HTMLFormElement>(null);
   const [draftBusy, setDraftBusy] = useState<string | null>(null);
   const [activeBucket, setActiveBucket] = useState<"receipt" | "payment" | "paid" | "draft" | "dp" | "receivable" | null>(null);
@@ -305,18 +305,32 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     if (!form) return;
     setSaving(true); setError(""); setMessage("");
     const values = new FormData(form);
-    const result = await savePurchaseDraft({
+    const payload = {
       requestDate: String(values.get("requestDate") ?? ""), projectId: String(values.get("projectId") ?? ""),
       supplierId: String(values.get("supplierId") ?? ""), warehouseId: String(values.get("warehouseId") ?? ""),
       categoryId: String(values.get("categoryId") ?? ""), estimatedWeightKg: String(values.get("estimatedWeightKg") ?? ""),
-      estimatedValue: String(values.get("estimatedValue") ?? ""), pricePerKg: String(values.get("pricePerKg") ?? "").replace(/\./g, ""),
+      estimatedValue: String(values.get("estimatedValue") ?? ""), pricePerKg: String(values.get("pricePerKg") ?? "").replace(/\\./g, ""),
       notes: String(values.get("notes") ?? ""),
       apTaxEnabled: purchaseTaxEnabled === "yes", apTaxComponentIds: purchaseTaxEnabled === "yes" ? purchaseTaxSelections : [],
-    });
+    };
+    const result = editingDraft ? await updatePurchaseDraft(editingDraft.id,payload) : await savePurchaseDraft(payload);
     setSaving(false);
     if (!result.ok) { setError(result.error); return; }
-    setMessage("Draft pembelian berhasil disimpan. Draft dapat dikirim ke antrean penerimaan saat sudah siap.");
-    setShowRequest(false); setSelectedProject(""); setPricePerKgText(""); setPurchaseTaxEnabled("no"); setPurchaseTaxSelections([]); form.reset(); router.refresh();
+    setMessage(editingDraft ? "Draft pembelian berhasil diperbarui." : "Draft pembelian berhasil disimpan. Draft dapat dikirim ke antrean penerimaan saat sudah siap.");
+    setShowRequest(false); setEditingDraft(null); setSelectedProject(""); setSupplierId(""); setSupplierSearch(""); setPricePerKgText(""); setEstimatedWeightText(""); setPurchaseTaxEnabled("no"); setPurchaseTaxSelections([]); form.reset(); router.refresh();
+  }
+
+  function handleEditDraft(draft: RequestRow) {
+    setError(""); setMessage(""); setEditingDraft(draft);
+    setSelectedProject(draft.project_id); setSupplierId(draft.supplier_id);
+    const supplier = lookup(data.suppliers,draft.supplier_id);
+    setSupplierSearch(supplier ? supplier.code+" · "+supplier.name : "");
+    setSupplierDropdownOpen(false); setSupplierFormOpen(false);
+    setPricePerKgText(formatRupiahInput(String(draft.price_per_kg)));
+    setEstimatedWeightText(String(draft.estimated_weight_kg));
+    setPurchaseTaxEnabled(draft.ap_tax_enabled ? "yes" : "no");
+    setPurchaseTaxSelections(draft.ap_tax_enabled ? (draft.ap_tax_component_ids ?? []) : []);
+    setShowRequest(true);
   }
 
   async function handleSubmitDraft(id: string) {
@@ -535,16 +549,16 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             </article>;
           })}
         </div>}
-        {activeBucket === "draft" && <div className={styles.receipts}>{data.requests.filter(r => r.status === "Draft").length === 0 ? <div className={styles.empty}><h3>Belum ada draft pembelian</h3><p>Draft yang disimpan Procurement akan tampil di sini.</p></div> : data.requests.filter(r => r.status === "Draft").map(draft => { const supplier = lookup(data.suppliers, draft.supplier_id); const project = lookup(data.projects, draft.project_id); const warehouse = lookup(data.warehouses, draft.warehouse_id); const category = lookup(data.categories, draft.category_id); return <article className={styles.requestCard} key={draft.id}><div className={styles.cardTop}><div><span className={styles.code}>{draft.code}</span><span className={styles.neutral}>Draft</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div></div><div className={styles.cardQuickFacts}><span><small>Kategori</small><b>{category?.name ?? "—"}</b></span><span><small>Berat</small><b>{Number(draft.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Kadar</small><b>{draft.estimated_value == null ? "—" : Number(draft.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Harga/kg</small><b>{rupiah(Number(draft.price_per_kg))}</b></span><span><small>Nilai Estimasi 100%</small><b>{rupiah(Number(draft.estimated_weight_kg) * Number(draft.price_per_kg))}</b></span></div>{draft.notes && <p className={styles.note}>{draft.notes}</p>}{isProcurement && <div className={styles.cashierActions}><button type="button" className={styles.primary} disabled={draftBusy === draft.id} onClick={() => void handleSubmitDraft(draft.id)}>{draftBusy === draft.id ? "Mengirim..." : "Kirim ke Menunggu Penerimaan"}</button></div>}</article>; })}</div>}
+        {activeBucket === "draft" && <div className={styles.receipts}>{data.requests.filter(r => r.status === "Draft").length === 0 ? <div className={styles.empty}><h3>Belum ada draft pembelian</h3><p>Draft yang disimpan Procurement akan tampil di sini.</p></div> : data.requests.filter(r => r.status === "Draft").map(draft => { const supplier = lookup(data.suppliers, draft.supplier_id); const project = lookup(data.projects, draft.project_id); const warehouse = lookup(data.warehouses, draft.warehouse_id); const category = lookup(data.categories, draft.category_id); return <article className={styles.requestCard} key={draft.id}><div className={styles.cardTop}><div><span className={styles.code}>{draft.code}</span><span className={styles.neutral}>Draft</span><h3>{supplier?.name ?? "Supplier"}</h3><p>{project?.code} · {project?.name} · {warehouse?.name}</p></div></div><div className={styles.cardQuickFacts}><span><small>Kategori</small><b>{category?.name ?? "—"}</b></span><span><small>Berat</small><b>{Number(draft.estimated_weight_kg).toLocaleString("id-ID")} kg</b></span><span><small>Kadar</small><b>{draft.estimated_value == null ? "—" : Number(draft.estimated_value).toLocaleString("id-ID") + " %"}</b></span><span><small>Harga/kg</small><b>{rupiah(Number(draft.price_per_kg))}</b></span><span><small>Nilai Estimasi 100%</small><b>{rupiah(Number(draft.estimated_weight_kg) * Number(draft.price_per_kg))}</b></span></div>{draft.notes && <p className={styles.note}>{draft.notes}</p>}{isProcurement && <div className={styles.cashierActions}><button type="button" className={styles.secondary} disabled={draftBusy === draft.id} onClick={() => handleEditDraft(draft)}>Edit Draft</button><button type="button" className={styles.primary} disabled={draftBusy === draft.id} onClick={() => void handleSubmitDraft(draft.id)}>{draftBusy === draft.id ? "Mengirim..." : "Kirim ke Menunggu Penerimaan"}</button></div>}</article>; })}</div>}
         {activeBucket === "receipt" && visibleRequests.length === 0 && <div className={styles.empty}><h3>Tidak ada permintaan menunggu penerimaan</h3><p>Coba ubah filter pencarian atau periode.</p></div>}
         {(activeBucket === "payment" || activeBucket === "paid") && visiblePayments.length === 0 && <div className={styles.empty}><h3>Tidak ada data pembayaran</h3><p>Coba ubah filter supplier, gudang, atau tanggal.</p></div>}
       </section>}
       {(message || error) && <p className={error ? styles.error : styles.success} role={error ? "alert" : "status"}>{error || message}</p>}
 
       {showRequest && <section className={styles.formCard}>
-        <div className={styles.formTitle}><div><h2>Permintaan Pembelian Baru</h2><p>Pembayaran diajukan setelah barang diterima dan lolos pemeriksaan.</p></div><button type="button" className={styles.close} onClick={() => setShowRequest(false)}>×</button></div>
+        <div className={styles.formTitle}><div><h2>{editingDraft ? "Edit Draft Pembelian · "+editingDraft.code : "Permintaan Pembelian Baru"}</h2><p>Pembayaran diajukan setelah barang diterima dan lolos pemeriksaan.</p></div><button type="button" className={styles.close} onClick={() => setShowRequest(false)}>×</button></div>
         <form ref={requestFormRef} className={styles.form} onSubmit={handleRequestSubmit}>
-          <label>Tanggal Permintaan<input name="requestDate" type="date" defaultValue={new Date().toISOString().slice(0,10)} required /></label>
+          <label>Tanggal Permintaan<input name="requestDate" type="date" defaultValue={editingDraft?.request_date ?? new Date().toISOString().slice(0,10)} required /></label>
           <label>Project<select name="projectId" value={selectedProject} onChange={e => setSelectedProject(e.target.value)} required><option value="">Pilih Project</option>{data.projects.map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
           <div className={styles.supplierField} ref={supplierFieldRef}>
             <label htmlFor="purchase-supplier-search">Supplier</label>
@@ -576,10 +590,10 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
               })}
             </div>}
           </div>
-          <label>Warehouse Tujuan<select name="warehouseId" required defaultValue="" disabled={!selectedProject || warehousesForProject.length===0}><option value="">Pilih Warehouse</option>{warehousesForProject.map(w => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select>{selectedProject && warehousesForProject.length===0 && <small className={styles.warehouseHint}>Belum ada gudang dari Master Gudang yang dihubungkan ke Project ini. Superadmin perlu mengatur hubungan Project–Gudang di menu Master Gudang.</small>}</label>
-          <label>Kategori<select name="categoryId" required defaultValue=""><option value="">Pilih Kategori</option>{data.categories.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
+          <label>Warehouse Tujuan<select name="warehouseId" required defaultValue={editingDraft?.warehouse_id ?? ""} disabled={!selectedProject || warehousesForProject.length===0}><option value="">Pilih Warehouse</option>{warehousesForProject.map(w => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select>{selectedProject && warehousesForProject.length===0 && <small className={styles.warehouseHint}>Belum ada gudang dari Master Gudang yang dihubungkan ke Project ini. Superadmin perlu mengatur hubungan Project–Gudang di menu Master Gudang.</small>}</label>
+          <label>Kategori<select name="categoryId" required defaultValue={editingDraft?.category_id ?? ""}><option value="">Pilih Kategori</option>{data.categories.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
           <label>Estimasi Berat (kg)<input name="estimatedWeightKg" type="number" min="0.001" step="0.001" required value={estimatedWeightText} onChange={e => setEstimatedWeightText(e.target.value)} placeholder="Contoh: 10000" /></label>
-          <label>Estimasi Kadar (%)<input name="estimatedValue" type="number" min="0" max="100" step="0.0001" required placeholder="Contoh: 72.5" /></label>
+          <label>Estimasi Kadar (%)<input name="estimatedValue" type="number" min="0" max="100" step="0.0001" required defaultValue={editingDraft?.estimated_value ?? ""} placeholder="Contoh: 72.5" /></label>
           <label>Harga Kesepakatan per kg (Rp)<input name="pricePerKg" type="text" inputMode="numeric" value={pricePerKgText} onChange={e => setPricePerKgText(formatRupiahInput(e.target.value))} required placeholder="Contoh: 125.000" autoComplete="off" /></label>
           <div className={styles.notice}><strong>Estimasi Nominal Pembelian: {rupiah(estimatedPurchaseValue)}</strong><span>Estimasi berat × harga kesepakatan per kg. Nilai akhir mengikuti berat dan kesepakatan aktual saat penerimaan.</span></div>
           <section className={styles.taxPanel}>
@@ -608,8 +622,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             <div className={styles.taxTotal}><span>Estimasi total setelah pajak</span><strong>{rupiah(purchaseTaxEnabled==="yes"?estimatedPurchaseTotal:estimatedPurchaseValue)}</strong></div>
             <p className={styles.taxReminder}>Periksa apakah harga kesepakatan sudah termasuk PPN. Jangan menambahkan PPN kembali jika harga sudah termasuk PPN.</p>
           </section>
-          <label className={styles.wide}>Keterangan<textarea name="notes" rows={3} maxLength={1000} placeholder="Keterangan pembelian (opsional)" /></label>
-          <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setShowRequest(false)}>Batal</button><button type="button" className={styles.secondary} disabled={saving} onClick={() => void handleDraftSave()}>{saving ? "Menyimpan..." : "Simpan Draft"}</button><button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Kirim Permintaan"}</button></div>
+          <label className={styles.wide}>Keterangan<textarea name="notes" rows={3} maxLength={1000} defaultValue={editingDraft?.notes ?? ""} placeholder="Keterangan pembelian (opsional)" /></label>
+          <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => { setShowRequest(false); setEditingDraft(null); }}>Batal</button><button type="button" className={styles.secondary} disabled={saving} onClick={() => void handleDraftSave()}>{saving ? "Menyimpan..." : editingDraft ? "Simpan Perubahan" : "Simpan Draft"}</button>{!editingDraft && <button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan..." : "Kirim Permintaan"}</button>}</div>
         </form>
       </section>}
 
