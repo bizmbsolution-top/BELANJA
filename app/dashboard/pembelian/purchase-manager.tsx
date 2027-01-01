@@ -21,7 +21,7 @@ type DownPaymentOrder = { id: string; code: string; project_id: string; warehous
 type DownPaymentDocRow = { id: string; down_payment_id: string; document_type: string; file_name: string; mime_type: string; signed_url: string | null };
 type SupplierReceivableRow = { id: string; supplier_id: string; source_down_payment_id: string; source_receipt_id: string; original_amount: number; remaining_amount: number; status: string; supplier_decision_note: string | null; created_at: string };
 type ReceivableAllocationRow = { id: string; receipt_id: string; supplier_receivable_id: string; amount: number };
-export type PurchasePageData = { taxOptions:TaxOption[]; actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
+export type PurchasePageData = { projectCashBalances: { project_id: string; balance: number }[]; taxOptions:TaxOption[]; actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
@@ -125,6 +125,8 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [expandedPaymentId, setExpandedPaymentId] = useState<string | null>(null);
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
+  const [selectedPaymentIds, setSelectedPaymentIds] = useState<string[]>([]);
+  const [balanceWarning, setBalanceWarning] = useState<{ projectName: string; available: number; requested: number; shortage: number } | null>(null);
   const [receiptFor, setReceiptFor] = useState<RequestRow | null>(null);
   const [dpFor, setDpFor] = useState<RequestRow | null>(null);
   const [dpAmountText, setDpAmountText] = useState("");
@@ -448,11 +450,43 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     setMessage("Bukti Transfer berhasil diunggah."); form.reset(); router.refresh();
   }
 
+  function paymentNetAmount(payment: PaymentRow) {
+    const receipt = data.receipts.find(row => row.id === payment.receipt_id);
+    const taxIds = paymentTaxSelections[payment.id] ?? payment.tax_component_ids ?? [];
+    const base = Number(receipt?.gross_purchase_amount ?? payment.amount);
+    const taxDelta = data.taxOptions.filter(t => taxIds.includes(t.id)).reduce((sum, t) => {
+      const amount = t.calculation_method === "percent" ? base * Number(t.default_value) / 100 : Number(t.default_value);
+      return sum + (t.ap_tax_treatment === "add" ? amount : -amount);
+    }, 0);
+    return Math.max(0, Number(payment.amount) + taxDelta);
+  }
+
+  function togglePaymentSelection(payment: PaymentRow, projectId: string, projectName: string) {
+    if (selectedPaymentIds.includes(payment.id)) {
+      setSelectedPaymentIds(current => current.filter(id => id !== payment.id));
+      return;
+    }
+    const balance = Number(data.projectCashBalances.find(row => row.project_id === projectId)?.balance ?? 0);
+    const selectedForProject = data.payments.filter(row => selectedPaymentIds.includes(row.id)).filter(row => {
+      const receipt = data.receipts.find(item => item.id === row.receipt_id);
+      const request = receipt ? data.requests.find(item => item.id === receipt.purchase_request_id) : null;
+      return request?.project_id === projectId;
+    });
+    const selectedTotal = selectedForProject.reduce((sum, row) => sum + paymentNetAmount(row), 0);
+    const requested = selectedTotal + paymentNetAmount(payment);
+    if (requested > balance) {
+      setBalanceWarning({ projectName, available: Math.max(0, balance - selectedTotal), requested: paymentNetAmount(payment), shortage: requested - balance });
+      return;
+    }
+    setSelectedPaymentIds(current => [...current, payment.id]);
+  }
+
   async function handlePay(paymentId: string) {
     setPaymentBusy(paymentId); setError(""); setMessage("");
     const result = await payPurchasePayment(paymentId,paymentTaxSelections[paymentId]??[]);
     setPaymentBusy(null);
     if (!result.ok) { setError(result.error); return; }
+    setSelectedPaymentIds(current => current.filter(id => id !== paymentId));
     setMessage("Pembayaran berhasil dicatat dan saldo Project diperbarui."); router.refresh();
   }
 
@@ -509,7 +543,11 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             const supportDocs = docs.filter(doc => doc.document_type === "request_support");
             const paymentDocs = docs.filter(doc => doc.document_type === "payment_proof");
             return <article className={styles.paymentCard} id={`down-payment-${dp.id}`} key={dp.id}>
-              <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"} {overdue && <span className={styles.bad}>Terlambat</span>}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
+              {isCashier && payment.status === "Menunggu Pembayaran" && <label className={styles.paymentSelect}>
+              <input type="checkbox" checked={isSelectedForPayment} onChange={() => togglePaymentSelection(payment, request?.project_id ?? "", project?.code ?? project?.name ?? "Project")} />
+              <span>{isSelectedForPayment ? "Dipilih untuk antrean pembayaran" : "Pilih pembayaran ini"}</span>
+            </label>}
+            <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"} {overdue && <span className={styles.bad}>Terlambat</span>}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
               {dp.request_note && <p className={styles.note}>{dp.request_note}</p>}
               {isProcurement && dp.status === "Menunggu Persetujuan" && supportDocs.length === 0 && <form className={styles.cashierActions} onSubmit={event => { event.preventDefault(); void handleDPSupportUpload(dp.id, event.currentTarget); }}>
                 <div><PhotoEvidenceInput name="files" label="Bukti Barang Siap di Gudang Supplier" accept="application/pdf,image/jpeg,image/png" cameraAccept="image/jpeg,image/png" multiple required /><small>PDF, JPG, PNG · maksimal 15 file · 10 MB per file.</small></div>
@@ -554,6 +592,17 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
         {activeBucket === "receipt" && visibleRequests.length === 0 && <div className={styles.empty}><h3>Tidak ada permintaan menunggu penerimaan</h3><p>Coba ubah filter pencarian atau periode.</p></div>}
         {(activeBucket === "payment" || activeBucket === "paid") && visiblePayments.length === 0 && <div className={styles.empty}><h3>Tidak ada data pembayaran</h3><p>Coba ubah filter supplier, gudang, atau tanggal.</p></div>}
       </section>}
+      {balanceWarning && <div className={styles.balanceModalBackdrop} role="presentation" onClick={() => setBalanceWarning(null)}>
+        <section className={styles.balanceModal} role="alertdialog" aria-modal="true" aria-labelledby="purchase-balance-warning-title" onClick={event => event.stopPropagation()}>
+          <h2 id="purchase-balance-warning-title">Saldo Kas Project tidak mencukupi</h2>
+          <p>Project {balanceWarning.projectName}</p>
+          <div><span>Saldo tersedia</span><b>{rupiah(balanceWarning.available)}</b></div>
+          <div><span>Akumulasi pembayaran dipilih</span><b>{rupiah(balanceWarning.requested)}</b></div>
+          <div className={styles.balanceShortage}><span>Kekurangan saldo</span><strong>{rupiah(balanceWarning.shortage)}</strong></div>
+          <p className={styles.balanceAdvice}>Segera ajukan top up dana kepada Finance sebelum melanjutkan pembayaran.</p>
+          <button type="button" className={styles.primary} onClick={() => setBalanceWarning(null)}>Mengerti</button>
+        </section>
+      </div>}
       {(message || error) && <p className={error ? styles.error : styles.success} role={error ? "alert" : "status"}>{error || message}</p>}
 
       {showRequest && <section className={styles.formCard}>
@@ -728,6 +777,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const supplierOffsetAmount = receipt ? data.receivableAllocations.filter(a => a.receipt_id === receipt.id).reduce((sum, a) => sum + Number(a.amount), 0) : 0;
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
+          const isSelectedForPayment = selectedPaymentIds.includes(payment.id);
           const appliedPricePerKg = receipt?.real_price_per_kg ?? (Number(receipt?.accepted_weight_kg ?? 0) > 0 ? request?.price_per_kg ?? null : null);
           return <article className={styles.paymentCard} id={`purchase-payment-${payment.id}`} key={payment.id}>
             <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div>{(isCashier||isFinance)&&payment.status==="Menunggu Pembayaran"?<div className={styles.cashierNetHeadline}><small>Transfer bersih ke supplier</small><strong>{rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</strong></div>:<strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong>}</div>
