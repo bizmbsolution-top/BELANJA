@@ -130,6 +130,9 @@ export default function CashFlowReport({
   canSetOpening,
   openingError,
   openingSaved,
+  initialFrom,
+  initialTo,
+  pageTitle = "Laporan Keuangan",
 }: {
   financeRows: FinanceLedgerRow[];
   projectRows: ProjectCashRow[];
@@ -137,10 +140,15 @@ export default function CashFlowReport({
   canSetOpening: boolean;
   openingError: string | null;
   openingSaved: boolean;
+  initialFrom: string;
+  initialTo: string;
+  pageTitle?: string;
 }) {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [activeStatement, setActiveStatement] = useState<string | null>(openingSaved || openingError ? "finance" : null);
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
+  const [activeStatement, setActiveStatement] = useState<string | null>(
+    openingSaved || openingError || (initialFrom && initialTo) ? "finance" : null
+  );
   const [openingAmount, setOpeningAmount] = useState("");
 
   const opening = financeRows.find((row) => row.entry_type === "opening_balance") ?? null;
@@ -247,7 +255,7 @@ export default function CashFlowReport({
     <main className={styles.page}>
       <header className={styles.header}>
         <p className={styles.eyebrow}>SENTRALOGIS · LAPORAN MANAJEMEN</p>
-        <h1>Laporan Keuangan</h1>
+        <h1>{pageTitle}</h1>
         <p>Posisi saldo terkini Finance dan Kas Project. Pilih View Details untuk melihat rekening koran.</p>
       </header>
 
