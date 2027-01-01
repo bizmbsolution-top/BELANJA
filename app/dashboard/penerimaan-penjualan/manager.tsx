@@ -9,7 +9,7 @@ type BuyerEvidence={id:string;sales_order_id:string;file_name:string;mime_type:s
 type Filter="Semua"|"Belum Dibayar"|"Dibayar Sebagian"|"Jatuh Tempo"|"Lunas";
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
 const formatAmountInput=(raw:string)=>raw?new Intl.NumberFormat("id-ID",{maximumFractionDigits:0}).format(Number(raw)): "";
-const date=(v:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"}).format(new Date(v+(v.length===10?"T00:00:00":"")));
+const date=(v:string|null|undefined)=>{if(!v)return "—";const normalized=v.length===10?v+"T00:00:00":v;const parsed=new Date(normalized);return Number.isNaN(parsed.getTime())?"—":new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"}).format(parsed);};
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const paymentStatus=(o:{received:number;outstanding:number;due_date:string})=>o.outstanding<=0?"Lunas":o.due_date<today()?(o.received>0?"Dibayar Sebagian · Jatuh Tempo":"Jatuh Tempo"):o.received>0?"Dibayar Sebagian":"Belum Dibayar";
 const matchesFilter=(status:string,filter:Filter)=>filter==="Semua"||(filter==="Jatuh Tempo"?status.includes("Jatuh Tempo"):filter==="Dibayar Sebagian"?status.startsWith("Dibayar Sebagian"):status===filter);
