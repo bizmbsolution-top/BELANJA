@@ -193,9 +193,10 @@ export async function finalizeSalesOrder(input:{salesOrderId:string;receivedWeig
   const taxIds=[...new Set((order.selected_ar_tax_component_ids??[]) as string[])];
   if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan pajak transaksi tidak valid."};
   if(taxIds.length){
+   const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id,code,ar_tax_treatment,customer_id").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).in("code",["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).in("id",taxIds);
    const {data:links,error:linkError}=await admin.from("customer_tax_components").select("component_id").eq("tenant_id",actor.tenantId).eq("customer_id",order.customer_id).in("component_id",taxIds);
-   const {data:components,error:componentError}=await admin.from("sales_invoice_deduction_components").select("id,code,ar_tax_treatment").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).is("customer_id",null).in("code",["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).in("id",taxIds);
-   if(linkError||componentError||(links??[]).length!==taxIds.length||(components??[]).length!==taxIds.length||(components??[]).some(x=>!((x.ar_tax_treatment==="add"||x.ar_tax_treatment==="withhold"))))return{ok:false,error:"Pajak harus aktif, tersedia untuk AR, dan telah dipilih pada Master Customer."};
+   const linkedIds=new Set((links??[]).map(x=>x.component_id));
+   if(linkError||componentError||(components??[]).length!==taxIds.length||(components??[]).some(x=>!["add","withhold"].includes(x.ar_tax_treatment)||!(x.customer_id===null||(x.customer_id===order.customer_id&&linkedIds.has(x.id)))))return{ok:false,error:"Pilihan pajak harus aktif dan tersedia untuk transaksi Penjualan pelanggan ini."};
   }
   const {data:allocs,error:ae}=await admin.from("sales_order_lot_allocations").select("source_warehouse_id").eq("tenant_id",actor.tenantId).eq("sales_order_id",order.id);
   if(ae||!allocs?.length)return{ok:false,error:"Alokasi Lot transaksi tidak ditemukan."};
