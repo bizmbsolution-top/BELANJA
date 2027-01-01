@@ -58,6 +58,36 @@ export async function createSalesDraft(input:{customerId:string;projectId:string
  }catch(error){return{ok:false,error:error instanceof Error?error.message:"Draft Penjualan gagal disimpan."};}
 }
 
+export async function updateSalesDraft(input:{salesOrderId:string;customerId:string;projectId:string;deliveryAddressId:string;salePricePerKg:string;notes:string;taxComponentIds:string[];allocations:{lotId:string;weightKg:string}[]}):Promise<Result>{
+ try{
+  const actor=await requireAnyRole(["Sales"]);
+  if(actor.tenantRole!=="superadmin"&&actor.activeRole!=="Sales")return{ok:false,error:"Pilih Mode Kerja Sales untuk mengubah Draft."};
+  if(!uuid(input.salesOrderId)||!uuid(input.customerId)||!uuid(input.projectId)||!uuid(input.deliveryAddressId))return{ok:false,error:"Data Draft, Pelanggan, Project, atau alamat tidak valid."};
+  if(!(await canWrite(actor.userId,actor.tenantRole==="superadmin",actor.tenantId)))return{ok:false,error:"Permission transaksi belum diberikan oleh Superadmin perusahaan."};
+  const price=Number(input.salePricePerKg);if(!Number.isFinite(price)||price<=0)return{ok:false,error:"Harga jual per kg harus lebih besar dari nol."};
+  if(!Array.isArray(input.allocations)||!input.allocations.length||input.allocations.length>100)return{ok:false,error:"Pilih minimal satu Lot."};
+  const allocations=input.allocations.map(x=>({lotId:x.lotId,weightKg:Number(x.weightKg)}));
+  if(allocations.some(x=>!uuid(x.lotId)||!Number.isFinite(x.weightKg)||x.weightKg<=0)||new Set(allocations.map(x=>x.lotId)).size!==allocations.length)return{ok:false,error:"Periksa pilihan Lot dan berat yang dialokasikan."};
+  const taxIds=[...new Set(input.taxComponentIds??[])];if(taxIds.length>10||taxIds.some(id=>!uuid(id)))return{ok:false,error:"Pilihan pajak transaksi tidak valid."};
+  const admin=createAdminClient();
+  const {data:order,error:oe}=await admin.from("sales_orders").select("id,status").eq("tenant_id",actor.tenantId).eq("id",input.salesOrderId).maybeSingle();
+  if(oe||!order)return{ok:false,error:"Draft Penjualan tidak ditemukan."};
+  if(order.status!=="Draft")return{ok:false,error:"Draft yang sudah dikonfirmasi barang keluar tidak dapat diubah."};
+  if(taxIds.length){const {data:validTaxes,error:te}=await admin.from("sales_invoice_deduction_components").select("id").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).is("customer_id",null).in("code",["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).in("id",taxIds).in("ar_tax_treatment",["add","withhold"]);if(te||(validTaxes??[]).length!==taxIds.length)return{ok:false,error:"Pajak yang dipilih harus aktif dan tersedia pada Master Pajak perusahaan."};}
+  const lotIds=allocations.map(x=>x.lotId);const {data:lots,error:le}=await admin.from("inventory_lots").select("id,project_id,warehouse_id,source_receipt_id,is_problematic,is_cancelled,is_returned").eq("tenant_id",actor.tenantId).in("id",lotIds);
+  if(le||!lots||lots.length!==lotIds.length)return{ok:false,error:"Data Lot tidak ditemukan."};
+  if(lots.some(l=>l.project_id!==input.projectId||l.is_problematic||l.is_cancelled||l.is_returned))return{ok:false,error:"Lot harus berasal dari Project yang sama dan berstatus layak jual."};
+  const receiptIds=[...new Set(lots.map(l=>l.source_receipt_id))];const {data:receipts,error:re}=await admin.from("purchase_receipts").select("id,status").eq("tenant_id",actor.tenantId).in("id",receiptIds);
+  if(re||(receipts??[]).some(r=>["Ditolak","Dibatalkan"].includes(r.status)))return{ok:false,error:"Lot dari penerimaan Reject atau Dibatalkan tidak dapat dijual."};
+  await assertScope(actor.userId,input.projectId,[...new Set(lots.map(l=>l.warehouse_id))],actor.tenantRole==="superadmin",actor.roles,actor.tenantId);
+  const {data:address,error:ae}=await admin.from("customer_warehouse_addresses").select("id,label,address").eq("tenant_id",actor.tenantId).eq("id",input.deliveryAddressId).eq("customer_id",input.customerId).eq("is_active",true).maybeSingle();
+  if(ae||!address)return{ok:false,error:"Alamat Gudang tidak ditemukan pada Master Pelanggan yang dipilih."};
+  const {data,error}=await admin.rpc("update_sales_draft_with_audit",{p_sales_order_id:input.salesOrderId,p_actor_user_id:actor.userId,p_customer_id:input.customerId,p_project_id:input.projectId,p_destination:`${address.label} — ${address.address}`,p_sale_price_per_kg:price,p_notes:input.notes?.trim()||null,p_allocations:allocations.map(x=>({lot_id:x.lotId,weight_kg:x.weightKg})),p_tax_component_ids:taxIds});
+  if(error||!data)return{ok:false,error:error?.message?.includes("available Lot stock")?"Berat melebihi stok Lot yang tersedia. Draft tidak diubah.":error?.message??"Draft Penjualan gagal diperbarui."};
+  revalidatePath("/dashboard/penjualan");revalidatePath("/dashboard/persediaan");return{ok:true,id:data as string};
+ }catch(error){return{ok:false,error:error instanceof Error?error.message:"Draft Penjualan gagal diperbarui."};}
+}
+
 export async function confirmSalesDispatch(salesOrderId:string):Promise<Result>{
  try{
   const actor=await requireAnyRole(["Sales","Warehouse"]);
