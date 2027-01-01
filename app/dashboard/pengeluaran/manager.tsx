@@ -167,7 +167,7 @@ export default function ExpenseManager({categories,projects,initialItems,balance
       <div className={styles.summary}>{projects.map(p=><div key={p.id}><strong>{money(balances[p.id]??0)}</strong><span>{p.code} · {p.name}</span></div>)}</div>
     </section>}
     {canPay&&selectedStatus==="Menunggu Pembayaran"&&<section className={styles.panel}><div className={styles.listHead}><div><h2>Antrean Pembayaran Kasir</h2><p>{paymentQueue.length} voucher menunggu penyelesaian · pembayaran harus penuh</p></div><button type="button" className={styles.backButton} onClick={()=>{setSelectedStatus("");setSelectedDetailId("");}}>Kembali ke Status</button></div>
-      {!paymentQueue.length?<div className={styles.empty}><h3>Antrean pembayaran kosong</h3><p>Voucher yang sudah disubmit staf akan muncul di sini.</p></div>:<div className={styles.list}>{paymentQueue.filter(item=>!selectedDetailId||item.id===selectedDetailId).map(item=><article className={styles.item} id={`expense-${item.id}`} key={item.id}>
+      {!paymentQueue.length?<div className={styles.empty}><h3>Antrean pembayaran kosong</h3><p>Voucher yang sudah disubmit staf akan muncul di sini.</p></div>:<div className={styles.list}>{paymentQueue.map(item=><article className={styles.item} id={`expense-${item.id}`} key={item.id}>
         {canPay&&<label className={styles.paymentSelect}>
           <input type="checkbox" checked={selectedExpenseIds.includes(item.id)} onChange={()=>toggleExpenseSelection(item)}/>
           <span>{selectedExpenseIds.includes(item.id)?"Dipilih untuk antrean pembayaran":"Cek saldo & pilih pembayaran ini"}</span>
