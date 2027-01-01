@@ -187,3 +187,98 @@ export async function postApCashierPayment(input: {
     return { ok: false, error: error instanceof Error ? error.message : "Pembayaran gagal diproses." };
   }
 }
+
+
+type SupplierRefundResult = { ok: true; receiptId: string } | { ok: false; error: string };
+
+export async function recordSupplierRefundReceipt(input: {
+  supplierReceivableId: string;
+  amount: number;
+  receivedAt: string;
+  paymentMethod: "Transfer" | "Tunai" | "Lainnya";
+  referenceNote?: string;
+  file: File;
+}): Promise<SupplierRefundResult> {
+  let objectPath: string | null = null;
+  const admin = createAdminClient();
+  try {
+    const actor = await getAccessContext();
+    if (actor.isOwner || !actor.tenantId) return { ok: false, error: "Akun ini bukan pengguna operasional perusahaan." };
+    const isSuperadmin = actor.tenantRole === "superadmin";
+    if (!isSuperadmin) {
+      if (!actor.roles.includes("Cashier")) return { ok: false, error: "Penerimaan refund supplier hanya dapat dicatat oleh Role Cashier." };
+      const { data: permission, error: permissionError } = await admin.from("tenant_user_permission_overrides")
+        .select("effect").eq("tenant_id", actor.tenantId).eq("user_id", actor.userId)
+        .eq("permission_key", "payment.post").maybeSingle();
+      if (permissionError || permission?.effect !== "allow") return { ok: false, error: "Izin payment.post belum aktif." };
+    }
+    if (!UUID.test(input?.supplierReceivableId ?? "")) return { ok: false, error: "Referensi refund supplier tidak valid." };
+    if (!Number.isSafeInteger(input.amount) || input.amount <= 0) return { ok: false, error: "Nominal refund harus berupa Rupiah positif." };
+    if (!["Transfer", "Tunai", "Lainnya"].includes(input.paymentMethod)) return { ok: false, error: "Metode penerimaan refund tidak valid." };
+    if (typeof input.receivedAt !== "string" || Number.isNaN(Date.parse(input.receivedAt)) || input.receivedAt.length > 40) {
+      return { ok: false, error: "Tanggal penerimaan refund tidak valid." };
+    }
+    if ((input.referenceNote ?? "").length > 500) return { ok: false, error: "Referensi maksimal 500 karakter." };
+    const file = input.file;
+    if (!(file instanceof File) || file.size <= 0 || file.size > MAX_EVIDENCE_BYTES) return { ok: false, error: "Bukti wajib diunggah dan maksimal 10 MB." };
+    const allowed = new Set(["application/pdf", "image/jpeg", "image/png"]);
+    if (!allowed.has(file.type)) return { ok: false, error: "Format bukti harus PDF, JPG, atau PNG." };
+
+    const { data: receivable, error: receivableError } = await admin.from("supplier_receivables")
+      .select("id,tenant_id,supplier_id,source_return_credit_id,remaining_amount")
+      .eq("tenant_id", actor.tenantId).eq("id", input.supplierReceivableId).not("source_return_credit_id", "is", null).maybeSingle();
+    if (receivableError || !receivable || Number(receivable.remaining_amount) <= 0) return { ok: false, error: "Refund supplier tidak ditemukan atau sudah selesai." };
+
+    const { data: credit } = await admin.from("purchase_return_supplier_credits")
+      .select("source_purchase_request_id").eq("tenant_id", actor.tenantId).eq("id", receivable.source_return_credit_id).maybeSingle();
+    if (!credit) return { ok: false, error: "Referensi Return untuk refund ini tidak ditemukan." };
+    const { data: request } = await admin.from("purchase_requests")
+      .select("project_id").eq("tenant_id", actor.tenantId).eq("id", credit.source_purchase_request_id).maybeSingle();
+    if (!request?.project_id) return { ok: false, error: "Project asal Return tidak ditemukan." };
+
+    if (!isSuperadmin) {
+      const { data: scope, error: scopeError } = await admin.from("tenant_user_work_scopes")
+        .select("scope_mode,resource_ids").eq("tenant_id", actor.tenantId)
+        .eq("user_id", actor.userId).eq("dimension", "project").maybeSingle();
+      if (scopeError || !(scope?.scope_mode === "all" || (scope?.scope_mode === "selected" && scope.resource_ids?.includes(request.project_id)))) {
+        return { ok: false, error: "Project Return berada di luar Area Kerja akun Kasir." };
+      }
+    }
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const isPdf = bytes.length >= 5 && String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-";
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isPng = bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((value, index) => bytes[index] === value);
+    if (!(isPdf && file.type === "application/pdf") && !(isJpeg && file.type === "image/jpeg") && !(isPng && file.type === "image/png")) {
+      return { ok: false, error: "Isi file tidak sesuai dengan format yang dipilih." };
+    }
+    const extension = file.type === "application/pdf" ? "pdf" : file.type === "image/jpeg" ? "jpg" : "png";
+    objectPath = `${actor.tenantId}/supplier-refund/${input.supplierReceivableId}/${randomUUID()}.${extension}`;
+    const { error: uploadError } = await admin.storage.from(EVIDENCE_BUCKET).upload(objectPath, bytes, {
+      contentType: file.type, cacheControl: "3600", upsert: false,
+    });
+    if (uploadError) throw new Error("Upload bukti refund gagal: " + uploadError.message);
+
+    const { data, error } = await admin.rpc("record_supplier_refund_receipt_with_audit", {
+      p_supplier_receivable_id: input.supplierReceivableId,
+      p_amount: input.amount,
+      p_received_at: input.receivedAt,
+      p_payment_method: input.paymentMethod,
+      p_reference_note: (input.referenceNote ?? "").trim() || null,
+      p_evidence_path: objectPath,
+      p_actor_user_id: actor.userId,
+    });
+    if (error || typeof data !== "string" || !UUID.test(data)) {
+      throw new Error(error?.message || "Pencatatan penerimaan refund gagal.");
+    }
+
+    revalidatePath("/dashboard/kas-pembayaran");
+    revalidatePath("/dashboard/supplier");
+    return { ok: true, receiptId: data };
+  } catch (error) {
+    if (objectPath) {
+      try { await admin.storage.from(EVIDENCE_BUCKET).remove([objectPath]); } catch { /* best-effort cleanup */ }
+    }
+    return { ok: false, error: error instanceof Error ? error.message : "Penerimaan refund supplier gagal." };
+  }
+}
