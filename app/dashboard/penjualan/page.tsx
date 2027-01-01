@@ -15,7 +15,7 @@ export default async function PenjualanPage(){
   admin.from("warehouse_projects").select("project_id,warehouse_id").eq("tenant_id", actor.tenantId),
   admin.from("customers").select("id,code,name,billing_address,customer_warehouse_addresses(id,label,address,is_active)").eq("tenant_id", actor.tenantId).eq("is_active",true).order("name"),
   // Tax choices are global AR options and are selected independently on each sales transaction.
-  admin.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,ar_tax_treatment,calculation_method,default_value,customer_id").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).in("code",["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).order("sort_order"),
+  admin.from("sales_invoice_deduction_components").select("id,code,name,tax_type,tax_direction,ar_tax_treatment,calculation_method,default_value,customer_id").eq("tenant_id",actor.tenantId).eq("is_active",true).contains("applies_to",["AR"]).is("customer_id",null).in("code",["PPN","PPH21","PPH23","PPH4(2)","PPNBM","BM"]).order("sort_order"),
  ]);
  const scopedProjects=(projects??[]).filter(p=>projectIds===null||projectIds.includes(p.id));
  const scopedWarehouses=(warehouses??[]).filter(w=>(warehouseIds===null||warehouseIds.includes(w.id))&&(mappings??[]).some(m=>m.warehouse_id===w.id&&scopedProjects.some(p=>p.id===m.project_id)));
