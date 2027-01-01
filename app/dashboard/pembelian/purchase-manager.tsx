@@ -543,10 +543,6 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             const supportDocs = docs.filter(doc => doc.document_type === "request_support");
             const paymentDocs = docs.filter(doc => doc.document_type === "payment_proof");
             return <article className={styles.paymentCard} id={`down-payment-${dp.id}`} key={dp.id}>
-              {isCashier && payment.status === "Menunggu Pembayaran" && <label className={styles.paymentSelect}>
-              <input type="checkbox" checked={isSelectedForPayment} onChange={() => togglePaymentSelection(payment, request?.project_id ?? "", project?.code ?? project?.name ?? "Project")} />
-              <span>{isSelectedForPayment ? "Dipilih untuk antrean pembayaran" : "Pilih pembayaran ini"}</span>
-            </label>}
             <div className={styles.cardTop}><div><span className={styles.code}>{dp.code}</span><span className={dp.status === "Lunas" || dp.status === "Selesai" ? styles.good : dp.status === "Ditolak" ? styles.bad : styles.pending}>{dp.status}</span><h3>{po?.code ?? "PO"} · {supplier?.name ?? "Supplier"}</h3><p>{project?.code} {project?.name} · Perkiraan tiba: {po?.expected_delivery_date ? dateLabel(po.expected_delivery_date) : "Belum ditentukan"} {overdue && <span className={styles.bad}>Terlambat</span>}</p></div><strong className={styles.amount}>{rupiah(Number(dp.amount))}</strong></div>
               {dp.request_note && <p className={styles.note}>{dp.request_note}</p>}
               {isProcurement && dp.status === "Menunggu Persetujuan" && supportDocs.length === 0 && <form className={styles.cashierActions} onSubmit={event => { event.preventDefault(); void handleDPSupportUpload(dp.id, event.currentTarget); }}>
@@ -780,6 +776,10 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const isSelectedForPayment = selectedPaymentIds.includes(payment.id);
           const appliedPricePerKg = receipt?.real_price_per_kg ?? (Number(receipt?.accepted_weight_kg ?? 0) > 0 ? request?.price_per_kg ?? null : null);
           return <article className={styles.paymentCard} id={`purchase-payment-${payment.id}`} key={payment.id}>
+            {isCashier && payment.status === "Menunggu Pembayaran" && <label className={styles.paymentSelect}>
+              <input type="checkbox" checked={isSelectedForPayment} onChange={() => togglePaymentSelection(payment, request?.project_id ?? "", project?.code ?? project?.name ?? "Project")} />
+              <span>{isSelectedForPayment ? "Dipilih untuk antrean pembayaran" : "Pilih pembayaran ini"}</span>
+            </label>}
             <div className={styles.cardTop}><div><span className={styles.code}>{payment.code}</span><span className={payment.status === "Lunas" ? styles.good : styles.pending}>{payment.status}</span><h3>{request?.code ?? "Permintaan"} · {receipt?.code ?? "Penerimaan"}</h3><p>{supplier?.name ?? "Supplier"} · {warehouse?.name ?? "Gudang"} · {project?.code} {project?.name}</p></div>{(isCashier||isFinance)&&payment.status==="Menunggu Pembayaran"?<div className={styles.cashierNetHeadline}><small>Transfer bersih ke supplier</small><strong>{rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</strong></div>:<strong className={styles.amount}>{rupiah(Number(payment.amount))}</strong>}</div>
             {lot && <div className={styles.paymentLine}>
               {lot.is_problematic ? <span className={styles.bad}>Karantina</span> : <span className={styles.good}>Stok aktif / dapat diperiksa di Persediaan</span>}
