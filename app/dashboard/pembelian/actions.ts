@@ -136,12 +136,20 @@ export async function updatePurchaseDraft(requestId: string, input: {
     if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(grade) || grade < 0 || grade > 100 || !Number.isFinite(price) || price <= 0 || notes.length > 1000) return { ok: false, error: "Estimasi berat, kadar (0–100%), harga per kg, atau keterangan tidak valid." };
     await assertProjectAccess(actor.userId,input.projectId,actor.tenantRole==="superadmin",actor.roles,actor.tenantId);
     await assertWarehouseAccess(actor.userId,input.projectId,input.warehouseId,actor.tenantRole==="superadmin",actor.roles,actor.tenantId);
-    const { error } = await createAdminClient().from("purchase_requests").update({
+    const admin=createAdminClient();
+    const [{data:supplier},{data:category},{data:warehouse},{data:warehouseProject}] = await Promise.all([
+      admin.from("suppliers").select("id").eq("tenant_id",actor.tenantId).eq("id",input.supplierId).eq("is_active",true).maybeSingle(),
+      admin.from("purchase_categories").select("id").eq("tenant_id",actor.tenantId).eq("id",input.categoryId).eq("is_active",true).maybeSingle(),
+      admin.from("warehouses").select("id").eq("tenant_id",actor.tenantId).eq("id",input.warehouseId).eq("is_active",true).maybeSingle(),
+      admin.from("warehouse_projects").select("warehouse_id").eq("tenant_id",actor.tenantId).eq("warehouse_id",input.warehouseId).eq("project_id",input.projectId).maybeSingle(),
+    ]);
+    if(!supplier||!category||!warehouse||!warehouseProject) return {ok:false,error:"Supplier, kategori, atau Warehouse tidak aktif/tidak sesuai dengan Project."};
+    const { data:updated,error } = await admin.from("purchase_requests").update({
       request_date:input.requestDate,project_id:input.projectId,supplier_id:input.supplierId,warehouse_id:input.warehouseId,category_id:input.categoryId,
       estimated_weight_kg:weight,estimated_value:grade,price_per_kg:price,notes:notes||null,
       ap_tax_enabled:input.apTaxEnabled===true,ap_tax_component_ids:taxIds,updated_at:new Date().toISOString(),updated_by:actor.userId,
-    }).eq("tenant_id",actor.tenantId).eq("id",requestId).eq("status","Draft");
-    if (error) return { ok:false,error:"Perubahan draft pembelian gagal disimpan." };
+    }).eq("tenant_id",actor.tenantId).eq("id",requestId).eq("status","Draft").select("id").maybeSingle();
+    if (error || !updated) return { ok:false,error:"Draft sudah berubah status atau perubahan gagal disimpan. Muat ulang halaman dan periksa status draft." };
     revalidatePath("/dashboard/pembelian");
     return { ok:true,id:requestId };
   } catch (error) { return { ok:false,error:error instanceof Error?error.message:"Perubahan draft pembelian gagal disimpan." }; }
