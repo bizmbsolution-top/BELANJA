@@ -49,6 +49,8 @@ export default async function FinancialReportPage({ searchParams }: PageProps) {
       canSetOpening={canSetOpening}
       openingError={params.openingError ?? null}
       openingSaved={params.openingSaved === "1"}
+      initialFrom=""
+      initialTo=""
     />
   );
 }
