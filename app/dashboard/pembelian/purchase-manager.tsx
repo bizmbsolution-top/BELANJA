@@ -13,6 +13,7 @@ type RequestRow = { id: string; code: string; request_date: string; expected_del
 type ReceiptRow = { id: string; code: string; purchase_request_id: string; receipt_date: string; value: number; value_unit: string; weight: number; weight_unit: string; accepted_weight_kg: number | null; rejected_weight_kg: number | null; received_weight_kg: number | null; rejection_reason: string | null; notes: string | null; status: string; decision_reason: string | null; completed_at: string | null; gross_purchase_amount?: number | null; supplier_credit_amount?: number | null; net_purchase_amount?: number | null; real_price_per_kg?: number | null };
 type TaxOption = {id:string;code:string;name:string;tax_type:string;tax_direction:string;ar_tax_treatment:string;ap_tax_treatment:string;calculation_method:string;default_value:number};
 type PaymentRow = { id: string; code: string; receipt_id: string; amount: number; status: string; requested_at: string; paid_at: string | null; payment_method: string | null; paid_amount?: number | null; tax_component_ids?:string[]; tax_added_amount?:number; tax_withheld_amount?:number; net_paid_amount?:number };
+type SupplierBankAccount = { id:string; supplier_id:string; bank_name:string; account_name:string; account_number:string; is_primary:boolean };
 type LotRow = { id: string; source_receipt_id: string; is_problematic: boolean; problematic_reason: string | null; is_cancelled: boolean; cancellation_reason: string | null; is_returned: boolean; returned_weight_kg: number };
 type DocRow = { id: string; receipt_id?: string; payment_request_id?: string; evidence_type?: string; file_name: string; mime_type?: string; signed_url: string | null };
 type SupplierCreditRow = { id: string; supplier_id: string; returned_weight_kg: number; unit_price_per_kg: number; credit_amount: number; remaining_amount: number; status: string; return_code: string };
@@ -21,7 +22,7 @@ type DownPaymentOrder = { id: string; code: string; project_id: string; warehous
 type DownPaymentDocRow = { id: string; down_payment_id: string; document_type: string; file_name: string; mime_type: string; signed_url: string | null };
 type SupplierReceivableRow = { id: string; supplier_id: string; source_down_payment_id: string; source_receipt_id: string; original_amount: number; remaining_amount: number; status: string; supplier_decision_note: string | null; created_at: string };
 type ReceivableAllocationRow = { id: string; receipt_id: string; supplier_receivable_id: string; amount: number };
-export type PurchasePageData = { projectCashBalances: { project_id: string; balance: number }[]; taxOptions:TaxOption[]; actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
+export type PurchasePageData = { supplierBankAccounts:SupplierBankAccount[]; projectCashBalances: { project_id: string; balance: number }[]; taxOptions:TaxOption[]; actorRoles: string[]; projects: Lookup[]; suppliers: Lookup[]; categories: Lookup[]; warehouses: Lookup[]; requests: RequestRow[]; receipts: ReceiptRow[]; payments: PaymentRow[]; lots: LotRow[]; receiptDocs: DocRow[]; paymentDocs: DocRow[]; warehouseProjects: { warehouse_id: string; project_id: string }[]; supplierCredits: SupplierCreditRow[]; downPayments: DownPaymentRow[]; downPaymentOrders: DownPaymentOrder[]; downPaymentDocs: DownPaymentDocRow[]; supplierReceivables: SupplierReceivableRow[]; receivableAllocations: ReceivableAllocationRow[] };
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateLabel = (value: string) => new Date(value + (value.length === 10 ? "T00:00:00" : "")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
@@ -140,6 +141,12 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   const [selectedProject, setSelectedProject] = useState("");
   const [paymentBusy, setPaymentBusy] = useState<string | null>(null);
   const [paymentTaxSelections,setPaymentTaxSelections]=useState<Record<string,string[]>>({});
+  const [paymentMethods,setPaymentMethods]=useState<Record<string,"Tunai"|"Transfer">>({});
+  const [paymentAmounts,setPaymentAmounts]=useState<Record<string,string>>({});
+  const [paymentDates,setPaymentDates]=useState<Record<string,string>>({});
+  const [sourceBankAccounts,setSourceBankAccounts]=useState<Record<string,string>>({});
+  const [supplierBankSelections,setSupplierBankSelections]=useState<Record<string,string>>({});
+  const [transferReferences,setTransferReferences]=useState<Record<string,string>>({});
   const [lotStatusBusy, setLotStatusBusy] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState("");
   const [supplierSearch, setSupplierSearch] = useState("");
@@ -482,12 +489,17 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
   }
 
   async function handlePay(paymentId: string) {
+    const payment=data.payments.find(row=>row.id===paymentId);
+    if(!payment)return;
+    const method=paymentMethods[paymentId]??"Tunai";
+    const amount=Number((paymentAmounts[paymentId]??String(Math.max(0,Number(payment.amount)-Number(payment.paid_amount??0)))).replace(/\\./g,""));
+    if(!Number.isFinite(amount)||amount<=0){setError("Nominal pembayaran harus lebih besar dari nol.");return;}
     setPaymentBusy(paymentId); setError(""); setMessage("");
-    const result = await payPurchasePayment(paymentId,paymentTaxSelections[paymentId]??[]);
+    const result = await payPurchasePayment(paymentId,{amount,paymentMethod:method,paidAt:paymentDates[paymentId]??new Date().toISOString().slice(0,10),sourceBankAccount:sourceBankAccounts[paymentId]??"",supplierBankAccountId:supplierBankSelections[paymentId]??"",transferReference:transferReferences[paymentId]??""},paymentTaxSelections[paymentId]??[]);
     setPaymentBusy(null);
     if (!result.ok) { setError(result.error); return; }
     setSelectedPaymentIds(current => current.filter(id => id !== paymentId));
-    setMessage("Pembayaran berhasil dicatat dan saldo Project diperbarui."); router.refresh();
+    setMessage("Pembayaran berhasil dicatat. Sisa tagihan tetap tersedia bila pembayaran belum lunas."); router.refresh();
   }
 
   async function handleCancelReceivedPurchase(paymentId: string) {
@@ -838,7 +850,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 {paymentBusy === payment.id ? "Memproses..." : "Batalkan Penerimaan"}
               </button>
             </div>}
-            {(isFinance || (isCashier && isSelectedForPayment)) && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierPaymentArea}>
+            {isCashier && isSelectedForPayment && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierPaymentArea}>
               <div className={styles.taxPaymentBreakdown}>
                 <div className={styles.taxPaymentTitle}><strong>Rincian pembayaran supplier</strong><small>Periksa nilai bersih sebelum melakukan transfer.</small></div>
                 <div className={styles.taxPaymentRow}><span>Nilai tagihan sebelum pajak</span><b>{rupiah(Number(payment.amount))}</b></div>
@@ -848,12 +860,18 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 <div className={styles.taxPaymentNet}><span>BERSIH DIBAYARKAN KE SUPPLIER</span><strong>{rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</strong></div>
               </div>
               <div className={styles.cashierActions}>
-                <PaymentEvidenceUploadForm
-                  busy={paymentBusy === payment.id}
-                  onUpload={form => void handlePaymentUpload(payment.id, form)}
-                />
-                <button className={styles.primary} type="button" onClick={() => void handlePay(payment.id)} disabled={paymentBusy === payment.id || docs.length === 0}>{paymentBusy === payment.id ? "Memproses..." : "Bayar Lunas"}</button>
-                {docs.length === 0 && <small>Unggah bukti transfer terlebih dahulu sebelum pembayaran dapat dieksekusi.</small>}
+                <label>Metode Pembayaran<select value={paymentMethods[payment.id]??"Tunai"} onChange={e=>setPaymentMethods(v=>({...v,[payment.id]:e.target.value as "Tunai"|"Transfer"}))}><option value="Tunai">Tunai · mengurangi saldo Kasir Project</option><option value="Transfer">Transfer Bank · tidak mengurangi saldo Kasir Project</option></select></label>
+                <label>Tanggal Pembayaran<input type="date" value={paymentDates[payment.id]??new Date().toISOString().slice(0,10)} onChange={e=>setPaymentDates(v=>({...v,[payment.id]:e.target.value}))}/></label>
+                <label>Nominal Pembayaran<input inputMode="numeric" value={paymentAmounts[payment.id]??String(Math.max(0,Number(payment.amount)-Number(payment.paid_amount??0)))} onChange={e=>setPaymentAmounts(v=>({...v,[payment.id]:e.target.value.replace(/[^0-9]/g,"")}))}/></label>
+                <small>Sisa tagihan: {rupiah(Math.max(0,Number(payment.amount)-Number(payment.paid_amount??0)))}. Pembayaran dapat dilakukan bertahap.</small>
+                {(paymentMethods[payment.id]??"Tunai")==="Transfer" && <>
+                  <label>Rekening Asal Perusahaan (informasi)<input value={sourceBankAccounts[payment.id]??""} onChange={e=>setSourceBankAccounts(v=>({...v,[payment.id]:e.target.value}))} placeholder="Nama bank / rekening perusahaan"/></label>
+                  <label>Rekening Tujuan Supplier<select value={supplierBankSelections[payment.id]??""} onChange={e=>setSupplierBankSelections(v=>({...v,[payment.id]:e.target.value}))}><option value="">Pilih rekening supplier</option>{data.supplierBankAccounts.filter(x=>x.supplier_id===request?.supplier_id).map(x=><option key={x.id} value={x.id}>{x.bank_name} · {x.account_number} · {x.account_name}{x.is_primary?" (Utama)":""}</option>)}</select></label>
+                  <label>Referensi Transfer (opsional)<input value={transferReferences[payment.id]??""} onChange={e=>setTransferReferences(v=>({...v,[payment.id]:e.target.value}))}/></label>
+                  <PaymentEvidenceUploadForm busy={paymentBusy===payment.id} onUpload={form=>void handlePaymentUpload(payment.id,form)}/>
+                  {docs.length===0&&<small>Bukti transfer wajib diunggah sebelum pencatatan Transfer.</small>}
+                </>}
+                <button className={styles.primary} type="button" onClick={()=>void handlePay(payment.id)} disabled={paymentBusy===payment.id||((paymentMethods[payment.id]??"Tunai")==="Transfer"&&(docs.length===0||!supplierBankSelections[payment.id]||!(sourceBankAccounts[payment.id]??"").trim()))}>{paymentBusy===payment.id?"Memproses...":"Catat Pembayaran"}</button>
               </div>
             </div>}
           </article>;
