@@ -224,7 +224,12 @@ create index if not exists project_cash_ledger_supplier_refund_receipt_idx
   on public.project_cash_ledger (tenant_id,supplier_refund_receipt_id)
   where supplier_refund_receipt_id is not null;
 
--- Keep all five tables server-mediated under RLS, matching Restore's no-client-policy model.
+-- Match Restore's table ACLs: the first four tables retain default grants but have no client RLS policies;
+-- refund receipts are restricted to service_role only.
+grant all on public.purchase_down_payment_requests to anon, authenticated, service_role;
+grant all on public.purchase_down_payment_documents to anon, authenticated, service_role;
+grant all on public.supplier_receivables to anon, authenticated, service_role;
+grant all on public.supplier_receivable_allocations to anon, authenticated, service_role;
 alter table public.purchase_down_payment_requests enable row level security;
 alter table public.purchase_down_payment_documents enable row level security;
 alter table public.supplier_receivables enable row level security;
