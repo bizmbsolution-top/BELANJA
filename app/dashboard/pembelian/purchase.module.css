@@ -153,3 +153,58 @@
 .balanceModal{width:min(440px,100%);display:grid;gap:12px;padding:22px;border-radius:15px;background:var(--surface,#fff);color:var(--text,#172b4d);box-shadow:0 22px 60px #0f172a40}
 .balanceModal h2{margin:0;font-size:18px}.balanceModal p{margin:0;font-size:12px;color:var(--muted,#62718a)}
 .balanceModal>div{display:flex;justify-content:space-between;gap:12px;font-size:12px}.balanceModal>div b{white-space:nowrap}.balanceShortage{padding-top:10px;border-top:1px solid var(--line,#e5eaf2);color:#b42318}.balanceShortage strong{font-size:17px}.balanceModal .balanceAdvice{padding:10px;border-radius:8px;background:#fff1f0;color:#b42318;font-weight:700;line-height:1.5}:global([data-theme="dark"]) .paymentSelect,:global([data-theme="dark"]) .balanceModal{background:#1c2b42;border-color:#43536c;color:#e5edf8}
+
+
+/* Kasir: ruang input metode dan nominal pembayaran agar tidak terjepit. */
+.cashierActions{
+  display:grid;
+  grid-template-columns:minmax(270px,1.2fr) minmax(175px,.72fr) minmax(230px,1fr) minmax(220px,1fr) auto;
+  align-items:end;
+  justify-content:stretch;
+  gap:12px;
+}
+.cashierActions label{
+  flex:initial;
+  min-width:0;
+}
+.cashierActions select,
+.cashierActions input{
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:52px;
+  padding:11px 12px;
+  line-height:1.35;
+  font-size:13px;
+}
+.cashierActions select{
+  white-space:normal;
+}
+.cashierActions>small{
+  min-width:0;
+  align-self:center;
+  font-size:11px;
+  line-height:1.5;
+}
+.cashierActions>.primary{
+  min-width:150px;
+  min-height:52px;
+  white-space:normal;
+  line-height:1.35;
+}
+@media(max-width:1100px){
+  .cashierActions{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    align-items:end;
+  }
+  .cashierActions>small{grid-column:1/-1}
+}
+@media(max-width:640px){
+  .cashierActions{
+    grid-template-columns:minmax(0,1fr);
+    align-items:stretch;
+  }
+  .cashierActions>small,
+  .cashierActions>.primary{grid-column:auto}
+  .cashierActions>.primary{width:100%}
+}
