@@ -768,9 +768,10 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
           const dpPaidAmount = Number(downPayment?.paid_amount ?? 0);
           const withholdingTaxes=data.taxOptions.filter(t=>(payment.tax_component_ids??[]).includes(t.id)&&(t.ap_tax_treatment==="withhold"||t.ap_tax_treatment==="add"));
           const selectedWithholding=(paymentTaxSelections[payment.id]??payment.tax_component_ids??[]).filter(id=>withholdingTaxes.some(t=>t.id===id));
-          const taxBaseAmount=Number(receipt?.gross_purchase_amount??payment.amount);
+          const paymentBaseAmount=Number(paymentAmounts[payment.id]??Math.max(0,Number(payment.amount)-Number(payment.paid_amount??0)));
+          const taxBaseAmount=paymentBaseAmount;
           const estimatedTaxAdded=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.ap_tax_treatment==="add"?(t.calculation_method==="percent"?taxBaseAmount*Number(t.default_value)/100:Number(t.default_value)):0);},0);
-          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.ap_tax_treatment==="withhold"?(t.calculation_method==="percent"?Number(payment.amount)*Number(t.default_value)/100:Number(t.default_value)):0);},0);
+          const estimatedWithholding=selectedWithholding.reduce((total,id)=>{const t=withholdingTaxes.find(x=>x.id===id)!;return total+(t.ap_tax_treatment==="withhold"?(t.calculation_method==="percent"?paymentBaseAmount*Number(t.default_value)/100:Number(t.default_value)):0);},0);
           const supplierOffsetAmount = receipt ? data.receivableAllocations.filter(a => a.receipt_id === receipt.id).reduce((sum, a) => sum + Number(a.amount), 0) : 0;
           const supplierOpenReceivables = request ? data.supplierReceivables.filter(item => item.supplier_id === request.supplier_id && item.source_receipt_id !== receipt?.id && Number(item.remaining_amount) > 0) : [];
           const supplierOpenReceivableAmount = supplierOpenReceivables.reduce((sum, item) => sum + Number(item.remaining_amount), 0);
@@ -842,7 +843,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
             </div>}
             {isCashier && isSelectedForPayment && payment.status === "Menunggu Pembayaran" && <div className={styles.cashierPaymentArea}>
               <div className={styles.taxPaymentBreakdown}>
-                <div className={styles.taxPaymentTitle}><strong>Rincian pembayaran supplier</strong><small>Periksa nilai bersih sebelum melakukan transfer.</small></div>
+                <div className={styles.taxPaymentTitle}><strong>Rincian pembayaran supplier</strong><small>Periksa nominal dan pajak sebelum mencatat pembayaran.</small></div>
                 <div className={styles.taxPaymentRow}><span>Nilai tagihan sebelum pajak</span><b>{rupiah(Number(payment.amount))}</b></div>
                 {selectedWithholding.map(id=>{const t=withholdingTaxes.find(x=>x.id===id);if(!t)return null;const base=t.ap_tax_treatment==="add"?taxBaseAmount:Number(payment.amount);const amount=t.calculation_method==="percent"?base*Number(t.default_value)/100:Number(t.default_value);return <div className={styles.taxPaymentRow} key={id}><span>{t.code} · {t.name} ({t.calculation_method==="percent"?String(Number(t.default_value))+"%":"Nominal"})</span><b className={t.ap_tax_treatment==="withhold"?styles.taxMinus:styles.taxPlus}>{t.ap_tax_treatment==="withhold"?"−":"+"}{rupiah(amount)}</b></div>;})}
                 {estimatedTaxAdded>0&&<div className={styles.taxPaymentRow}><span>Total pajak penambah</span><b className={styles.taxPlus}>+{rupiah(estimatedTaxAdded)}</b></div>}
