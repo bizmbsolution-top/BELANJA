@@ -258,8 +258,8 @@ export async function recordPurchaseReceipt(formData: FormData): Promise<Result>
 
 export async function uploadPurchasePaymentEvidence(paymentRequestId: string, formData: FormData): Promise<Result> {
   try {
-    const actor = await requireAnyRole(["Cashier", "Finance"]);
-    if (!["Cashier", "Finance"].includes(actor.activeRole ?? "") && actor.tenantRole !== "superadmin") return { ok:false,error:"Pilih Mode Kerja Kasir atau Finance untuk mengunggah bukti pembayaran." };
+    const actor = await requireAnyRole(["Cashier"]);
+    if (actor.activeRole !== "Cashier" && actor.tenantRole !== "superadmin") return { ok:false,error:"Hanya Kasir yang dapat mengunggah bukti pembayaran." };
     if (!(await hasPermission(actor.userId,"payment.post",actor.tenantRole === "superadmin",actor.tenantId))) return { ok:false,error:"Permission pembayaran belum diberikan oleh Superadmin perusahaan." };
     if (!uuid(paymentRequestId)) return { ok:false,error:"Pengajuan pembayaran tidak valid." };
     const context = await getPaymentContext(paymentRequestId, actor.tenantId);
@@ -284,10 +284,10 @@ export async function uploadPurchasePaymentEvidence(paymentRequestId: string, fo
   }catch(error){return {ok:false,error:error instanceof Error?error.message:"Unggah bukti Transfer gagal."};}
 }
 
-export async function payPurchasePayment(paymentRequestId: string, taxComponentIds: string[] = []): Promise<Result> {
+export async function payPurchasePayment(paymentRequestId: string, payment: {amount:number;paymentMethod:"Tunai"|"Transfer";paidAt:string;sourceBankAccount?:string;supplierBankAccountId?:string;transferReference?:string}, taxComponentIds: string[] = []): Promise<Result> {
   try {
-    const actor=await requireAnyRole(["Cashier", "Finance"]);
-    if(!["Cashier", "Finance"].includes(actor.activeRole ?? "") && actor.tenantRole !== "superadmin") return {ok:false,error:"Pilih Mode Kerja Kasir atau Finance untuk mengeksekusi pembayaran."};
+    const actor=await requireAnyRole(["Cashier"]);
+    if(actor.activeRole!=="Cashier" && actor.tenantRole !== "superadmin") return {ok:false,error:"Hanya Kasir yang dapat mengeksekusi pembayaran pembelian."};
     if(!(await hasPermission(actor.userId,"payment.post",actor.tenantRole === "superadmin",actor.tenantId))) return {ok:false,error:"Permission pembayaran belum diberikan oleh Superadmin perusahaan."};
     if(!uuid(paymentRequestId)) return {ok:false,error:"Pengajuan pembayaran tidak valid."};
     const context=await getPaymentContext(paymentRequestId, actor.tenantId);
@@ -298,8 +298,8 @@ export async function payPurchasePayment(paymentRequestId: string, taxComponentI
     const allowedIds=context.request.ap_tax_enabled?(context.request.ap_tax_component_ids??[]):[];
     if(taxIds.some(id=>!allowedIds.includes(id)))return{ok:false,error:"Kasir hanya dapat memilih pajak yang sudah ditetapkan pada PO."};
     const admin=createAdminClient();
-    const {error}=await admin.rpc("pay_purchase_payment_with_audit",{p_payment_request_id:paymentRequestId,p_actor_user_id:actor.userId,p_tax_component_ids:taxIds});
-    if(error) return {ok:false,error:error.message.toLowerCase().includes("insufficient")?"Saldo Kasir Project tidak mencukupi. Pembayaran diblokir; tidak ada pembayaran parsial.":"Pembayaran gagal. Pastikan bukti Transfer sudah diunggah."};
+    const {error}=await admin.rpc("pay_purchase_payment_with_audit",{p_payment_request_id:paymentRequestId,p_actor_user_id:actor.userId,p_amount:payment.amount,p_payment_method:payment.paymentMethod,p_paid_at:payment.paidAt+"T12:00:00+07:00",p_source_bank_account:payment.paymentMethod==="Transfer"?payment.sourceBankAccount??null:null,p_supplier_bank_account_id:payment.paymentMethod==="Transfer"?payment.supplierBankAccountId??null:null,p_transfer_reference:payment.paymentMethod==="Transfer"?payment.transferReference??null:null,p_tax_component_ids:taxIds});
+    if(error) return {ok:false,error:error.message.toLowerCase().includes("insufficient")?"Saldo Kasir Project tidak mencukupi untuk pembayaran Tunai. Pembayaran tidak diproses.":error.message.toLowerCase().includes("transfer evidence")?"Bukti Transfer wajib diunggah.":error.message.toLowerCase().includes("supplier bank")?"Pilih rekening supplier yang aktif di Master Supplier.":"Pembayaran gagal: "+error.message};
     await notifyTenantRoles({
       tenantId: actor.tenantId,
       actorUserId: actor.userId,
