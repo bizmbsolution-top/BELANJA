@@ -473,18 +473,6 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
       setSelectedPaymentIds(current => current.filter(id => id !== payment.id));
       return;
     }
-    const balance = Number(data.projectCashBalances.find(row => row.project_id === projectId)?.balance ?? 0);
-    const selectedForProject = data.payments.filter(row => selectedPaymentIds.includes(row.id)).filter(row => {
-      const receipt = data.receipts.find(item => item.id === row.receipt_id);
-      const request = receipt ? data.requests.find(item => item.id === receipt.purchase_request_id) : null;
-      return request?.project_id === projectId;
-    });
-    const selectedTotal = selectedForProject.reduce((sum, row) => sum + paymentNetAmount(row), 0);
-    const requested = selectedTotal + paymentNetAmount(payment);
-    if (requested > balance) {
-      setBalanceWarning({ projectName, available: Math.max(0, balance - selectedTotal), requested: paymentNetAmount(payment), shortage: requested - balance });
-      return;
-    }
     setSelectedPaymentIds(current => [...current, payment.id]);
   }
 
