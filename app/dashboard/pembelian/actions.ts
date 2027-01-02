@@ -300,13 +300,15 @@ export async function payPurchasePayment(paymentRequestId: string, payment: {amo
     const admin=createAdminClient();
     const {error}=await admin.rpc("pay_purchase_payment_with_audit",{p_payment_request_id:paymentRequestId,p_actor_user_id:actor.userId,p_amount:payment.amount,p_payment_method:payment.paymentMethod,p_paid_at:payment.paidAt+"T12:00:00+07:00",p_source_bank_account:payment.paymentMethod==="Transfer"?payment.sourceBankAccount??null:null,p_supplier_bank_account_id:payment.paymentMethod==="Transfer"?payment.supplierBankAccountId??null:null,p_transfer_reference:payment.paymentMethod==="Transfer"?payment.transferReference??null:null,p_tax_component_ids:taxIds});
     if(error) return {ok:false,error:error.message.toLowerCase().includes("insufficient")?"Saldo Kasir Project tidak mencukupi untuk pembayaran Tunai. Pembayaran tidak diproses.":error.message.toLowerCase().includes("transfer evidence")?"Bukti Transfer wajib diunggah.":error.message.toLowerCase().includes("supplier bank")?"Pilih rekening supplier yang aktif di Master Supplier.":"Pembayaran gagal: "+error.message};
+    const {data:updatedPayment}=await admin.from("purchase_payment_requests").select("status,paid_amount,amount").eq("tenant_id",actor.tenantId).eq("id",paymentRequestId).maybeSingle();
+    const isFullyPaid=updatedPayment?.status==="Lunas";
     await notifyTenantRoles({
       tenantId: actor.tenantId,
       actorUserId: actor.userId,
       recipientRoles: ["Procurement", "Finance"],
-      eventKey: "purchase.payment.paid",
-      title: "Pelunasan Pembelian Selesai",
-      body: `Pelunasan PO ${context.request.code} telah berhasil diselesaikan oleh Kasir.`,
+      eventKey: isFullyPaid?"purchase.payment.paid":"purchase.payment.installment",
+      title: isFullyPaid?"Pelunasan Pembelian Selesai":"Pembayaran Sebagian Pembelian Dicatat",
+      body: isFullyPaid?`Pelunasan PO ${context.request.code} telah selesai oleh Kasir.`:`Pembayaran sebagian PO ${context.request.code} telah dicatat. Sisa tagihan ${Math.max(0,Number(updatedPayment?.amount??0)-Number(updatedPayment?.paid_amount??0)).toLocaleString("id-ID")}.`,
       entityType: "purchase_payment_request",
       entityId: paymentRequestId,
       projectId: context.request.project_id,
