@@ -154,7 +154,10 @@ export default async function PembelianPage() {
 
   const { data: supplierBankAccounts, error: supplierBankError } = await admin.from("supplier_bank_accounts").select("id,supplier_id,bank_name,account_name,account_number,is_primary").eq("tenant_id",actor.tenantId).eq("is_active",true).order("is_primary",{ascending:false});
   if(supplierBankError) throw new Error("Rekening bank supplier gagal dimuat.");
+  const { data: paymentTransactions, error: paymentTransactionsError } = await admin.from("purchase_payment_transactions").select("id,payment_request_id,amount,payment_method,paid_at,source_bank_account,supplier_bank_name,supplier_account_name,supplier_account_number,transfer_reference,tax_added_amount,tax_withheld_amount,net_paid_amount").eq("tenant_id",actor.tenantId).in("payment_request_id",paymentIds.length?paymentIds:["00000000-0000-0000-0000-000000000000"]).order("paid_at",{ascending:false});
+  if(paymentTransactionsError) throw new Error("Riwayat pembayaran supplier gagal dimuat.");
   const data: PurchasePageData = {
+    paymentTransactions: paymentTransactions ?? [],
     supplierBankAccounts: supplierBankAccounts ?? [],
     actorRoles: actor.tenantRole === "superadmin" ? ["Superadmin"] : actor.activeRole ? [actor.activeRole] : [],
     projectCashBalances: (projectCashLedger ?? []).reduce((rows: { project_id: string; balance: number }[], entry) => { const found = rows.find(row => row.project_id === entry.project_id); if (found) found.balance += Number(entry.amount ?? 0); else rows.push({ project_id: entry.project_id, balance: Number(entry.amount ?? 0) }); return rows; }, []),
