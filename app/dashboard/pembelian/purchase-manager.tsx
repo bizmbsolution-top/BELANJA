@@ -484,7 +484,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
     const amount=Number((paymentAmounts[paymentId]??String(Math.max(0,Number(payment.amount)-Number(payment.paid_amount??0)))).replace(/\\./g,""));
     if(!Number.isFinite(amount)||amount<=0){setError("Nominal pembayaran harus lebih besar dari nol.");return;}
     setPaymentBusy(paymentId); setError(""); setMessage("");
-    const result = await payPurchasePayment(paymentId,{amount,paymentMethod:method,paidAt:paymentDates[paymentId]??new Date().toISOString().slice(0,10),sourceBankAccount:sourceBankAccounts[paymentId]??"",supplierBankAccountId:supplierBankSelections[paymentId]??"",transferReference:transferReferences[paymentId]??""},paymentTaxSelections[paymentId]??[]);
+    const result = await payPurchasePayment(paymentId,{amount,paymentMethod:method,paidAt:paymentDates[paymentId]??new Date().toISOString().slice(0,10),sourceBankAccount:sourceBankAccounts[paymentId]??"",supplierBankAccountId:supplierBankSelections[paymentId]??"",transferReference:transferReferences[paymentId]??""},paymentTaxSelections[paymentId]??payment.tax_component_ids??[]);
     setPaymentBusy(null);
     if (!result.ok) { setError(result.error); return; }
     setSelectedPaymentIds(current => current.filter(id => id !== paymentId));
