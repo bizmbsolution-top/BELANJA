@@ -851,7 +851,7 @@ export default function PurchaseManager({ data }: { data: PurchasePageData }) {
                 <div className={styles.taxPaymentNet}><span>BERSIH DIBAYARKAN KE SUPPLIER</span><strong>{rupiah(Math.max(0,Number(payment.amount)+estimatedTaxAdded-estimatedWithholding))}</strong></div>
               </div>
               <div className={styles.cashierActions}>
-                <label>Metode Pembayaran<select value={paymentMethods[payment.id]??"Tunai"} onChange={e=>setPaymentMethods(v=>({...v,[payment.id]:e.target.value as "Tunai"|"Transfer"}))}><option value="Tunai">Tunai · mengurangi saldo Kasir Project</option><option value="Transfer">Transfer Bank · tidak mengurangi saldo Kasir Project</option></select></label>
+                <label>Metode Pembayaran<select value={paymentMethods[payment.id]??"Tunai"} onChange={e=>setPaymentMethods(v=>({...v,[payment.id]:e.target.value as "Tunai"|"Transfer"}))}><option value="Tunai">Tunai · mengurangi saldo Kasir Project</option><option value="Transfer">Transfer Bank · mengurangi saldo Kasir Project</option></select></label>
                 <label>Tanggal Pembayaran<input type="date" value={paymentDates[payment.id]??new Date().toISOString().slice(0,10)} onChange={e=>setPaymentDates(v=>({...v,[payment.id]:e.target.value}))}/></label>
                 <label>Nominal Pembayaran<input inputMode="numeric" value={paymentAmounts[payment.id]??String(Math.max(0,Number(payment.amount)-Number(payment.paid_amount??0)))} onChange={e=>setPaymentAmounts(v=>({...v,[payment.id]:e.target.value.replace(/[^0-9]/g,"")}))}/></label>
                 <small>Sisa tagihan: {rupiah(Math.max(0,Number(payment.amount)-Number(payment.paid_amount??0)))}. Pembayaran dapat dilakukan bertahap.</small>
